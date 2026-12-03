@@ -3,12 +3,16 @@
 import Link from "next/link";
 
 import { EmptyState } from "@/components/commerce/empty-state";
+import { StoreChrome } from "@/components/layout/store-chrome";
 import { useI18n } from "@/lib/i18n/provider";
 
 export default function NotFound() {
   const { href, locale } = useI18n();
 
+  // A 404 is rendered by the locale layout, outside the (store) group, so it
+  // brings the storefront frame with it.
   return (
+    <StoreChrome>
     <div className="max-w-md mx-auto px-4 py-16 text-center space-y-4">
       <EmptyState
         type="empty-store"
@@ -32,5 +36,6 @@ export default function NotFound() {
         {locale === "ku" ? "گەڕانەوە بۆ سەرەکی" : "Back to Store"}
       </Link>
     </div>
+    </StoreChrome>
   );
 }

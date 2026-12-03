@@ -2,11 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Toaster } from "sonner";
 
-import { BottomNav } from "@/components/layout/bottom-nav";
-import { CartSheet } from "@/components/commerce/cart-sheet";
 import { DirLangUpdater } from "@/components/layout/dir-lang-updater";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { ThemeProvider } from "@/components/layout/theme-provider";
 import { isLocale, locales } from "@/lib/i18n/config";
 import { I18nProvider } from "@/lib/i18n/provider";
@@ -93,14 +89,10 @@ export default async function LocaleLayout({
             <RecentlyViewedProvider>
               <SellerProvider>
                 <DirLangUpdater locale={locale} />
-                <div className="flex flex-col min-h-screen bg-background text-foreground">
-                  <SiteHeader />
-                  <main className="flex-1 w-full">{children}</main>
-                  <BottomNav />
-                  <CartSheet />
-                  <SiteFooter />
-                  <Toaster position="top-center" richColors />
-                </div>
+                {/* Storefront chrome lives in (store)/layout.tsx; the admin
+                    panel has its own sidebar shell in admin/layout.tsx. */}
+                {children}
+                <Toaster position="top-center" richColors />
               </SellerProvider>
             </RecentlyViewedProvider>
           </WishlistProvider>

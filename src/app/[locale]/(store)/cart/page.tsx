@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { WhatsAppIcon } from "@/components/common/floating-whatsapp";
-import { getProduct, isLifestylePhoto } from "@/data/products";
+import { getProduct, isLifestylePhoto, productImage } from "@/data/products";
 import { formatPrice, formatSize } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { site } from "@/lib/site";
@@ -124,7 +124,7 @@ export default function CartPage() {
                       className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden border border-border/80 bg-white dark:bg-card shrink-0 group shadow-2xs"
                     >
                       <Image
-                        src={`/products/${p.slug}.webp`}
+                        src={productImage(p)}
                         alt={p.name}
                         fill
                         sizes="96px"

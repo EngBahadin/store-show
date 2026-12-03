@@ -1,16 +1,25 @@
 "use client";
 
-import { Check, Flame, X } from "lucide-react";
+import { Flame, Info } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { productImage } from "@/data/products";
 import { formatPrice } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSeller, type DiscountCampaign } from "@/lib/store/seller-store";
@@ -28,6 +37,7 @@ export function DiscountCampaignModal({
 }: DiscountCampaignModalProps) {
   const { locale } = useI18n();
   const { campaign, updateCampaign, products } = useSeller();
+  const id = useId();
 
   const [percentage, setPercentage] = useState(campaign.percentage || 20);
   const [scope, setScope] = useState<CampaignScope>(campaign.scope || "all");
@@ -63,215 +73,154 @@ export function DiscountCampaignModal({
   };
 
   const previewProducts = products.slice(0, 3);
+  const t = (ku: string, en: string, ar = en) => (locale === "ku" ? ku : locale === "ar" ? ar : en);
+  const pressed =
+    "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground";
+
+  const scopes: { id: CampaignScope; label: string }[] = [
+    { id: "all", label: t("هەموو کاڵاکان", "All products", "كل المنتجات") },
+    { id: "category", label: t("بەشێکی دیاریکراو", "Specific category", "فئة محددة") },
+    { id: "selected", label: t("کاڵاکانی هەڵبژێردراو", "Selected pairs only", "منتجات مختارة فقط") },
+  ];
+
+  const durations = [
+    { days: 1, label: t("24 کاتژمێر", "24 hours", "24 ساعة") },
+    { days: 3, label: t("3 ڕۆژ", "3 days", "3 أيام") },
+    { days: 7, label: t("هەفتەیەک", "1 week", "أسبوع") },
+    { days: 30, label: t("بێ کۆتایی", "Until stopped", "حتى الإيقاف") },
+  ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        className="w-full max-w-[calc(100%-1.5rem)] sm:max-w-md bg-[#0A0A0A] border border-[#262626] text-white p-0 overflow-hidden max-h-[90vh] flex flex-col"
-      >
-        <DialogHeader className="p-4 border-b border-[#262626] flex flex-row items-center justify-between text-start">
-          <DialogTitle className="text-base font-bold text-white flex items-center gap-2">
-            <Flame className="w-4 h-4 text-[#E01B24]" />
-            <span>
-              {locale === "ku"
-                ? "داشکاندنی گشتی"
-                : locale === "ar"
-                  ? "تخفيض عام على المتجر"
-                  : "Store-Wide Discount"}
-            </span>
+      <DialogContent className="w-full max-w-[calc(100%-1.5rem)] sm:max-w-md p-0 gap-0 overflow-hidden max-h-[90vh] flex flex-col">
+        <DialogHeader className="p-4 pe-12 border-b">
+          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
+            <Flame className="size-4 text-destructive" />
+            {t("داشکاندنی گشتی", "Store-wide discount", "تخفيض عام على المتجر")}
           </DialogTitle>
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            aria-label={
-              locale === "ku" ? "داخستن" : locale === "ar" ? "إغلاق" : "Close"
-            }
-            className="-me-1 grid size-8 place-items-center rounded-full text-[#8A8A8A] hover:bg-white/10 hover:text-white transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <DialogDescription className="text-xs">
+            {t(
+              "داشکاندنێک بۆ سەرجەم فرۆشگا دابنێ.",
+              "Put a discount on the whole store for a limited time.",
+              "طبّق تخفيضاً على المتجر لفترة محددة.",
+            )}
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* Active campaign banner if active (Screen 14b) */}
+        <FieldGroup className="flex-1 gap-5 overflow-y-auto p-5">
+          {/* Active campaign banner (Screen 14b) */}
           {isActive ? (
-            <div className="border border-[#E01B24] bg-[#E01B24]/10 rounded-xl p-3.5 flex items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-[#E01B24] animate-ping" />
-                  <span>
-                    {locale === "ku"
-                      ? `داشکاندنی چالاک · ${percentage}%`
-                      : `Active Campaign · ${percentage}%`}
-                  </span>
-                </div>
-                <div className="text-[11px] text-[#8A8A8A]">
-                  {locale === "ku"
-                    ? `${products.length} کاڵا · 2 ڕۆژ و 4 کاتژمێر ماوە`
-                    : `${products.length} pairs on sale · 2 days remaining`}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handlePause}
-                className="text-xs font-bold text-[#E01B24] hover:underline shrink-0"
-              >
-                {locale === "ku" ? "وەستاندن" : "Pause"}
-              </button>
-            </div>
+            <Alert variant="destructive" className="border-destructive/40 bg-destructive/5">
+              <Flame className="animate-pulse" />
+              <AlertTitle className="text-xs font-bold">
+                {t(`داشکاندنی چالاک · ${percentage}%`, `Active campaign · ${percentage}%`, `تخفيض فعّال · ${percentage}%`)}
+              </AlertTitle>
+              <AlertDescription className="text-[11px]">
+                {t(
+                  `${products.length} کاڵا · 2 ڕۆژ و 4 کاتژمێر ماوە`,
+                  `${products.length} pairs on sale · 2 days remaining`,
+                  `${products.length} منتج · متبقي يومان`,
+                )}
+              </AlertDescription>
+              <AlertAction>
+                <Button size="xs" variant="outline" onClick={handlePause}>
+                  {t("وەستاندن", "Pause", "إيقاف")}
+                </Button>
+              </AlertAction>
+            </Alert>
           ) : (
-            <div className="border border-[#262626] bg-[#141414] rounded-xl p-3 text-xs text-[#8A8A8A]">
-              {locale === "ku"
-                ? "هیچ داشکاندنێکی گشتی ئێستا چالاک نییە."
-                : "No active discount campaign at the moment."}
-            </div>
+            <Alert>
+              <Info />
+              <AlertDescription className="text-xs">
+                {t(
+                  "هیچ داشکاندنێکی گشتی ئێستا چالاک نییە.",
+                  "No active discount campaign at the moment.",
+                  "لا يوجد تخفيض فعّال حالياً.",
+                )}
+              </AlertDescription>
+            </Alert>
           )}
 
-          {/* Discount Percentage Selector */}
-          <div className="space-y-2">
-            <div className="text-xs text-[#8A8A8A]">
-              {locale === "ku" ? "ڕێژەی داشکاندن" : "Discount Percentage"}
-            </div>
-            <div className="flex flex-wrap gap-2">
+          <FieldSet className="gap-2">
+            <FieldLegend variant="label" className="mb-0">
+              {t("ڕێژەی داشکاندن", "Discount percentage", "نسبة التخفيض")}
+            </FieldLegend>
+            <ToggleGroup
+              variant="outline"
+              value={[String(percentage)]}
+              onValueChange={(next) => next.length > 0 && setPercentage(Number(next[next.length - 1]))}
+              className="flex-wrap"
+            >
               {[10, 15, 20, 25, 30, 50].map((pct) => (
-                <button
-                  key={pct}
-                  type="button"
-                  onClick={() => setPercentage(pct)}
-                  className={`w-14 h-11 rounded-lg border text-xs font-bold transition-all ${
-                    percentage === pct
-                      ? "bg-white text-[#0A0A0A] border-white scale-105 shadow-sm"
-                      : "border-[#262626] text-[#8A8A8A] hover:border-white hover:text-white"
-                  }`}
-                >
-                  {`${pct}%`}
-                </button>
+                <ToggleGroupItem key={pct} value={String(pct)} className={`h-10 w-14 font-bold tabular-nums ${pressed}`}>
+                  {pct}%
+                </ToggleGroupItem>
               ))}
-            </div>
-          </div>
+            </ToggleGroup>
+          </FieldSet>
 
-          {/* Scope Selector (Apply to) */}
-          <div className="space-y-2">
-            <div className="text-xs text-[#8A8A8A]">
-              {locale === "ku" ? "جێبەجێکردن بۆ" : "Apply to"}
-            </div>
-            <div className="divide-y divide-[#262626] border border-[#262626] rounded-xl bg-[#141414]">
-              {([
-                {
-                  id: "all",
-                  label:
-                    locale === "ku"
-                      ? "هەموو کاڵاکان"
-                      : "All Products",
-                },
-                {
-                  id: "category",
-                  label:
-                    locale === "ku"
-                      ? "بەشێکی دیاریکراو"
-                      : "Specific Category",
-                },
-                {
-                  id: "selected",
-                  label:
-                    locale === "ku"
-                      ? "کاڵاکانی هەڵبژێردراو"
-                      : "Selected Pairs Only",
-                },
-              ] satisfies { id: CampaignScope; label: string }[]).map((opt) => {
-                const isSelected = scope === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setScope(opt.id)}
-                    className="w-full flex items-center justify-between p-3 text-xs text-start hover:bg-white/[0.03]"
-                  >
-                    <span className={isSelected ? "font-bold text-white" : "text-[#8A8A8A]"}>
-                      {opt.label}
-                    </span>
-                    <span
-                      className={`w-5 h-5 rounded-full border flex items-center justify-center ${
-                        isSelected
-                          ? "bg-white border-white text-[#0A0A0A]"
-                          : "border-[#3A3A3A] text-transparent"
-                      }`}
-                    >
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <FieldSet className="gap-2">
+            <FieldLegend variant="label" className="mb-0">
+              {t("جێبەجێکردن بۆ", "Apply to", "تطبيق على")}
+            </FieldLegend>
+            <RadioGroup value={scope} onValueChange={(v) => setScope(v as CampaignScope)} className="gap-2">
+              {scopes.map((opt) => (
+                <FieldLabel key={opt.id} htmlFor={`${id}-${opt.id}`}>
+                  <Field orientation="horizontal">
+                    <span className="flex-1 text-xs font-medium">{opt.label}</span>
+                    <RadioGroupItem id={`${id}-${opt.id}`} value={opt.id} />
+                  </Field>
+                </FieldLabel>
+              ))}
+            </RadioGroup>
+          </FieldSet>
 
-          {/* Duration Selector */}
-          <div className="space-y-2">
-            <div className="text-xs text-[#8A8A8A]">
-              {locale === "ku" ? "ماوەی داشکاندن" : "Duration"}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { days: 1, label: locale === "ku" ? "24 کاتژمێر" : "24 Hours" },
-                { days: 3, label: locale === "ku" ? "3 ڕۆژ" : "3 Days" },
-                { days: 7, label: locale === "ku" ? "هەفتەیەک" : "1 Week" },
-                { days: 30, label: locale === "ku" ? "بێ کۆتایی" : "Until stopped" },
-              ].map((dur) => (
-                <button
-                  key={dur.days}
-                  type="button"
-                  onClick={() => setDurationDays(dur.days)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                    durationDays === dur.days
-                      ? "bg-white text-[#0A0A0A]"
-                      : "border border-[#3A3A3A] text-[#8A8A8A] hover:text-white"
-                  }`}
-                >
+          <FieldSet className="gap-2">
+            <FieldLegend variant="label" className="mb-0">
+              {t("ماوەی داشکاندن", "Duration", "المدة")}
+            </FieldLegend>
+            <ToggleGroup
+              variant="outline"
+              size="sm"
+              value={[String(durationDays)]}
+              onValueChange={(next) => next.length > 0 && setDurationDays(Number(next[next.length - 1]))}
+              className="flex-wrap"
+            >
+              {durations.map((dur) => (
+                <ToggleGroupItem key={dur.days} value={String(dur.days)} className={pressed}>
                   {dur.label}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
+            <Alert className="border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200">
+              <Info />
+              <AlertDescription className="text-[11px] text-current">
+                {t(
+                  "دوای کۆتایی ماوە، نرخەکان خۆکارانە دەگەڕێنەوە بۆ نرخی پێشوو.",
+                  "Original prices will be restored automatically when the campaign ends.",
+                  "ستعود الأسعار الأصلية تلقائياً عند انتهاء التخفيض.",
+                )}
+              </AlertDescription>
+            </Alert>
+          </FieldSet>
 
-            <div className="flex items-center gap-2 border border-[#E0A31B]/30 bg-[#E0A31B]/10 rounded-lg p-2.5 text-[11px] text-[#E8D39B]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#E0A31B] shrink-0" />
-              <span>
-                {locale === "ku"
-                  ? "دوای کۆتایی ماوە، نرخەکان خۆکارانە دەگەڕێنەوە بۆ نرخی پێشوو."
-                  : "Original prices will be restored automatically when the campaign ends."}
-              </span>
-            </div>
-          </div>
-
-          {/* Live Preview (Screen 14b) */}
+          {/* Live preview (Screen 14b) */}
           <div className="space-y-2">
-            <div className="text-xs text-[#8A8A8A]">
-              {locale === "ku" ? "پێشبینین" : "Live Price Preview"}
-            </div>
+            <div className="text-sm font-medium">{t("پێشبینین", "Live price preview", "معاينة الأسعار")}</div>
             <div className="flex gap-2.5 overflow-x-auto scrollbar-none pb-1">
               {previewProducts.map((p) => {
                 const discounted = Math.round(p.price * (1 - percentage / 100));
                 return (
-                  <div
-                    key={p.slug}
-                    className="flex-none w-28 space-y-1"
-                  >
-                    <div className="relative w-full aspect-square rounded-lg overflow-hidden border border-[#262626] bg-[#141414]">
-                      <Image
-                        src={`/products/${p.slug}.webp`}
-                        alt={p.name}
-                        fill
-                        className="object-contain p-1.5"
-                      />
-                      <span className="absolute top-1.5 end-1.5 bg-[#E01B24] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">
+                  <div key={p.slug} className="w-28 flex-none space-y-1">
+                    <div className="relative aspect-square w-full overflow-hidden rounded-lg border bg-muted">
+                      <Image src={productImage(p)} alt={p.name} fill sizes="112px" className="object-contain p-1.5" />
+                      <Badge className="absolute top-1.5 end-1.5 h-4 bg-destructive px-1.5 text-[10px] text-white">
                         {percentage}%
-                      </span>
+                      </Badge>
                     </div>
-
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                    <div className="flex items-center gap-1.5 text-xs font-bold tabular-nums">
                       <span>{formatPrice(discounted, "").trim()}</span>
-                      <span className="text-[10px] text-[#8A8A8A] line-through font-normal">
+                      <span className="text-[10px] font-normal text-muted-foreground line-through">
                         {formatPrice(p.price, "").trim()}
                       </span>
                     </div>
@@ -280,22 +229,14 @@ export function DiscountCampaignModal({
               })}
             </div>
           </div>
+        </FieldGroup>
 
-          {/* Apply Button */}
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleApply}
-              className="w-full h-12 bg-white text-[#0A0A0A] rounded-full font-bold text-sm hover:bg-white/90 transition-transform active:scale-[0.98]"
-            >
-              {locale === "ku"
-                ? "جێبەجێکردنی داشکاندن"
-                : locale === "ar"
-                  ? "تفعيل التخفيض"
-                  : "Apply Campaign"}
-            </button>
-          </div>
-        </div>
+        <DialogFooter className="mx-0 mb-0 rounded-none">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {t("پاشگەزبوونەوە", "Cancel", "إلغاء")}
+          </Button>
+          <Button onClick={handleApply}>{t("جێبەجێکردنی داشکاندن", "Apply campaign", "تفعيل التخفيض")}</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -1,0 +1,812 @@
+"use client";
+
+import { Lock, Pencil, Search, SearchX, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useId, useState, type ReactNode } from "react";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import {
+  Field as FieldRoot,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch as SwitchControl } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAdminI18n } from "@/lib/admin/i18n";
+import type { Tone } from "@/lib/admin/tones";
+import { toLatinDigits } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+/* Shared building blocks for every admin page, composed from shadcn/ui
+   primitives (src/components/ui). Pages should reach for these first and
+   fall back to the primitives directly for one-off layouts. */
+
+/* ---------------------------------------------------------------- layout */
+
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: string;
+  subtitle?: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="space-y-1">
+        <h1 className="font-heading text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+          {title}
+        </h1>
+        {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** A card whose body runs edge to edge — for tables and lists. */
+export function Panel({
+  title,
+  description,
+  action,
+  children,
+  footer,
+  className,
+}: {
+  title?: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Card className={cn("gap-0 py-0", className)}>
+      {title && (
+        <CardHeader className="border-b py-3">
+          <CardTitle className="text-sm font-semibold">{title}</CardTitle>
+          {description && <CardDescription>{description}</CardDescription>}
+          {action && <CardAction>{action}</CardAction>}
+        </CardHeader>
+      )}
+      <CardContent className="px-0">{children}</CardContent>
+      {footer && <CardFooter>{footer}</CardFooter>}
+    </Card>
+  );
+}
+
+export function StatCard({
+  label,
+  value,
+  hint,
+  trend,
+  href,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  /** Percent change; sign decides the arrow. */
+  trend?: number | null;
+  /** Makes the whole card a link. */
+  href?: string;
+}) {
+  const hasTrend = trend != null && Number.isFinite(trend);
+  const card = (
+    <Card
+      size="sm"
+      className={cn(
+        "h-full",
+        href && "transition-colors hover:bg-muted/50 group-focus-visible/stat:ring-2 group-focus-visible/stat:ring-ring",
+      )}
+    >
+      <CardHeader>
+        <CardDescription className="text-xs">{label}</CardDescription>
+        <CardTitle className="text-2xl font-bold tabular-nums">{value}</CardTitle>
+        {hasTrend && (
+          <CardAction>
+            <Badge
+              variant="outline"
+              className={cn(
+                "tabular-nums",
+                trend > 0 && "border-success/40 text-success",
+                trend < 0 && "border-destructive/40 text-destructive",
+              )}
+            >
+              {trend > 0 ? <TrendingUp /> : trend < 0 ? <TrendingDown /> : null}
+              {trend > 0 ? "+" : trend < 0 ? "−" : ""}
+              {Math.abs(Math.round(trend))}%
+            </Badge>
+          </CardAction>
+        )}
+      </CardHeader>
+      {hint && (
+        <CardContent className="text-xs text-muted-foreground -mt-1">{hint}</CardContent>
+      )}
+    </Card>
+  );
+  if (!href) return card;
+  return (
+    <Link href={href} className="group/stat block rounded-xl outline-none">
+      {card}
+    </Link>
+  );
+}
+
+/* --------------------------------------------------------------- actions */
+
+/** Icon button with a tooltip; the label doubles as the accessible name. */
+export function IconAction({
+  label,
+  onClick,
+  children,
+  destructive,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+  destructive?: boolean;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            onClick={onClick}
+            className={cn(
+              "text-muted-foreground",
+              destructive && "hover:bg-destructive/10 hover:text-destructive",
+            )}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function RowActions({
+  onEdit,
+  onDelete,
+  children,
+}: {
+  onEdit?: () => void;
+  onDelete?: () => void;
+  children?: ReactNode;
+}) {
+  const { a } = useAdminI18n();
+  return (
+    // Rows are clickable (open the editor); keep these buttons from also doing that.
+    <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+      {children}
+      {onEdit && (
+        <IconAction label={a.common.edit} onClick={onEdit}>
+          <Pencil />
+        </IconAction>
+      )}
+      {onDelete && (
+        <IconAction label={a.common.delete} onClick={onDelete} destructive>
+          <Trash2 />
+        </IconAction>
+      )}
+    </div>
+  );
+}
+
+/* --------------------------------------------------------------- filters */
+
+/**
+ * Search box for server-driven tables: typing updates the field at once and
+ * reports the value after a short pause, so each keystroke isn't a request.
+ */
+export function SearchInput({
+  value,
+  onChange,
+  placeholder,
+  delay = 300,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  delay?: number;
+}) {
+  const { a } = useAdminI18n();
+  const [draft, setDraft] = useState(value);
+  const [synced, setSynced] = useState(value);
+  // Follow outside changes (back/forward, a cleared filter).
+  if (value !== synced) {
+    setSynced(value);
+    setDraft(value);
+  }
+
+  useEffect(() => {
+    if (draft === value) return;
+    const timer = setTimeout(() => onChange(draft), delay);
+    return () => clearTimeout(timer);
+  }, [draft, value, delay, onChange]);
+
+  return (
+    <InputGroup className="w-full min-w-0 sm:max-w-xs bg-card">
+      <InputGroupInput
+        type="search"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onChange(draft);
+        }}
+        placeholder={placeholder ?? a.common.search}
+        aria-label={placeholder ?? a.common.search}
+      />
+      <InputGroupAddon>
+        <Search />
+      </InputGroupAddon>
+    </InputGroup>
+  );
+}
+
+/** Single-choice segmented filter; one option is always selected. */
+export function FilterChips<T extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  options: { id: T; label: string; count?: number }[];
+}) {
+  return (
+    <div className="overflow-x-auto scrollbar-none -mb-1 pb-1">
+      <ToggleGroup
+        variant="outline"
+        size="sm"
+        value={[value]}
+        onValueChange={(next) => {
+          // Clicking the active option would clear the group; keep it selected.
+          if (next.length > 0) onChange(next[next.length - 1] as T);
+        }}
+        className="bg-card"
+      >
+        {options.map((opt) => (
+          <ToggleGroupItem
+            key={opt.id}
+            value={opt.id}
+            className="aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:border-primary aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground"
+          >
+            {opt.label}
+            {opt.count != null && (
+              <span className="tabular-nums opacity-60">{opt.count}</span>
+            )}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
+export function Toolbar({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      {children}
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------------- empty */
+
+export function EmptyRows({
+  title,
+  description,
+}: {
+  title?: ReactNode;
+  description?: ReactNode;
+}) {
+  const { a } = useAdminI18n();
+  return (
+    <Empty className="py-12">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <SearchX />
+        </EmptyMedia>
+        <EmptyTitle>{title ?? a.common.noResults}</EmptyTitle>
+        <EmptyDescription>{description ?? a.common.noResultsHint}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+export function BulkBar({
+  count,
+  onClear,
+  children,
+}: {
+  count: number;
+  onClear: () => void;
+  children: ReactNode;
+}) {
+  const { a } = useAdminI18n();
+  if (count === 0) return null;
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-2 border-b bg-muted/50">
+      <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+        <Badge variant="secondary" className="tabular-nums">
+          {count}
+        </Badge>
+        {a.common.selected}
+        <Button variant="ghost" size="icon-xs" onClick={onClear} aria-label={a.common.close}>
+          <X />
+        </Button>
+      </div>
+      <div className="flex items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- badges */
+
+const toneStyles: Record<Tone, string> = {
+  neutral: "text-muted-foreground",
+  success: "border-success/40 bg-success/10 text-success",
+  warning: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  danger: "border-destructive/40 bg-destructive/10 text-destructive",
+  info: "border-foreground/20 bg-secondary text-foreground",
+};
+
+const toneDot: Record<Tone, string> = {
+  neutral: "bg-muted-foreground",
+  success: "bg-success",
+  warning: "bg-amber-500",
+  danger: "bg-destructive",
+  info: "bg-foreground",
+};
+
+/** Status chip: always a dot plus a word, never colour alone. */
+export function StatusBadge({
+  tone,
+  children,
+  className,
+}: {
+  tone: Tone;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Badge variant="outline" className={cn("font-semibold", toneStyles[tone], className)}>
+      <span className={cn("size-1.5 rounded-full", toneDot[tone])} aria-hidden />
+      {children}
+    </Badge>
+  );
+}
+
+/* ----------------------------------------------------------------- forms */
+
+function RequiredMark() {
+  return (
+    <span className="text-destructive" aria-hidden>
+      *
+    </span>
+  );
+}
+
+export function Field({
+  label,
+  required,
+  hint,
+  children,
+  htmlFor,
+}: {
+  label: string;
+  required?: boolean;
+  hint?: ReactNode;
+  children: ReactNode;
+  htmlFor?: string;
+}) {
+  return (
+    <FieldRoot className="gap-1.5">
+      <FieldLabel htmlFor={htmlFor} className="gap-0.5">
+        {label}
+        {required && <RequiredMark />}
+      </FieldLabel>
+      {children}
+      {hint && <FieldDescription className="text-xs">{hint}</FieldDescription>}
+    </FieldRoot>
+  );
+}
+
+export function TextInput({
+  label,
+  value,
+  onChange,
+  required,
+  hint,
+  type = "text",
+  dir,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+  hint?: ReactNode;
+  type?: "text" | "email" | "tel" | "url";
+  dir?: "ltr" | "rtl";
+  placeholder?: string;
+}) {
+  const id = useId();
+  return (
+    <Field label={label} required={required} hint={hint} htmlFor={id}>
+      <Input
+        id={id}
+        type={type}
+        dir={dir}
+        value={value}
+        placeholder={placeholder}
+        required={required}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn("h-9", dir === "ltr" && "text-start")}
+      />
+    </Field>
+  );
+}
+
+/** Whole-number input that accepts Latin, Arabic-Indic and Persian digits. */
+export function NumberInput({
+  label,
+  value,
+  onChange,
+  required,
+  hint,
+  suffix,
+  min = 0,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  required?: boolean;
+  hint?: ReactNode;
+  suffix?: string;
+  min?: number;
+}) {
+  const id = useId();
+  return (
+    <Field label={label} required={required} hint={hint} htmlFor={id}>
+      <InputGroup className="h-9">
+        <InputGroupInput
+          id={id}
+          type="text"
+          inputMode="numeric"
+          dir="ltr"
+          value={Number.isFinite(value) ? String(value) : ""}
+          onChange={(e) => {
+            const digits = toLatinDigits(e.target.value).replace(/\D/g, "");
+            onChange(digits === "" ? min : Math.max(min, parseInt(digits, 10)));
+          }}
+          className="text-start tabular-nums"
+        />
+        {suffix && (
+          <InputGroupAddon align="inline-end">
+            <InputGroupText>{suffix}</InputGroupText>
+          </InputGroupAddon>
+        )}
+      </InputGroup>
+    </Field>
+  );
+}
+
+export function SelectInput<T extends string | number>({
+  label,
+  value,
+  onChange,
+  options,
+  required,
+  hint,
+  placeholder,
+}: {
+  label: string;
+  value: T | "";
+  onChange: (value: T) => void;
+  options: { value: T; label: string }[];
+  required?: boolean;
+  hint?: ReactNode;
+  placeholder?: string;
+}) {
+  const id = useId();
+  return (
+    <Field label={label} required={required} hint={hint} htmlFor={id}>
+      <Select
+        items={options}
+        value={value === "" ? null : value}
+        onValueChange={(next) => {
+          if (next != null) onChange(next as T);
+        }}
+      >
+        <SelectTrigger id={id} className="h-9 w-full">
+          <SelectValue placeholder={placeholder ?? "—"} />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((o) => (
+            <SelectItem key={String(o.value)} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+export function TextArea({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <Field label={label} htmlFor={id}>
+      <Textarea
+        id={id}
+        rows={3}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="resize-none"
+      />
+    </Field>
+  );
+}
+
+/** Segmented choice for small enums (status, channel, type). */
+export function ChoicePills<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: string }[];
+}) {
+  return (
+    <FieldSet className="gap-1.5">
+      <FieldLegend variant="label" className="mb-0">
+        {label}
+      </FieldLegend>
+      <ToggleGroup
+        variant="outline"
+        value={[value]}
+        onValueChange={(next) => {
+          if (next.length > 0) onChange(next[next.length - 1] as T);
+        }}
+        className="flex-wrap"
+      >
+        {options.map((o) => (
+          <ToggleGroupItem
+            key={o.value}
+            value={o.value}
+            className="h-9 px-3 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:border-primary aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground"
+          >
+            {o.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </FieldSet>
+  );
+}
+
+export function Switch({
+  label,
+  checked,
+  onChange,
+  hint,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  hint?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <FieldRoot orientation="horizontal" className="rounded-lg border p-3">
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {hint && <FieldDescription className="text-xs">{hint}</FieldDescription>}
+      </FieldContent>
+      <SwitchControl id={id} checked={checked} onCheckedChange={onChange} />
+    </FieldRoot>
+  );
+}
+
+/* --------------------------------------------------------------- dialogs */
+
+export function FormDialog({
+  open,
+  onOpenChange,
+  title,
+  children,
+  onSubmit,
+  onDelete,
+  submitLabel,
+  wide,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  /** Rendered only while open, so forms can initialise from props in useState. */
+  children: ReactNode;
+  onSubmit: () => void;
+  onDelete?: () => void;
+  submitLabel?: string;
+  wide?: boolean;
+}) {
+  const { a } = useAdminI18n();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className={cn(
+          "w-full max-w-[calc(100%-1.5rem)] p-0 gap-0 overflow-hidden max-h-[92vh] flex flex-col",
+          wide ? "sm:max-w-2xl" : "sm:max-w-lg",
+        )}
+      >
+        <DialogHeader className="p-4 pe-12 border-b">
+          <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
+        </DialogHeader>
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit();
+          }}
+        >
+          <div className="flex-1 overflow-y-auto p-5 space-y-4">{open && children}</div>
+          <DialogFooter className="mx-0 mb-0 rounded-none">
+            {onDelete && (
+              <Button variant="destructive" onClick={onDelete} className="sm:me-auto">
+                <Trash2 data-icon="inline-start" />
+                {a.common.delete}
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              {a.common.cancel}
+            </Button>
+            <Button type="submit">{submitLabel ?? a.common.save}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+  title,
+  body,
+  confirmLabel,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+  title?: string;
+  body?: ReactNode;
+  confirmLabel?: string;
+}) {
+  const { a } = useAdminI18n();
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogMedia className="bg-destructive/10 text-destructive">
+            <Trash2 />
+          </AlertDialogMedia>
+          <AlertDialogTitle>{title ?? a.common.confirmTitle}</AlertDialogTitle>
+          <AlertDialogDescription>{body ?? a.common.confirmBody}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{a.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            className="bg-destructive text-white hover:bg-destructive/90"
+            onClick={() => {
+              onConfirm();
+              onOpenChange(false);
+            }}
+          >
+            {confirmLabel ?? a.common.delete}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/* ------------------------------------------------------------- guarding */
+
+export function NoAccess() {
+  const { a } = useAdminI18n();
+  return (
+    <Empty className="border py-16">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <Lock />
+        </EmptyMedia>
+        <EmptyTitle>{a.common.noAccess}</EmptyTitle>
+        <EmptyDescription>{a.common.noAccessHint}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+/** Pages render this until localStorage has been read, so the first paint never shows demo data that's about to be replaced. */
+export function LoadingRows() {
+  return (
+    <div className="space-y-3" aria-busy="true">
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-10 w-full max-w-md" />
+      <Skeleton className="h-64 w-full rounded-xl" />
+    </div>
+  );
+}

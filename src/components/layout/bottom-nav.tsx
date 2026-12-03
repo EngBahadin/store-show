@@ -10,11 +10,6 @@ export function BottomNav() {
   const { href, locale } = useI18n();
   const pathname = usePathname();
 
-  // If on admin route, we render the admin bottom nav instead
-  if (pathname.includes("/admin")) {
-    return null;
-  }
-
   const navItems = [
     {
       id: "store",

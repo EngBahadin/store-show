@@ -10,6 +10,7 @@ import {
   getProduct,
   isLifestylePhoto,
   newArrivals,
+  productImage,
   type Product,
 } from "@/data/products";
 import { discountPercent } from "@/lib/format";
@@ -166,7 +167,7 @@ export function PromoCarousel() {
             >
               <div className="relative h-[200px] sm:h-[260px] w-full">
                 <Image
-                  src={`/products/${slide.product.slug}.webp`}
+                  src={productImage(slide.product)}
                   alt=""
                   fill
                   sizes="(max-width: 1280px) 100vw, 1280px"
