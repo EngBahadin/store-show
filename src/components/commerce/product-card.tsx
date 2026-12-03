@@ -4,7 +4,7 @@ import { Heart } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { getBlur, isLifestylePhoto, type Product } from "@/data/products";
+import { getBlur, isLifestylePhoto, productImage, type Product } from "@/data/products";
 import { discountPercent, formatPrice, formatSize } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { useWishlist } from "@/lib/store/wishlist";
@@ -21,7 +21,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
   const isFavorited = has(product.slug);
   const currency = locale === "en" ? "IQD" : "د.ع";
   const isLifestyle = isLifestylePhoto(product);
-  const blur = getBlur(product.slug);
+  const blur = getBlur(product.image ?? product.slug);
 
   const isSoldOut =
     product.stock === 0 ||
@@ -49,7 +49,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
         className="relative w-full aspect-square bg-white dark:bg-card rounded-xl border border-border/80 overflow-hidden block shadow-xs"
       >
         <Image
-          src={`/products/${product.slug}.webp`}
+          src={productImage(product)}
           alt={product.name}
           fill
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"

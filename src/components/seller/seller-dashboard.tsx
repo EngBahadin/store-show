@@ -1,22 +1,58 @@
 "use client";
 
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronRight,
-  Plus,
-  Tag,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Minus, Plus, Tag } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { productImage } from "@/data/products";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSeller } from "@/lib/store/seller-store";
+import { cn } from "@/lib/utils";
 
 interface SellerDashboardProps {
   onOpenAddProduct: () => void;
   onOpenDiscountModal: () => void;
   onNavigateToInventory: () => void;
+}
+
+type Period = "7d" | "30d" | "90d";
+
+// Mock period stats matching design Screen 08
+const periodStats: Record<Period, { visits: string; views: string; waClicks: string; shares: string }> = {
+  "7d": { visits: "1,240", views: "3,810", waClicks: "146", shares: "28" },
+  "30d": { visits: "5,420", views: "14,300", waClicks: "580", shares: "112" },
+  "90d": { visits: "18,600", views: "46,200", waClicks: "1,940", shares: "340" },
+};
+
+function Trend({ value }: { value: number }) {
+  const Icon = value > 0 ? ArrowUp : value < 0 ? ArrowDown : Minus;
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "tabular-nums",
+        value > 0 && "border-success/40 text-success",
+        value < 0 && "border-destructive/40 text-destructive",
+        value === 0 && "text-muted-foreground",
+      )}
+    >
+      <Icon />
+      {Math.abs(value)}%
+    </Badge>
+  );
 }
 
 export function SellerDashboard({
@@ -25,345 +61,204 @@ export function SellerDashboard({
   onNavigateToInventory,
 }: SellerDashboardProps) {
   const { locale } = useI18n();
-  const { products, healthScore, staleCount, unpricedCount, soldOutCount } =
-    useSeller();
-  const [period, setPeriod] = useState<"7d" | "30d" | "90d">("7d");
+  const t = (ku: string, en: string, ar = en) => (locale === "ku" ? ku : locale === "ar" ? ar : en);
+  const { products, healthScore, staleCount, unpricedCount, soldOutCount } = useSeller();
+  const [period, setPeriod] = useState<Period>("7d");
 
   const totalProducts = products.length;
   const updatedCount = Math.max(0, totalProducts - staleCount);
-
-  // Mock period stats matching design Screen 08
-  const stats = {
-    "7d": { visits: "1,240", views: "3,810", waClicks: "146", shares: "28" },
-    "30d": { visits: "5,420", views: "14,300", waClicks: "580", shares: "112" },
-    "90d": { visits: "18,600", views: "46,200", waClicks: "1,940", shares: "340" },
-  }[period];
-
+  const stats = periodStats[period];
   const topProducts = products.slice(0, 5);
 
+  const healthLabel =
+    healthScore >= 90
+      ? t("باش", "Good", "جيد")
+      : healthScore >= 60
+        ? t("مامناوەند", "Fair", "متوسط")
+        : t("پێویستی بە سەرنجە", "Needs attention", "يحتاج إلى اهتمام");
+
+  const actions = [
+    {
+      count: staleCount,
+      label: t("کاڵا 30 ڕۆژە نوێ نەکراونەتەوە", "products not updated for 30 days", "منتجات لم يتم تحديثها منذ 30 يوماً"),
+    },
+    {
+      count: unpricedCount,
+      label: t("کاڵا نرخیان نییە (داوای نرخ)", "products have no fixed price", "منتجات بلا سعر محدد"),
+    },
+    {
+      count: soldOutCount,
+      label: t("کاڵا هەموو قەبارەکانیان فرۆشراوە", "products have all sizes sold out", "منتجات نفدت كل مقاساتها"),
+    },
+  ];
+
+  const traffic = [
+    { label: t("سەردانی فرۆشگا", "Store visits", "زيارات المتجر"), value: stats.visits, trend: 18 },
+    { label: t("چاولێکردنی کاڵا", "Product views", "مشاهدات المنتجات"), value: stats.views, trend: 9 },
+    { label: t("کرتە لە واتسئاپ", "WhatsApp clicks", "نقرات واتساب"), value: stats.waClicks, trend: -6 },
+    { label: t("هاوبەشکردن", "Shares", "المشاركات"), value: stats.shares, trend: 0 },
+  ];
+
+  const today = [
+    { value: 15, label: t("زیادکراو", "Added", "أُضيف") },
+    { value: 3, label: t("فرۆشراو", "Sold", "بيع") },
+    { value: 12, label: t("ماوە", "Remaining", "متبقي") },
+  ];
+
   return (
-    <div className="space-y-6 pb-24 md:pb-6 text-foreground transition-colors">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Health, Needs Action, Traffic Stats (7 cols on lg) */}
-        <div className="lg:col-span-7 space-y-6">
-          {/* 1. Store Health Card */}
-          <div className="p-5 rounded-2xl border border-border bg-card space-y-3 shadow-xs">
-            <div className="text-xs text-muted-foreground font-medium">
-              {locale === "ku"
-                ? "تەندروستی فرۆشگا"
-                : locale === "ar"
-                  ? "صحة المتجر"
-                  : "Store Health"}
-              {healthScore >= 90
-                ? " — باش"
-                : healthScore >= 60
-                  ? " — مامناوەند"
-                  : " — پێویستی بە سەرنجە"}
-            </div>
-
-            <div className="text-4xl font-extrabold tracking-tight text-foreground">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      {/* Left column: health, needs action, traffic */}
+      <div className="space-y-6 lg:col-span-7">
+        <Card>
+          <CardHeader>
+            <CardDescription className="text-xs">
+              {t("تەندروستی فرۆشگا", "Store health", "صحة المتجر")} — {healthLabel}
+            </CardDescription>
+            <CardTitle className="text-4xl font-extrabold tracking-tight tabular-nums">
               {healthScore}%
-            </div>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Progress
+              value={healthScore}
+              aria-label={t("تەندروستی فرۆشگا", "Store health", "صحة المتجر")}
+              className={cn(
+                "*:data-[slot=progress-track]:h-2",
+                healthScore < 60 && "**:data-[slot=progress-indicator]:bg-destructive",
+                healthScore >= 60 && healthScore < 85 && "**:data-[slot=progress-indicator]:bg-muted-foreground",
+              )}
+            />
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t(
+                `${updatedCount} لە ${totalProducts} کاڵا لە 14 ڕۆژی ڕابردوودا نوێکراونەتەوە`,
+                `${updatedCount} of ${totalProducts} products updated in the last 14 days`,
+                `${updatedCount} من أصل ${totalProducts} منتج تم تحديثها خلال آخر 14 يوماً`,
+              )}
+            </p>
+          </CardContent>
+        </Card>
 
-            {/* Progress Bar */}
-            <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  healthScore >= 85
-                    ? "bg-primary"
-                    : healthScore >= 60
-                      ? "bg-muted-foreground"
-                      : "bg-[#E01B24]"
-                }`}
-                style={{ width: `${healthScore}%` }}
-              />
-            </div>
+        <Card className="gap-0 py-0">
+          <CardHeader className="border-b py-3">
+            <CardTitle className="text-sm font-semibold">
+              {t("پێویستی بە چارەسەرە", "Needs action", "يحتاج إلى إجراء")}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-0">
+            {actions.map((item, i) => (
+              <div key={i}>
+                {i > 0 && <Separator />}
+                <Button
+                  variant="ghost"
+                  onClick={onNavigateToInventory}
+                  className="h-auto w-full justify-start gap-3.5 rounded-none px-4 py-3.5 text-start font-normal"
+                >
+                  <span className="w-6 text-center text-base font-extrabold tabular-nums">{item.count}</span>
+                  <span className="flex-1 whitespace-normal text-xs text-foreground/80">{item.label}</span>
+                  <ChevronRight className="text-muted-foreground rtl:rotate-180" />
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
 
-            <div className="text-xs text-muted-foreground leading-relaxed">
-              {locale === "ku"
-                ? `${updatedCount} لە ${totalProducts} کاڵا لە 14 ڕۆژی ڕابردوودا نوێکراونەتەوە`
-                : locale === "ar"
-                  ? `${updatedCount} من أصل ${totalProducts} منتج تم تحديثها خلال آخر 14 يوماً`
-                  : `${updatedCount} of ${totalProducts} products updated in the last 14 days`}
-            </div>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-semibold">
+              {t("چاولێکردن و داواکاری", "Traffic & orders", "المشاهدات والطلبات")}
+            </span>
+            <ToggleGroup
+              variant="outline"
+              size="sm"
+              value={[period]}
+              onValueChange={(next) => next.length > 0 && setPeriod(next[next.length - 1] as Period)}
+            >
+              {(["7d", "30d", "90d"] as const).map((p) => (
+                <ToggleGroupItem
+                  key={p}
+                  value={p}
+                  className="aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground"
+                >
+                  {locale === "ku" ? `${parseInt(p)} ڕۆژ` : p}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
           </div>
 
-          {/* 2. Needs Action */}
-          <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
-            <div className="p-4 border-b border-border text-xs font-bold uppercase tracking-wider text-foreground">
-              {locale === "ku"
-                ? "پێویستی بە چارەسەرە"
-                : locale === "ar"
-                  ? "يحتاج إلى إجراء"
-                  : "Needs Action"}
-            </div>
-
-            <div className="divide-y divide-border">
-              <button
-                onClick={onNavigateToInventory}
-                className="w-full flex items-center gap-3.5 p-4 text-start hover:bg-secondary transition-colors cursor-pointer"
-              >
-                <span className="text-base font-extrabold w-6 text-center text-foreground">
-                  {staleCount}
-                </span>
-                <span className="flex-1 text-xs text-foreground/80">
-                  {locale === "ku"
-                    ? "کاڵا 30 ڕۆژە نوێ نەکراونەتەوە"
-                    : locale === "ar"
-                      ? "منتجات لم يتم تحديثها منذ 30 يوماً"
-                      : "products not updated for 30 days"}
-                </span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground rtl:rotate-180" />
-              </button>
-
-              <button
-                onClick={onNavigateToInventory}
-                className="w-full flex items-center gap-3.5 p-4 text-start hover:bg-secondary transition-colors cursor-pointer"
-              >
-                <span className="text-base font-extrabold w-6 text-center text-foreground">
-                  {unpricedCount}
-                </span>
-                <span className="flex-1 text-xs text-foreground/80">
-                  {locale === "ku"
-                    ? "کاڵا نرخیان نییە (داوای نرخ)"
-                    : locale === "ar"
-                      ? "منتجات بلا سعر محدد"
-                      : "products have no fixed price"}
-                </span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground rtl:rotate-180" />
-              </button>
-
-              <button
-                onClick={onNavigateToInventory}
-                className="w-full flex items-center gap-3.5 p-4 text-start hover:bg-secondary transition-colors cursor-pointer"
-              >
-                <span className="text-base font-extrabold w-6 text-center text-foreground">
-                  {soldOutCount}
-                </span>
-                <span className="flex-1 text-xs text-foreground/80">
-                  {locale === "ku"
-                    ? "کاڵا هەموو قەبارەکانیان فرۆشراوە"
-                    : locale === "ar"
-                      ? "منتجات نفدت كل مقاساتها"
-                      : "products have all sizes sold out"}
-                </span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground rtl:rotate-180" />
-              </button>
-            </div>
-          </div>
-
-          {/* 3. Views & Orders */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-foreground">
-                {locale === "ku"
-                  ? "چاولێکردن و داواکاری"
-                  : locale === "ar"
-                    ? "المشاهدات والطلبات"
-                    : "Traffic & Orders"}
-              </span>
-              <div className="flex gap-1.5">
-                {(["7d", "30d", "90d"] as const).map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => setPeriod(p)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
-                      period === p
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "border border-border bg-card text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {p === "7d"
-                      ? locale === "ku"
-                        ? "7 ڕۆژ"
-                        : "7d"
-                      : p === "30d"
-                        ? locale === "ku"
-                          ? "30 ڕۆژ"
-                          : "30d"
-                        : locale === "ku"
-                          ? "90 ڕۆژ"
-                          : "90d"}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 4 Stat Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-3">
-              <div className="border border-border bg-card rounded-2xl p-3.5 space-y-1 shadow-xs">
-                <div className="text-[11px] text-muted-foreground">
-                  {locale === "ku"
-                    ? "سەردانی فرۆشگا"
-                    : locale === "ar"
-                      ? "زيارات المتجر"
-                      : "Store Visits"}
-                </div>
-                <div className="text-xl font-extrabold text-foreground">{stats.visits}</div>
-                <div className="flex items-center gap-1 text-[#27C06A] text-[10px] font-bold">
-                  <ArrowUp className="w-3 h-3 stroke-[2.5]" />
-                  <span>18%</span>
-                </div>
-              </div>
-
-              <div className="border border-border bg-card rounded-2xl p-3.5 space-y-1 shadow-xs">
-                <div className="text-[11px] text-muted-foreground">
-                  {locale === "ku"
-                    ? "چاولێکردنی کاڵا"
-                    : locale === "ar"
-                      ? "مشاهدات المنتجات"
-                      : "Product Views"}
-                </div>
-                <div className="text-xl font-extrabold text-foreground">{stats.views}</div>
-                <div className="flex items-center gap-1 text-[#27C06A] text-[10px] font-bold">
-                  <ArrowUp className="w-3 h-3 stroke-[2.5]" />
-                  <span>9%</span>
-                </div>
-              </div>
-
-              <div className="border border-border bg-card rounded-2xl p-3.5 space-y-1 shadow-xs">
-                <div className="text-[11px] text-muted-foreground">
-                  {locale === "ku"
-                    ? "کرتە لە واتسئاپ"
-                    : locale === "ar"
-                      ? "نقرات واتساب"
-                      : "WhatsApp Clicks"}
-                </div>
-                <div className="text-xl font-extrabold text-foreground">{stats.waClicks}</div>
-                <div className="flex items-center gap-1 text-[#E01B24] text-[10px] font-bold">
-                  <ArrowDown className="w-3 h-3 stroke-[2.5]" />
-                  <span>6%</span>
-                </div>
-              </div>
-
-              <div className="border border-border bg-card rounded-2xl p-3.5 space-y-1 shadow-xs">
-                <div className="text-[11px] text-muted-foreground">
-                  {locale === "ku"
-                    ? "هاوبەشکردن"
-                    : locale === "ar"
-                      ? "المشاركات"
-                      : "Shares"}
-                </div>
-                <div className="text-xl font-extrabold text-foreground">{stats.shares}</div>
-                <div className="flex items-center gap-1 text-muted-foreground text-[10px] font-bold">
-                  <span className="w-2 h-0.5 bg-muted-foreground" />
-                  <span>0%</span>
-                </div>
-              </div>
-            </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+            {traffic.map((stat) => (
+              <Card key={stat.label} size="sm">
+                <CardHeader>
+                  <CardDescription className="text-xs">{stat.label}</CardDescription>
+                  <CardTitle className="text-xl font-extrabold tabular-nums">{stat.value}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Trend value={stat.trend} />
+                </CardContent>
+              </Card>
+            ))}
           </div>
         </div>
+      </div>
 
-        {/* Right Column: Today Summary, Most Viewed, Action CTAs (5 cols on lg) */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Today Summary */}
-          <div className="space-y-2.5">
-            <div className="text-xs text-muted-foreground font-semibold">
-              {locale === "ku" ? "چالاکییەکانی ئەمڕۆ" : locale === "ar" ? "نشاط اليوم" : "Today's Pulse"}
-            </div>
-            <div className="border border-border rounded-2xl bg-card flex items-center divide-x divide-border rtl:divide-x-reverse shadow-xs">
-              <div className="flex-1 py-3.5 text-center">
-                <div className="text-lg font-extrabold text-foreground">15</div>
-                <div className="text-[10px] text-muted-foreground mt-0.5">
-                  {locale === "ku" ? "زیادکراو" : locale === "ar" ? "أُضيف" : "Added"}
+      {/* Right column: today, most viewed, actions */}
+      <div className="space-y-6 lg:col-span-5">
+        <Card size="sm" className="gap-2">
+          <CardHeader>
+            <CardDescription className="text-xs font-semibold">
+              {t("چالاکییەکانی ئەمڕۆ", "Today's pulse", "نشاط اليوم")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex items-stretch">
+            {today.map((item, i) => (
+              <div key={item.label} className="flex flex-1 items-stretch">
+                {i > 0 && <Separator orientation="vertical" />}
+                <div className="flex-1 py-1 text-center">
+                  <div className="text-lg font-extrabold tabular-nums">{item.value}</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">{item.label}</div>
                 </div>
               </div>
-              <div className="flex-1 py-3.5 text-center">
-                <div className="text-lg font-extrabold text-foreground">3</div>
-                <div className="text-[10px] text-muted-foreground mt-0.5">
-                  {locale === "ku" ? "فرۆشراو" : locale === "ar" ? "بيع" : "Sold"}
-                </div>
-              </div>
-              <div className="flex-1 py-3.5 text-center">
-                <div className="text-lg font-extrabold text-foreground">12</div>
-                <div className="text-[10px] text-muted-foreground mt-0.5">
-                  {locale === "ku" ? "ماوە" : locale === "ar" ? "متبقي" : "Remaining"}
-                </div>
-              </div>
-            </div>
-          </div>
+            ))}
+          </CardContent>
+        </Card>
 
-          {/* Most Viewed Ranking */}
-          <div className="border border-border rounded-2xl bg-card p-4 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-border">
-              <span className="text-xs font-bold text-foreground">
-                {locale === "ku"
-                  ? "زۆرترین سەیرکراو"
-                  : locale === "ar"
-                    ? "الأكثر مشاهدة"
-                    : "Most Viewed Pairs"}
-              </span>
-              <button
-                onClick={onNavigateToInventory}
-                className="text-[11px] text-muted-foreground hover:text-foreground font-semibold cursor-pointer"
-              >
-                {locale === "ku" ? "تەواوی ببینە" : "View all"}
-              </button>
-            </div>
-
-            <div className="divide-y divide-border">
+        <Card>
+          <CardHeader className="border-b">
+            <CardTitle className="text-sm font-semibold">
+              {t("زۆرترین سەیرکراو", "Most viewed pairs", "الأكثر مشاهدة")}
+            </CardTitle>
+            <CardAction>
+              <Button variant="link" size="xs" onClick={onNavigateToInventory} className="text-muted-foreground">
+                {t("تەواوی ببینە", "View all", "عرض الكل")}
+              </Button>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <ol className="divide-y">
               {topProducts.map((p, idx) => (
-                <div
-                  key={p.slug}
-                  className="py-2.5 flex items-center gap-3 text-xs"
-                >
-                  <span className="w-4 text-center text-muted-foreground font-bold">
-                    {idx + 1}
-                  </span>
-                  <div className="relative w-9 h-9 rounded-lg overflow-hidden bg-secondary shrink-0 border border-border">
-                    <Image
-                      src={`/products/${p.slug}.webp`}
-                      alt={p.name}
-                      fill
-                      sizes="36px"
-                      className="object-contain p-0.5"
-                    />
+                <li key={p.slug} className="flex items-center gap-3 py-2.5 text-xs">
+                  <span className="w-4 text-center font-bold text-muted-foreground tabular-nums">{idx + 1}</span>
+                  <div className="relative size-9 shrink-0 overflow-hidden rounded-md border bg-muted">
+                    <Image src={productImage(p)} alt={p.name} fill sizes="36px" className="object-contain p-0.5" />
                   </div>
-                  <span className="flex-1 truncate font-medium text-foreground">
-                    {p.name}
-                  </span>
-                  <span className="font-bold text-foreground">
-                    {Math.round(p.popularity * 8.5)}
-                  </span>
-                  <span className="flex items-center gap-0.5 text-[10px] font-bold text-[#27C06A] shrink-0 w-10 justify-end">
-                    <ArrowUp className="w-2.5 h-2.5 stroke-[3]" />
-                    {Math.round(p.popularity / 5)}%
-                  </span>
-                </div>
+                  <span className="flex-1 truncate font-medium">{p.name}</span>
+                  <span className="font-bold tabular-nums">{Math.round(p.popularity * 8.5)}</span>
+                  <Trend value={Math.round(p.popularity / 5)} />
+                </li>
               ))}
-            </div>
-          </div>
+            </ol>
+          </CardContent>
+        </Card>
 
-          {/* Action Buttons */}
-          <div className="space-y-3 pt-2">
-            <button
-              onClick={onOpenAddProduct}
-              className="w-full h-12 bg-primary text-primary-foreground rounded-full font-bold text-xs sm:text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity shadow-md cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>
-                {locale === "ku"
-                  ? "زیادکردنی پێڵاوی نوێ"
-                  : locale === "ar"
-                    ? "إضافة منتج جديد"
-                    : "Add New Product"}
-              </span>
-            </button>
-
-            <button
-              onClick={onOpenDiscountModal}
-              className="w-full h-12 border border-[#E01B24] text-[#E01B24] hover:bg-[#E01B24]/10 rounded-full font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <Tag className="w-4 h-4" />
-              <span>
-                {locale === "ku"
-                  ? "داشکاندنی سەرجەم فرۆشگا"
-                  : locale === "ar"
-                    ? "تخفيض شامل"
-                    : "Store-Wide Discount"}
-              </span>
-            </button>
-          </div>
+        <div className="space-y-3">
+          <Button size="lg" onClick={onOpenAddProduct} className="h-11 w-full">
+            <Plus data-icon="inline-start" />
+            {t("زیادکردنی پێڵاوی نوێ", "Add new product", "إضافة منتج جديد")}
+          </Button>
+          <Button size="lg" variant="destructive" onClick={onOpenDiscountModal} className="h-11 w-full">
+            <Tag data-icon="inline-start" />
+            {t("داشکاندنی سەرجەم فرۆشگا", "Store-wide discount", "تخفيض شامل")}
+          </Button>
         </div>
       </div>
     </div>

@@ -1,23 +1,56 @@
 "use client";
 
-import { Camera, ChevronDown, ChevronUp, Image as ImageIcon, X } from "lucide-react";
+import { ChevronDown, Image as ImageIcon, Trash2 } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { BrandId, CategoryId, Gender, Product } from "@/data/products";
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  brands,
+  categories,
+  type BrandId,
+  type CategoryId,
+  type Gender,
+  products as catalogue,
+  type Product,
+} from "@/data/products";
 import { formatSize, toLatinDigits } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSeller } from "@/lib/store/seller-store";
 
 const DEFAULT_SIZES = [38, 39, 40, 41, 42, 43, 44];
 const DEFAULT_IMAGE = "adidas-x9000-l4-black-red";
+/** Every photo that ships with the site, for the picker. */
+const PHOTOS = catalogue.map((p) => p.slug);
 const AVAILABLE_SIZES = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48];
 
 /** Keeps a money field to bare Latin digits, whatever script it was typed in. */
@@ -39,8 +72,7 @@ export function ProductEditor({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        showCloseButton={false}
-        className="w-full max-w-[calc(100%-1.5rem)] sm:max-w-lg bg-card border border-border text-card-foreground p-0 overflow-hidden max-h-[92vh] flex flex-col"
+        className="w-full max-w-[calc(100%-1.5rem)] sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[92vh] flex flex-col"
       >
         {/* Mounted only while open, and keyed by the product being edited, so
             the fields below can initialise straight from `productToEdit`
@@ -63,7 +95,9 @@ function ProductEditorForm({
   productToEdit,
 }: Omit<ProductEditorProps, "open">) {
   const { locale } = useI18n();
-  const { addProduct, updateProduct, deleteProduct } = useSeller();
+  const { products, addProduct, updateProduct, deleteProduct } = useSeller();
+  const id = useId();
+  const t = (ku: string, en: string, ar = en) => (locale === "ku" ? ku : locale === "ar" ? ar : en);
 
   const isEditing = !!productToEdit;
 
@@ -78,24 +112,17 @@ function ProductEditorForm({
     productToEdit?.sizes ?? DEFAULT_SIZES,
   );
   const [gender, setGender] = useState<Gender>(productToEdit?.gender ?? "men");
-  // No picker for these in the form yet — they carry through unchanged on an
-  // edit, and fall back to sensible defaults on a new listing.
-  const category: CategoryId = productToEdit?.category ?? "lifestyle";
-  const brand: BrandId = productToEdit?.brand ?? "adidas";
+  const [category, setCategory] = useState<CategoryId>(
+    productToEdit?.category ?? "lifestyle",
+  );
+  const [brand, setBrand] = useState<BrandId>(productToEdit?.brand ?? "adidas");
   const [videoUrl, setVideoUrl] = useState(productToEdit?.videoUrl ?? "");
   const [selectedImage, setSelectedImage] = useState(
-    productToEdit?.slug ?? DEFAULT_IMAGE,
+    productToEdit ? (productToEdit.image ?? productToEdit.slug) : DEFAULT_IMAGE,
   );
+  const [pickerOpen, setPickerOpen] = useState(!productToEdit);
   const [showMore, setShowMore] = useState(false);
 
-  const availableSizesList = AVAILABLE_SIZES;
-
-
-  const toggleSize = (size: number) => {
-    setSelectedSizes((prev) =>
-      prev.includes(size) ? prev.filter((s) => s !== size) : [...prev, size].sort((a, b) => a - b),
-    );
-  };
 
   const handleSave = () => {
     if (!name.trim()) {
@@ -120,13 +147,19 @@ function ProductEditorForm({
         category,
         brand,
         videoUrl: videoUrl || undefined,
+        image: selectedImage === productToEdit.slug ? undefined : selectedImage,
       });
       toast.success(
         locale === "ku" ? "گۆڕانکارییەکان پاشەکەوت کران" : "Product updated",
       );
     } else {
+      // The slug is the product's id, so it must be unique even when two
+      // listings share a catalogue photo; the photo goes in `image`.
+      let slug = `${selectedImage}-${Date.now().toString(36)}`;
+      while (products.some((p) => p.slug === slug)) slug += "x";
       const newProduct: Product = {
-        slug: selectedImage, // Use selected placeholder asset
+        slug,
+        image: selectedImage,
         name,
         brand,
         category,
@@ -170,254 +203,233 @@ function ProductEditorForm({
     }
   };
 
+  const pressed =
+    "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground";
+
   return (
     <>
-        <DialogHeader className="p-4 border-b border-border flex flex-row items-center justify-between text-start">
-          <DialogTitle className="text-base font-bold text-foreground">
-            {isEditing
-              ? locale === "ku"
-                ? "دەستکاری کاڵا"
-                : locale === "ar"
-                  ? "تعديل المنتج"
-                  : "Edit Product"
-              : locale === "ku"
-                ? "زیادکردنی کاڵا"
-                : locale === "ar"
-                  ? "إضافة منتج"
-                  : "Add Product"}
-          </DialogTitle>
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            aria-label={
-              locale === "ku" ? "داخستن" : locale === "ar" ? "إغلاق" : "Close"
-            }
-            className="-me-1 grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </DialogHeader>
+      <DialogHeader className="p-4 pe-12 border-b">
+        <DialogTitle className="text-base font-semibold">
+          {isEditing ? t("دەستکاری کاڵا", "Edit product", "تعديل المنتج") : t("زیادکردنی کاڵا", "Add product", "إضافة منتج")}
+        </DialogTitle>
+      </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* Photo Upload area (Screen 12) */}
-          {isEditing ? (
-            <div className="relative w-full h-40 rounded-xl overflow-hidden border border-border bg-secondary">
+      <form
+        className="flex min-h-0 flex-1 flex-col"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSave();
+        }}
+      >
+        <FieldGroup className="flex-1 gap-5 overflow-y-auto p-5">
+          {/* Photo — a static site can't take uploads, so a listing reuses a
+              photo already in /public/products. */}
+          <div className="space-y-2">
+            <div className="relative h-40 w-full overflow-hidden rounded-lg border bg-muted">
               <Image
                 src={`/products/${selectedImage}.webp`}
-                alt="Product"
+                alt={name || "Product"}
                 fill
+                sizes="(max-width: 640px) 100vw, 512px"
                 className="object-contain p-2"
               />
-              <button
-                type="button"
-                className="absolute bottom-2.5 end-2.5 bg-background/90 border border-border text-foreground text-xs px-3 py-1 rounded-full backdrop-blur-xs font-semibold shadow-xs"
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setPickerOpen((v) => !v)}
+                aria-expanded={pickerOpen}
+                className="absolute bottom-2.5 end-2.5 bg-background/90 backdrop-blur-xs"
               >
-                {locale === "ku" ? "گۆڕینی وێنە" : "Change photo"}
-              </button>
+                <ImageIcon data-icon="inline-start" />
+                {t("گۆڕینی وێنە", "Change photo", "تغيير الصورة")}
+              </Button>
             </div>
-          ) : (
-            <div className="border border-dashed border-border rounded-xl p-5 text-center flex flex-col items-center gap-3 bg-secondary/20">
-              <div className="text-xs font-bold text-foreground">
-                {locale === "ku" ? "وێنەی کاڵا" : "Product Photo"}
-              </div>
-              <div className="text-[11px] text-muted-foreground">
-                {locale === "ku"
-                  ? "پێویستە — بەبێ وێنە پاشەکەوت ناکرێت"
-                  : "Required — photo drives catalog display"}
-              </div>
-              <div className="flex gap-2 w-full pt-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedImage("adidas-x9000-l4-black-red")
-                  }
-                  className="flex-1 h-11 border border-border rounded-full flex items-center justify-center gap-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-                >
-                  <Camera className="w-4 h-4" />
-                  <span>{locale === "ku" ? "کامێرا" : "Camera"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedImage("hoka-bondi-8-black")}
-                  className="flex-1 h-11 border border-border rounded-full flex items-center justify-center gap-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-                >
-                  <ImageIcon className="w-4 h-4" />
-                  <span>{locale === "ku" ? "گەلەری" : "Gallery"}</span>
-                </button>
-              </div>
-            </div>
-          )}
+            {pickerOpen && (
+              <ToggleGroup
+                value={[selectedImage]}
+                onValueChange={(next) => next.length > 0 && setSelectedImage(next[next.length - 1] as string)}
+                spacing={1}
+                aria-label={t("گۆڕینی وێنە", "Change photo", "تغيير الصورة")}
+                className="grid max-h-36 w-full grid-cols-6 gap-1.5 overflow-y-auto rounded-lg border p-1.5"
+              >
+                {PHOTOS.map((photo) => (
+                  <ToggleGroupItem
+                    key={photo}
+                    value={photo}
+                    aria-label={photo}
+                    className="relative aspect-square h-auto min-w-0 overflow-hidden border-2 border-transparent bg-muted p-0 aria-pressed:border-primary aria-pressed:bg-muted"
+                  >
+                    <Image src={`/products/${photo}.webp`} alt="" fill sizes="64px" className="object-contain p-0.5" />
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            )}
+          </div>
 
-          {/* Product Name Input */}
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground font-medium">
-              {locale === "ku" ? "ناوی کاڵا" : "Product Name"}
-            </label>
-            <input
-              type="text"
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor={`${id}-name`}>{t("ناوی کاڵا", "Product name", "اسم المنتج")}</FieldLabel>
+            <Input
+              id={`${id}-name`}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Nike Air Max, Jordan 4..."
-              className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary transition-colors"
+              className="h-9"
             />
-          </div>
+          </Field>
 
-          {/* Price Input */}
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground font-medium">
-              {locale === "ku" ? "نرخ (د.ع)" : "Price (IQD)"}
-            </label>
-            <div className="relative">
-              <input
-                type="text"
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor={`${id}-price`}>{t("نرخ", "Price", "السعر")}</FieldLabel>
+            <InputGroup className="h-9">
+              <InputGroupInput
+                id={`${id}-price`}
                 inputMode="numeric"
                 dir="ltr"
                 value={price}
                 onChange={(e) => setPrice(onlyDigits(e.target.value))}
                 placeholder="65000"
-                className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground text-start focus:outline-none focus:border-primary transition-colors"
+                className="text-start tabular-nums"
               />
-              <span className="absolute top-2.5 end-3 text-xs text-muted-foreground">
-                {locale === "en" ? "IQD" : "د.ع"}
-              </span>
-            </div>
-          </div>
+              <InputGroupAddon align="inline-end">
+                <InputGroupText>{locale === "en" ? "IQD" : "د.ع"}</InputGroupText>
+              </InputGroupAddon>
+            </InputGroup>
+          </Field>
 
-          {/* Sizes Toggle Grid (Screen 12) */}
-          <div className="space-y-2">
-            <div className="text-xs text-muted-foreground font-medium">
-              {locale === "ku"
-                ? "قەبارەکان (دەستنیشانی بکە)"
-                : "Available Sizes"}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {availableSizesList.map((size) => {
-                const isSelected = selectedSizes.includes(size);
-                return (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => toggleSize(size)}
-                    className={`w-9 h-9 rounded-lg border text-xs font-semibold flex items-center justify-center transition-all ${
-                      isSelected
-                        ? "bg-primary text-primary-foreground border-primary font-bold shadow-xs"
-                        : "border-border text-muted-foreground hover:border-foreground hover:text-foreground"
-                    }`}
+          {/* Sizes (Screen 12) */}
+          <FieldSet className="gap-2">
+            <FieldLegend variant="label" className="mb-0">
+              {t("قەبارەکان (دەستنیشانی بکە)", "Available sizes", "المقاسات المتوفرة")}
+            </FieldLegend>
+            <ToggleGroup
+              multiple
+              variant="outline"
+              spacing={2}
+              value={selectedSizes.map(String)}
+              onValueChange={(next) => setSelectedSizes(next.map(Number).sort((x, y) => x - y))}
+              className="flex-wrap"
+            >
+              {AVAILABLE_SIZES.map((size) => (
+                <ToggleGroupItem key={size} value={String(size)} className={`size-9 tabular-nums ${pressed}`}>
+                  {formatSize(size)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </FieldSet>
+
+          {/* More details (Screen 12) */}
+          <Collapsible open={showMore} onOpenChange={setShowMore} className="border-y py-1">
+            <CollapsibleTrigger
+              render={
+                <Button variant="ghost" className="w-full justify-between px-0 hover:bg-transparent">
+                  {t("وردەکاری زیاتر", "More details", "تفاصيل إضافية")}
+                  <ChevronDown className={`text-muted-foreground transition-transform ${showMore ? "rotate-180" : ""}`} />
+                </Button>
+              }
+            />
+            <CollapsibleContent className="space-y-4 pt-3 pb-3">
+              <Field orientation="horizontal" className="justify-between">
+                <FieldLabel>{t("بەش", "Gender", "القسم")}</FieldLabel>
+                <ToggleGroup
+                  variant="outline"
+                  size="sm"
+                  value={[gender]}
+                  onValueChange={(next) => next.length > 0 && setGender(next[next.length - 1] as Gender)}
+                >
+                  {(["men", "women", "unisex"] as const).map((g) => (
+                    <ToggleGroupItem key={g} value={g} className={pressed}>
+                      {g === "men" ? t("پیاوان", "Men", "رجال") : g === "women" ? t("ژنان", "Women", "نساء") : "Unisex"}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </Field>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor={`${id}-brand`}>{t("براند", "Brand", "العلامة")}</FieldLabel>
+                  <Select
+                    items={brands.map((b) => ({ value: b.id, label: b.name }))}
+                    value={brand}
+                    onValueChange={(v) => v && setBrand(v as BrandId)}
                   >
-                    {formatSize(size)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Expandable More Details Section (Screen 12) */}
-          <div className="border-t border-b border-border py-3">
-            <button
-              type="button"
-              onClick={() => setShowMore(!showMore)}
-              className="w-full flex items-center justify-between text-xs font-semibold text-foreground"
-            >
-              <span>{locale === "ku" ? "وردەکاری زیاتر" : "More Details"}</span>
-              {showMore ? (
-                <ChevronUp className="w-4 h-4 text-muted-foreground" />
-              ) : (
-                <ChevronDown className="w-4 h-4 text-muted-foreground" />
-              )}
-            </button>
-
-            {showMore && (
-              <div className="pt-4 space-y-4">
-                {/* Department / Gender */}
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">
-                    {locale === "ku" ? "بەش" : "Gender"}
-                  </span>
-                  <div className="flex gap-2">
-                    {(["men", "women", "unisex"] as const).map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => setGender(g)}
-                        className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
-                          gender === g
-                            ? "bg-primary text-primary-foreground border-primary font-bold shadow-xs"
-                            : "border-border text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {g === "men"
-                          ? locale === "ku"
-                            ? "پیاوان"
-                            : "Men"
-                          : g === "women"
-                            ? locale === "ku"
-                              ? "ژنان"
-                              : "Women"
-                            : "Unisex"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Compare at / Discount price */}
-                <div className="space-y-1">
-                  <label className="text-xs text-muted-foreground font-medium">
-                    {locale === "ku"
-                      ? "نرخی سەرەکی پێش داشکاندن (ئارەزوومەندانە)"
-                      : "Original Price before Discount"}
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    dir="ltr"
-                    value={compareAt}
-                    onChange={(e) => setCompareAt(onlyDigits(e.target.value))}
-                    placeholder="85000"
-                    className="w-full bg-secondary border border-border rounded-lg px-3 py-2 text-xs text-foreground text-start focus:outline-none focus:border-primary transition-colors"
-                  />
-                </div>
-
-                {/* Video Link */}
-                <div className="space-y-1">
-                  <label className="text-xs text-muted-foreground font-medium">
-                    {locale === "ku"
-                      ? "لینکی ڤیدیۆی کاڵا (ئارەزوومەندانە)"
-                      : "Video Link (Optional)"}
-                  </label>
-                  <input
-                    type="text"
-                    value={videoUrl}
-                    onChange={(e) => setVideoUrl(e.target.value)}
-                    placeholder="https://instagram.com/..."
-                    dir="ltr"
-                    className="w-full bg-secondary border border-border rounded-lg px-3 py-2 text-xs text-foreground focus:outline-none focus:border-primary transition-colors"
-                  />
-                </div>
+                    <SelectTrigger id={`${id}-brand`} className="h-9 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {brands.map((b) => (
+                        <SelectItem key={b.id} value={b.id}>
+                          {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor={`${id}-category`}>{t("جۆر", "Category", "الفئة")}</FieldLabel>
+                  <Select
+                    items={categories.map((c) => ({ value: c.id, label: c.label[locale] }))}
+                    value={category}
+                    onValueChange={(v) => v && setCategory(v as CategoryId)}
+                  >
+                    <SelectTrigger id={`${id}-category`} className="h-9 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.label[locale]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
               </div>
-            )}
-          </div>
 
-          {/* Action Buttons */}
-          <div className="space-y-2 pt-2">
-            <button
-              type="button"
-              onClick={handleSave}
-              className="w-full h-12 bg-primary text-primary-foreground rounded-full font-bold text-sm hover:opacity-90 transition-transform active:scale-[0.98] shadow-md"
-            >
-              {locale === "ku" ? "پاشەکەوتکردن" : "Save Product"}
-            </button>
+              <Field className="gap-1.5">
+                <FieldLabel htmlFor={`${id}-compare`}>
+                  {t("نرخی سەرەکی پێش داشکاندن (ئارەزوومەندانە)", "Original price before discount", "السعر قبل التخفيض")}
+                </FieldLabel>
+                <Input
+                  id={`${id}-compare`}
+                  inputMode="numeric"
+                  dir="ltr"
+                  value={compareAt}
+                  onChange={(e) => setCompareAt(onlyDigits(e.target.value))}
+                  placeholder="85000"
+                  className="h-9 text-start tabular-nums"
+                />
+              </Field>
 
-            {isEditing && (
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="w-full h-11 border border-[#E01B24] text-[#E01B24] rounded-full font-semibold text-xs hover:bg-[#E01B24]/10 transition-colors"
-              >
-                {locale === "ku" ? "سڕینەوەی کاڵا" : "Delete Product"}
-              </button>
-            )}
-          </div>
-        </div>
+              <Field className="gap-1.5">
+                <FieldLabel htmlFor={`${id}-video`}>
+                  {t("لینکی ڤیدیۆی کاڵا (ئارەزوومەندانە)", "Video link (optional)", "رابط الفيديو (اختياري)")}
+                </FieldLabel>
+                <Input
+                  id={`${id}-video`}
+                  type="url"
+                  dir="ltr"
+                  value={videoUrl}
+                  onChange={(e) => setVideoUrl(e.target.value)}
+                  placeholder="https://instagram.com/..."
+                  className="h-9 text-start"
+                />
+              </Field>
+            </CollapsibleContent>
+          </Collapsible>
+        </FieldGroup>
+
+        <DialogFooter className="mx-0 mb-0 rounded-none">
+          {isEditing && (
+            <Button variant="destructive" onClick={handleDelete} className="sm:me-auto">
+              <Trash2 data-icon="inline-start" />
+              {t("سڕینەوەی کاڵا", "Delete product", "حذف المنتج")}
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {t("پاشگەزبوونەوە", "Cancel", "إلغاء")}
+          </Button>
+          <Button type="submit">{t("پاشەکەوتکردن", "Save product", "حفظ المنتج")}</Button>
+        </DialogFooter>
+      </form>
     </>
   );
 }

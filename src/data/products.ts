@@ -38,6 +38,9 @@ export type Product = {
   popularity: number; // for "popular" sorting
   featured?: boolean;
   videoUrl?: string; // Optional video clip link
+  /** Photo basename in /public/products when it differs from the slug —
+   *  products added from the admin panel reuse a catalogue photo. */
+  image?: string;
   photoType?: "lifestyle" | "studio";
 };
 
@@ -799,6 +802,11 @@ export function relatedTo(product: Product, limit = 4): Product[] {
         (p.brand === product.brand || p.category === product.category),
     )
     .slice(0, limit);
+}
+
+/** Public URL of a product's photo. */
+export function productImage(product: Pick<Product, "slug" | "image">): string {
+  return `/products/${product.image ?? product.slug}.webp`;
 }
 
 export function getBlur(slug: string): string | undefined {

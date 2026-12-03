@@ -11,7 +11,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { getProduct, isLifestylePhoto } from "@/data/products";
+import { getProduct, isLifestylePhoto, productImage } from "@/data/products";
 import { formatPrice, formatSize } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { site } from "@/lib/site";
@@ -157,7 +157,7 @@ export function CartSheet() {
                     className="relative w-16 h-16 rounded-lg overflow-hidden border border-border/80 bg-white dark:bg-card shrink-0 shadow-xs"
                   >
                     <Image
-                      src={`/products/${p.slug}.webp`}
+                      src={productImage(p)}
                       alt={p.name}
                       fill
                       sizes="64px"

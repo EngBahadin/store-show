@@ -21,6 +21,7 @@ import {
   brands,
   getBlur,
   isLifestylePhoto,
+  productImage,
   relatedTo,
   type Product,
 } from "@/data/products";
@@ -174,7 +175,7 @@ export function ProductDetailClient({
         <div className="lg:col-span-7 space-y-4">
           <div className="relative w-full aspect-square bg-secondary/50 dark:bg-secondary/30 rounded-2xl overflow-hidden border border-border shadow-sm">
             <Image
-              src={`/products/${product.slug}.webp`}
+              src={productImage(product)}
               alt={product.name}
               fill
               priority
@@ -445,7 +446,7 @@ export function ProductDetailClient({
               >
                 <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-white dark:bg-secondary/20">
                   <Image
-                    src={`/products/${item.slug}.webp`}
+                    src={productImage(item)}
                     alt={item.name}
                     fill
                     sizes="(max-width: 640px) 50vw, 25vw"

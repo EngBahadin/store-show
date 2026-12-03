@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { allProducts, getProduct } from "@/data/products";
+import { allProducts, getProduct, productImage } from "@/data/products";
 import { isLocale, locales, type Locale } from "@/lib/i18n/config";
 
 import { ProductDetailClient } from "./product-detail-client";
@@ -41,7 +41,7 @@ export async function generateMetadata({
       description,
       images: [
         {
-          url: `/products/${product.slug}.webp`,
+          url: productImage(product),
           width: 800,
           height: 800,
           alt: product.name,
