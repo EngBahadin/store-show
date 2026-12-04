@@ -3,10 +3,8 @@
 import { useCallback } from "react";
 
 import type { Product } from "@/data/products";
-import {
-  createPersistedStore,
-  usePersistedStore,
-} from "@/lib/store/persisted";
+import { site } from "@/lib/site";
+import { createPersistedStore, usePersistedStore } from "@/lib/store/persisted";
 import { useSeller } from "@/lib/store/seller-store";
 
 import { createCollection } from "./collection";
@@ -15,6 +13,7 @@ import {
   seedOrders,
   seedReturns,
   seedRoles,
+  seedSales,
   seedStaff,
 } from "./seed";
 import {
@@ -25,51 +24,75 @@ import {
   type Order,
   type ReturnRequest,
   type Role,
+  type Sale,
   type Staff,
   type StockMovement,
   type StockReason,
 } from "./types";
 
-export const useOrders = createCollection<Order>("raven.admin.orders", seedOrders);
-export const useCustomers = createCollection<Customer>("raven.admin.customers", seedCustomers);
-export const useReturns = createCollection<ReturnRequest>("raven.admin.returns", seedReturns);
+export const useOrders = createCollection<Order>(
+  "raven.admin.orders",
+  seedOrders,
+);
+export const useSales = createCollection<Sale>("raven.admin.sales", seedSales);
+export const useCustomers = createCollection<Customer>(
+  "raven.admin.customers",
+  seedCustomers,
+);
+export const useReturns = createCollection<ReturnRequest>(
+  "raven.admin.returns",
+  seedReturns,
+);
 export const useStaff = createCollection<Staff>("raven.admin.staff", seedStaff);
 export const useRoles = createCollection<Role>("raven.admin.roles", seedRoles);
 
 /* ------------------------------------------------------------------ stock */
 
+export const BRANCH_IDS = site.branches.map((b) => b.id);
+export const DEFAULT_BRANCH_ID = site.branches[0]?.id ?? "ashti";
+
 type StockState = {
-  /** slug -> size -> pairs on hand. Missing entries fall back to defaultQty. */
+  /** Legacy total map: slug -> size -> pairs on hand. Kept in sync with branch totals. */
   levels: Record<string, Record<string, number>>;
+  /** Per-branch counts: branchId -> slug -> size -> pairs on hand. */
+  branchLevels: Record<string, Record<string, Record<string, number>>>;
   movements: StockMovement[];
 };
 
 const stockStore = createPersistedStore<StockState>({
   key: "raven.admin.stock",
   version: 1,
-  initial: { levels: {}, movements: [] },
+  initial: { levels: {}, branchLevels: {}, movements: [] },
   parse: (payload) =>
-    payload.levels && typeof payload.levels === "object" && Array.isArray(payload.movements)
+    payload.levels &&
+    typeof payload.levels === "object" &&
+    Array.isArray(payload.movements)
       ? {
           levels: payload.levels as StockState["levels"],
+          branchLevels:
+            payload.branchLevels && typeof payload.branchLevels === "object"
+              ? (payload.branchLevels as StockState["branchLevels"])
+              : {},
           movements: payload.movements as StockMovement[],
         }
       : null,
 });
 
-/** A plausible starting count, stable for a given product and size. */
-function defaultQty(slug: string, size: number) {
+/** Deterministic plausible starting count for one branch, product, and size. */
+function defaultBranchQty(branchId: string, slug: string, size: number) {
   let hash = 0;
-  for (const ch of slug) hash = (hash * 31 + ch.charCodeAt(0)) % 997;
-  return ((hash + Math.round(size) * 7) % 6) + 1;
+  for (const ch of `${branchId}:${slug}`)
+    hash = (hash * 31 + ch.charCodeAt(0)) % 997;
+  return ((hash + Math.round(size) * 7) % 4) + 1;
 }
 
 export const LOW_STOCK = 2;
 
-/** One stock change: either an absolute `qty` or a signed `delta`. */
+/** One stock change: either an absolute `qty` or a signed `delta`, optionally scoped to a branch. */
 export type StockChange = {
   product: Product;
   size: number;
+  branchId?: string;
   qty?: number;
   delta?: number;
   reason: StockReason;
@@ -77,105 +100,263 @@ export type StockChange = {
 };
 
 /**
- * Pair counts per size, kept in step with the catalogue. The product's
- * `soldOutSizes` stays the storefront's source of truth for availability: a
- * size that hits 0 here is marked sold out there, and a size marked sold out
- * on the Products page reads as 0 here.
+ * Pair counts per branch and per size, kept in step with the catalogue.
+ * A size is marked sold out on the storefront when its total across all
+ * branches reaches 0, and becomes available again as soon as any branch has > 0.
  */
 export function useStock() {
   const { value, hydrated } = usePersistedStore(stockStore);
   const { updateProduct } = useSeller();
 
+  const qtyOfBranch = useCallback(
+    (product: Product, size: number, branchId: string) => {
+      if (!product.sizes.includes(size)) return 0;
+      if (product.soldOutSizes?.includes(size)) return 0;
+      const stored =
+        value.branchLevels[branchId]?.[product.slug]?.[String(size)];
+      if (typeof stored === "number" && Number.isFinite(stored)) {
+        return Math.max(0, stored);
+      }
+      return defaultBranchQty(branchId, product.slug, size);
+    },
+    [value.branchLevels],
+  );
+
   const qtyOf = useCallback(
     (product: Product, size: number) => {
+      if (!product.sizes.includes(size)) return 0;
       if (product.soldOutSizes?.includes(size)) return 0;
-      const stored = value.levels[product.slug]?.[String(size)];
-      return Math.max(1, stored ?? defaultQty(product.slug, size));
+      return BRANCH_IDS.reduce(
+        (sum, bid) => sum + qtyOfBranch(product, size, bid),
+        0,
+      );
     },
-    [value.levels],
+    [qtyOfBranch],
+  );
+
+  const totalOfBranch = useCallback(
+    (product: Product, branchId: string) =>
+      product.sizes.reduce(
+        (sum, s) => sum + qtyOfBranch(product, s, branchId),
+        0,
+      ),
+    [qtyOfBranch],
   );
 
   const totalOf = useCallback(
-    (product: Product) => product.sizes.reduce((sum, s) => sum + qtyOf(product, s), 0),
+    (product: Product) =>
+      product.sizes.reduce((sum, s) => sum + qtyOf(product, s), 0),
     [qtyOf],
   );
 
   /**
    * Applies several stock changes in one go (adding any new size to its
-   * product) and logs them. Changes are worked through against running
-   * values, so two changes to the same product — an exchange, or an order with
-   * two lines of one model — don't overwrite each other.
+   * product) and logs them. Works against running values so multiple lines for
+   * the same product & size don't overwrite each other.
    */
   const applyStock = useCallback(
     (changes: StockChange[]) => {
+      if (changes.length === 0) return;
+
       const working = new Map<string, Product>();
-      const levels: Record<string, Record<string, number>> = {};
+      const branchPatch: Record<
+        string,
+        Record<string, Record<string, number>>
+      > = {};
+      const totalPatch: Record<string, Record<string, number>> = {};
       const logged: StockMovement[] = [];
       const now = new Date().toISOString();
 
+      const readBranch = (product: Product, size: number, branchId: string) => {
+        const key = String(size);
+        const patched = branchPatch[branchId]?.[product.slug]?.[key];
+        if (patched !== undefined) return patched;
+        if (!product.sizes.includes(size)) return 0;
+        if (product.soldOutSizes?.includes(size)) return 0;
+        return qtyOfBranch(product, size, branchId);
+      };
+
+      const writeBranch = (
+        slug: string,
+        size: number,
+        branchId: string,
+        nextVal: number,
+      ) => {
+        const key = String(size);
+        branchPatch[branchId] ??= {};
+        branchPatch[branchId][slug] ??= {};
+        branchPatch[branchId][slug][key] = Math.max(0, Math.round(nextVal));
+      };
+
       for (const change of changes) {
         let product = working.get(change.product.slug) ?? change.product;
-        const key = String(change.size);
-        const known = product.sizes.includes(change.size);
-        const current = !known
-          ? 0
-          : product.soldOutSizes?.includes(change.size)
-            ? 0
-            : (levels[product.slug]?.[key] ?? qtyOf(product, change.size));
-        const next = Math.max(0, Math.round(change.qty ?? current + (change.delta ?? 0)));
+        const size = change.size;
+        const known = product.sizes.includes(size);
+        const targetBranch = change.branchId;
 
+        if (targetBranch) {
+          // Branch-scoped update (POS sale, sale void, branch restock/adjust).
+          const currentBranch = readBranch(product, size, targetBranch);
+          const nextBranch = Math.max(
+            0,
+            Math.round(change.qty ?? currentBranch + (change.delta ?? 0)),
+          );
+          writeBranch(product.slug, size, targetBranch, nextBranch);
+
+          // If this size was newly added or previously sold out across all branches,
+          // ensure other branches explicitly stay at 0 rather than falling back to defaults.
+          if (!known || product.soldOutSizes?.includes(size)) {
+            for (const bid of BRANCH_IDS) {
+              if (
+                bid !== targetBranch &&
+                branchPatch[bid]?.[product.slug]?.[String(size)] === undefined
+              ) {
+                writeBranch(product.slug, size, bid, 0);
+              }
+            }
+          }
+
+          if (nextBranch !== currentBranch) {
+            logged.unshift({
+              id: newId("mov"),
+              slug: product.slug,
+              size,
+              branchId: targetBranch,
+              delta: nextBranch - currentBranch,
+              reason: change.reason,
+              note: change.note ?? "",
+              createdAt: now,
+            });
+          }
+        } else {
+          // All-branches update (orders, returns, or all-branch adjust).
+          const currentByBranch = BRANCH_IDS.map((bid) => ({
+            bid,
+            qty: readBranch(product, size, bid),
+          }));
+          const currentTotal = currentByBranch.reduce(
+            (sum, entry) => sum + entry.qty,
+            0,
+          );
+          const nextTotal = Math.max(
+            0,
+            Math.round(change.qty ?? currentTotal + (change.delta ?? 0)),
+          );
+          const diff = nextTotal - currentTotal;
+
+          if (diff > 0) {
+            // Put added stock in the primary branch; keep other branches explicit if size is new/sold-out.
+            writeBranch(
+              product.slug,
+              size,
+              DEFAULT_BRANCH_ID,
+              currentByBranch[0].qty + diff,
+            );
+            if (!known || product.soldOutSizes?.includes(size)) {
+              for (const entry of currentByBranch.slice(1)) {
+                writeBranch(product.slug, size, entry.bid, entry.qty);
+              }
+            }
+          } else if (diff < 0) {
+            // Deduct across branches starting from those with stock.
+            let remaining = -diff;
+            for (const entry of currentByBranch) {
+              if (remaining <= 0) break;
+              const take = Math.min(entry.qty, remaining);
+              writeBranch(product.slug, size, entry.bid, entry.qty - take);
+              remaining -= take;
+            }
+          }
+
+          if (nextTotal !== currentTotal) {
+            logged.unshift({
+              id: newId("mov"),
+              slug: product.slug,
+              size,
+              branchId: DEFAULT_BRANCH_ID,
+              delta: nextTotal - currentTotal,
+              reason: change.reason,
+              note: change.note ?? "",
+              createdAt: now,
+            });
+          }
+        }
+
+        // Recompute total across all branches and sync product sizes & soldOutSizes.
         const sizes = known
           ? product.sizes
-          : [...product.sizes, change.size].sort((a, b) => a - b);
+          : [...product.sizes, size].sort((a, b) => a - b);
+        const totalAfter = BRANCH_IDS.reduce(
+          (sum, bid) => sum + readBranch(product, size, bid),
+          0,
+        );
         const soldOut = new Set(product.soldOutSizes ?? []);
-        if (next === 0) soldOut.add(change.size);
-        else soldOut.delete(change.size);
+        if (totalAfter === 0) soldOut.add(size);
+        else soldOut.delete(size);
         const soldOutSizes = sizes.filter((s) => soldOut.has(s));
-        product = { ...product, sizes, soldOutSizes, stock: sizes.length - soldOutSizes.length };
+        product = {
+          ...product,
+          sizes,
+          soldOutSizes,
+          stock: sizes.length - soldOutSizes.length,
+        };
         working.set(product.slug, product);
-        (levels[product.slug] ??= {})[key] = next;
-
-        if (next !== current)
-          logged.unshift({
-            id: newId("mov"),
-            slug: product.slug,
-            size: change.size,
-            delta: next - current,
-            reason: change.reason,
-            note: change.note ?? "",
-            createdAt: now,
-          });
+        (totalPatch[product.slug] ??= {})[String(size)] = totalAfter;
       }
 
-      for (const product of working.values())
+      for (const product of working.values()) {
         updateProduct(product.slug, {
           sizes: product.sizes,
           soldOutSizes: product.soldOutSizes,
           stock: product.stock,
         });
+      }
 
       stockStore.update((prev) => {
-        const merged = { ...prev.levels };
-        for (const [slug, bySize] of Object.entries(levels))
-          merged[slug] = { ...merged[slug], ...bySize };
-        return { levels: merged, movements: [...logged, ...prev.movements].slice(0, 300) };
+        const mergedLevels = { ...prev.levels };
+        for (const [slug, bySize] of Object.entries(totalPatch)) {
+          mergedLevels[slug] = { ...mergedLevels[slug], ...bySize };
+        }
+
+        const mergedBranchLevels = { ...prev.branchLevels };
+        for (const [bid, bySlug] of Object.entries(branchPatch)) {
+          const prevBranch = { ...(mergedBranchLevels[bid] ?? {}) };
+          for (const [slug, bySize] of Object.entries(bySlug)) {
+            prevBranch[slug] = { ...(prevBranch[slug] ?? {}), ...bySize };
+          }
+          mergedBranchLevels[bid] = prevBranch;
+        }
+
+        return {
+          levels: mergedLevels,
+          branchLevels: mergedBranchLevels,
+          movements: [...logged, ...prev.movements].slice(0, 400),
+        };
       });
     },
-    [qtyOf, updateProduct],
+    [qtyOfBranch, updateProduct],
   );
 
-  /** Sets the count for one size (adding the size to the product if it is new) and logs the change. */
+  /** Sets the count for one size (optionally for a single branch) and logs the change. */
   const setQty = useCallback(
-    (product: Product, size: number, qty: number, reason: StockReason, note = "") =>
-      applyStock([{ product, size, qty, reason, note }]),
+    (
+      product: Product,
+      size: number,
+      qty: number,
+      reason: StockReason,
+      note = "",
+      branchId?: string,
+    ) => applyStock([{ product, size, branchId, qty, reason, note }]),
     [applyStock],
   );
 
-  /** Drops a size from the product entirely. */
+  /** Drops a size from the product entirely across all branches. */
   const removeSize = useCallback(
     (product: Product, size: number) => {
       const sizes = product.sizes.filter((s) => s !== size);
-      const soldOutSizes = (product.soldOutSizes ?? []).filter((s) => s !== size);
+      const soldOutSizes = (product.soldOutSizes ?? []).filter(
+        (s) => s !== size,
+      );
       updateProduct(product.slug, {
         sizes,
         soldOutSizes,
@@ -184,7 +365,24 @@ export function useStock() {
       stockStore.update((prev) => {
         const bySize = { ...prev.levels[product.slug] };
         delete bySize[String(size)];
-        return { ...prev, levels: { ...prev.levels, [product.slug]: bySize } };
+
+        const nextBranches = { ...prev.branchLevels };
+        for (const bid of Object.keys(nextBranches)) {
+          if (nextBranches[bid]?.[product.slug]) {
+            const branchBySize = { ...nextBranches[bid][product.slug] };
+            delete branchBySize[String(size)];
+            nextBranches[bid] = {
+              ...nextBranches[bid],
+              [product.slug]: branchBySize,
+            };
+          }
+        }
+
+        return {
+          ...prev,
+          levels: { ...prev.levels, [product.slug]: bySize },
+          branchLevels: nextBranches,
+        };
       });
     },
     [updateProduct],
@@ -205,7 +403,9 @@ export function useStock() {
     hydrated,
     movements: value.movements,
     qtyOf,
+    qtyOfBranch,
     totalOf,
+    totalOfBranch,
     applyStock,
     setQty,
     removeSize,
@@ -256,5 +456,5 @@ export function useSession() {
 
 /** Forgets every stock count and movement, falling back to the defaults. */
 export function resetStock() {
-  stockStore.update(() => ({ levels: {}, movements: [] }));
+  stockStore.update(() => ({ levels: {}, branchLevels: {}, movements: [] }));
 }

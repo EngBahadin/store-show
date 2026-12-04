@@ -22,6 +22,7 @@ import {
   getBlur,
   isLifestylePhoto,
   productImage,
+  productImages,
   relatedTo,
   type Product,
 } from "@/data/products";
@@ -32,6 +33,7 @@ import { useI18n } from "@/lib/i18n/provider";
 // import { useCart } from "@/lib/store/cart";
 import { useMountTime } from "@/lib/store/persisted";
 import { useRecentlyViewed } from "@/lib/store/recently-viewed";
+import { useSeller } from "@/lib/store/seller-store";
 import { useWishlist } from "@/lib/store/wishlist";
 import { buildProductWhatsAppUrl } from "@/lib/whatsapp";
 
@@ -41,14 +43,22 @@ interface ProductDetailClientProps {
 }
 
 export function ProductDetailClient({
-  product,
+  product: initialProduct,
   locale,
 }: ProductDetailClientProps) {
   const router = useRouter();
   const { href } = useI18n();
   // const { add } = useCart();
+  const { products: sellerProducts } = useSeller();
+  const product =
+    sellerProducts.find((p) => p.slug === initialProduct.slug) ?? initialProduct;
   const { has, toggle } = useWishlist();
   const { addView } = useRecentlyViewed();
+
+  const gallery = useMemo(() => productImages(product), [product]);
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const safeIdx = activeImageIdx < gallery.length ? activeImageIdx : 0;
+  const activeImageSrc = gallery[safeIdx] ?? productImage(product);
 
   // No size is pre-selected. The seller's whole point is a WhatsApp message
   // that leaves nothing left to ask — so the order button stays visibly
@@ -175,15 +185,15 @@ export function ProductDetailClient({
         <div className="lg:col-span-7 space-y-4">
           <div className="relative w-full aspect-square bg-secondary/50 dark:bg-secondary/30 rounded-2xl overflow-hidden border border-border shadow-sm">
             <Image
-              src={productImage(product)}
+              src={activeImageSrc}
               alt={product.name}
               fill
               priority
-              placeholder={getBlur(product.slug) ? "blur" : "empty"}
-              blurDataURL={getBlur(product.slug)}
+              placeholder={safeIdx === 0 && getBlur(product.image ?? product.slug) ? "blur" : "empty"}
+              blurDataURL={safeIdx === 0 ? getBlur(product.image ?? product.slug) : undefined}
               sizes="(max-width: 1024px) 100vw, 55vw"
               className={
-                isLifestylePhoto(product)
+                safeIdx === 0 && isLifestylePhoto(product)
                   ? "object-cover object-center"
                   : "object-contain p-6 sm:p-10 drop-shadow-sm transition-transform duration-500 hover:scale-105"
               }
@@ -222,6 +232,34 @@ export function ProductDetailClient({
               </a>
             )}
           </div>
+
+          {/* Multi-image Thumbnail Strip (up to 5 photos: 1 main + 4 optional) */}
+          {gallery.length > 1 && (
+            <div className="grid grid-cols-5 gap-2.5">
+              {gallery.map((src, idx) => (
+                <button
+                  key={`${src}-${idx}`}
+                  type="button"
+                  onClick={() => setActiveImageIdx(idx)}
+                  aria-label={`${product.name} ${idx + 1}`}
+                  aria-current={safeIdx === idx ? "true" : undefined}
+                  className={`relative aspect-square overflow-hidden rounded-xl border-2 bg-secondary/40 transition-all cursor-pointer ${
+                    safeIdx === idx
+                      ? "border-primary ring-2 ring-primary/25"
+                      : "border-border hover:border-foreground/40"
+                  }`}
+                >
+                  <Image
+                    src={src}
+                    alt=""
+                    fill
+                    sizes="120px"
+                    className="object-contain p-1.5"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Right Column: Details, Sizes, CTAs & Store Guarantees (5 cols on lg) */}

@@ -23,6 +23,15 @@ export type OrderItem = {
   price: number;
 };
 
+export type OrderLocation = {
+  lat: number;
+  lng: number;
+  city?: string;
+  address?: string;
+  /** Optional landmark or delivery note pinned with the coordinates. */
+  label?: string;
+};
+
 export type Order = {
   id: string;
   /** Human-facing sequential number, shown as #1001. */
@@ -34,6 +43,8 @@ export type Order = {
   deliveryFee: number;
   discount: number;
   note: string;
+  /** Delivery or pickup coordinates shown on the order map. */
+  location?: OrderLocation;
   createdAt: string;
 };
 
@@ -76,6 +87,7 @@ export type ReturnRequest = {
 export const modules = [
   "products",
   "stock",
+  "sale",
   "orders",
   "analytics",
   "customers",
@@ -119,12 +131,70 @@ export type StockMovement = {
   id: string;
   slug: string;
   size: number;
+  /** Branch id (e.g. "ashti", "bazaar") when scoped to a branch. */
+  branchId?: string;
   /** Signed change in pairs: +6 restock, -1 sale. */
   delta: number;
   reason: StockReason;
   note: string;
   createdAt: string;
 };
+
+export type PaymentMethod = "cash" | "card" | "transfer";
+export type SaleStatus = "completed" | "voided";
+
+export type SaleItem = {
+  slug: string;
+  code: string;
+  name: string;
+  image?: string;
+  size: number;
+  qty: number;
+  /** Standard catalogue unit price at sale time (IQD). */
+  catalogPrice: number;
+  /** Actual unit price charged (IQD), customizable by the admin. */
+  unitPrice: number;
+};
+
+export type Sale = {
+  id: string;
+  /** Sequential human-facing sale number, shown as #S-1001. */
+  number: number;
+  branchId: string;
+  branchName: string;
+  staffId: string;
+  staffName: string;
+  customerId?: string;
+  customerName: string;
+  customerPhone?: string;
+  paymentMethod: PaymentMethod;
+  items: SaleItem[];
+  /** Extra flat sale-level discount in IQD. */
+  discount: number;
+  status: SaleStatus;
+  note: string;
+  createdAt: string;
+};
+
+export function saleCatalogSubtotal(sale: Pick<Sale, "items">) {
+  return sale.items.reduce((sum, item) => sum + item.catalogPrice * item.qty, 0);
+}
+
+export function saleSubtotal(sale: Pick<Sale, "items">) {
+  return sale.items.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+}
+
+export function saleTotal(sale: Pick<Sale, "items" | "discount">) {
+  return Math.max(0, saleSubtotal(sale) - sale.discount);
+}
+
+export function salePairs(sale: Pick<Sale, "items">) {
+  return sale.items.reduce((sum, item) => sum + item.qty, 0);
+}
+
+export function saleHasCustomPrice(sale: Pick<Sale, "items">) {
+  return sale.items.some((item) => item.unitPrice !== item.catalogPrice);
+}
 
 export function orderSubtotal(order: Pick<Order, "items">) {
   return order.items.reduce((sum, item) => sum + item.price * item.qty, 0);

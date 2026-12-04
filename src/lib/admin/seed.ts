@@ -1,12 +1,19 @@
 import { products } from "@/data/products";
+import { site } from "@/lib/site";
+
+import { locationForCustomer, locationForStoreBranch } from "./locations";
 
 import type {
   Channel,
   Customer,
   Order,
   OrderStatus,
+  PaymentMethod,
   ReturnRequest,
   Role,
+  Sale,
+  SaleItem,
+  SaleStatus,
   Staff,
 } from "./types";
 
@@ -78,16 +85,25 @@ export const seedOrders: Order[] = Array.from({ length: 42 }, (_, i) => {
   else if (daysAgo <= 4) status = pick(["confirmed", "shipped", "shipped"] as const);
   else status = rand() < 0.1 ? "cancelled" : "delivered";
 
+  const id = `ord-${1001 + i}`;
+  const customer = pick(seedCustomers);
+  const channel = pick(channels);
+  const location =
+    channel === "store"
+      ? locationForStoreBranch(id)
+      : locationForCustomer(customer, id);
+
   return {
-    id: `ord-${1001 + i}`,
+    id,
     number: 1001 + i,
-    customerId: pick(seedCustomers).id,
+    customerId: customer.id,
     items,
     status,
-    channel: pick(channels),
+    channel,
     deliveryFee: subtotal >= 150000 ? 0 : 5000,
     discount: rand() < 0.15 ? 10000 : 0,
     note: "",
+    location,
     createdAt: new Date(SEED_END - daysAgo * DAY - Math.floor(rand() * 8) * 60 * 60 * 1000).toISOString(),
   };
 }).reverse();
@@ -128,6 +144,7 @@ export const seedRoles: Role[] = [
     permissions: {
       products: [...all],
       stock: [...all],
+      sale: [...all],
       orders: [...all],
       analytics: ["view"],
       customers: [...all],
@@ -143,6 +160,7 @@ export const seedRoles: Role[] = [
     permissions: {
       products: [...all],
       stock: [...all],
+      sale: [...all],
       orders: [...all],
       analytics: ["view"],
       customers: [...all],
@@ -157,6 +175,7 @@ export const seedRoles: Role[] = [
     permissions: {
       products: ["view"],
       stock: ["view", "edit"],
+      sale: ["view", "create", "edit"],
       orders: ["view", "create", "edit"],
       customers: ["view", "create", "edit"],
       returns: ["view", "create"],
@@ -165,10 +184,10 @@ export const seedRoles: Role[] = [
 ];
 
 export const seedStaff: Staff[] = [
-  ["Raven Owner", "0750 000 0000", "owner@raven.iq", "role-owner", "Ashti"],
-  ["Hemin Sardar", "0770 111 2222", "hemin@raven.iq", "role-manager", "Ashti"],
-  ["Shadan Karim", "0751 333 4444", "shadan@raven.iq", "role-sales", "Ashti"],
-  ["Rebaz Othman", "0772 555 6666", "rebaz@raven.iq", "role-sales", "Salim St"],
+  ["Raven Owner", "0750 000 0000", "owner@raven.iq", "role-owner", "Ashti (Hanarakay Ashti)"],
+  ["Hemin Sardar", "0770 111 2222", "hemin@raven.iq", "role-manager", "Ashti (Hanarakay Ashti)"],
+  ["Shadan Karim", "0751 333 4444", "shadan@raven.iq", "role-sales", "Ashti (Hanarakay Ashti)"],
+  ["Rebaz Othman", "0772 555 6666", "rebaz@raven.iq", "role-sales", "Bazaar (Portaqalakay Bazar)"],
 ].map(([name, phone, email, roleId, branch], i) => ({
   id: `stf-${String(i + 1).padStart(3, "0")}`,
   name,
@@ -179,3 +198,50 @@ export const seedStaff: Staff[] = [
   active: true,
   joinedAt: new Date(SEED_END - (400 - i * 70) * DAY).toISOString(),
 }));
+
+const paymentMethods: PaymentMethod[] = ["cash", "cash", "cash", "card", "transfer"];
+
+export const seedSales: Sale[] = Array.from({ length: 14 }, (_, i) => {
+  const daysAgo = Math.floor((13 - i) * 1.4);
+  const branch = site.branches[i % site.branches.length];
+  const cashier = seedStaff[i % seedStaff.length];
+  const customer = i % 3 === 0 ? pick(seedCustomers) : null;
+  const lineCount = i % 4 === 0 ? 2 : 1;
+
+  const items: SaleItem[] = Array.from({ length: lineCount }, () => {
+    const product = pick(sellable);
+    const availableSizes = product.sizes.filter((s) => !(product.soldOutSizes ?? []).includes(s));
+    const size = pick(availableSizes.length > 0 ? availableSizes : product.sizes);
+    const customDelta = rand() < 0.35 ? -10000 : 0;
+    return {
+      slug: product.slug,
+      code: product.code,
+      name: product.name,
+      image: product.image,
+      size,
+      qty: rand() < 0.85 ? 1 : 2,
+      catalogPrice: product.price,
+      unitPrice: Math.max(10000, product.price + customDelta),
+    };
+  });
+
+  return {
+    id: `sale-${1001 + i}`,
+    number: 1001 + i,
+    branchId: branch.id,
+    branchName: branch.name.en,
+    staffId: cashier.id,
+    staffName: cashier.name,
+    customerId: customer?.id,
+    customerName: customer?.name ?? "",
+    customerPhone: customer?.phone ?? "",
+    paymentMethod: pick(paymentMethods),
+    items,
+    discount: i % 5 === 0 ? 5000 : 0,
+    status: (i === 2 ? "voided" : "completed") as SaleStatus,
+    note: i === 2 ? "Customer exchanged for another pair" : "",
+    createdAt: new Date(
+      SEED_END - daysAgo * DAY - Math.floor(rand() * 9) * 60 * 60 * 1000,
+    ).toISOString(),
+  };
+}).reverse();

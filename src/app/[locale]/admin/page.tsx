@@ -5,7 +5,6 @@ import { useState } from "react";
 
 import { PageHeader, StatCard } from "@/components/admin/ui";
 import { DiscountCampaignModal } from "@/components/seller/discount-campaign";
-import { ProductEditor } from "@/components/seller/product-editor";
 import { SellerDashboard } from "@/components/seller/seller-dashboard";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { useCustomers, useOrders, useReturns } from "@/lib/admin/stores";
@@ -14,7 +13,6 @@ import { site } from "@/lib/site";
 export default function AdminOverviewPage() {
   const { a, href, locale } = useAdminI18n();
   const router = useRouter();
-  const [editorOpen, setEditorOpen] = useState(false);
   const [discountOpen, setDiscountOpen] = useState(false);
 
   const { items: orders } = useOrders();
@@ -46,12 +44,11 @@ export default function AdminOverviewPage() {
       </div>
 
       <SellerDashboard
-        onOpenAddProduct={() => setEditorOpen(true)}
+        onOpenAddProduct={() => router.push(href("/admin/products/new/"))}
         onOpenDiscountModal={() => setDiscountOpen(true)}
         onNavigateToInventory={() => router.push(href("/admin/products/"))}
       />
 
-      <ProductEditor open={editorOpen} onOpenChange={setEditorOpen} productToEdit={null} />
       <DiscountCampaignModal open={discountOpen} onOpenChange={setDiscountOpen} />
     </>
   );

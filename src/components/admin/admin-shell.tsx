@@ -7,6 +7,7 @@ import {
   ExternalLink,
   LayoutDashboard,
   Package,
+  ReceiptText,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -76,6 +77,7 @@ const groups: { label: keyof AdminDict["nav"] | null; items: NavItem[] }[] = [
   {
     label: "sales",
     items: [
+      { key: "sale", path: "/admin/sale/", icon: ReceiptText, module: "sale" },
       { key: "orders", path: "/admin/orders/", icon: ShoppingBag, module: "orders" },
       { key: "returns", path: "/admin/returns/", icon: ArrowLeftRight, module: "returns" },
       { key: "customers", path: "/admin/customers/", icon: Users, module: "customers" },
@@ -100,6 +102,12 @@ const groups: { label: keyof AdminDict["nav"] | null; items: NavItem[] }[] = [
 
 const trim = (p: string) => p.replace(/\/+$/, "");
 
+function isNavActive(pathname: string, target: string, exactOnly: boolean) {
+  const cleanTarget = trim(target);
+  if (exactOnly) return pathname === cleanTarget;
+  return pathname === cleanTarget || pathname.startsWith(`${cleanTarget}/`);
+}
+
 export function AdminShell({ children }: { children: ReactNode }) {
   const { dir } = useAdminI18n();
 
@@ -123,12 +131,24 @@ export function AdminShell({ children }: { children: ReactNode }) {
 function useActiveItem() {
   const { href } = useAdminI18n();
   const pathname = trim(usePathname());
-  return groups.flatMap((g) => g.items).find((item) => pathname === trim(href(item.path)));
+  return groups
+    .flatMap((g) => g.items)
+    .find((item) => isNavActive(pathname, href(item.path), item.path === "/admin/"));
 }
 
 function AdminTopBar() {
-  const { a } = useAdminI18n();
+  const { a, href } = useAdminI18n();
+  const pathname = trim(usePathname());
   const active = useActiveItem();
+
+  const subTitle =
+    pathname === trim(href("/admin/products/new/"))
+      ? a.products.add
+      : pathname === trim(href("/admin/products/edit/"))
+        ? a.products.edit
+        : pathname === trim(href("/admin/products/view/"))
+          ? a.products.view
+          : null;
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-backdrop-filter:bg-background/80">
@@ -140,7 +160,26 @@ function AdminTopBar() {
           <span className="text-xs text-muted-foreground" aria-hidden>
             /
           </span>
-          <span className="text-sm font-semibold text-foreground truncate">{a.nav[active.key]}</span>
+          {subTitle ? (
+            <Link
+              href={href(active.path)}
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors truncate"
+            >
+              {a.nav[active.key]}
+            </Link>
+          ) : (
+            <span className="text-sm font-semibold text-foreground truncate">
+              {a.nav[active.key]}
+            </span>
+          )}
+        </>
+      )}
+      {subTitle && (
+        <>
+          <span className="text-xs text-muted-foreground" aria-hidden>
+            /
+          </span>
+          <span className="text-sm font-semibold text-foreground truncate">{subTitle}</span>
         </>
       )}
       <div className="ms-auto flex items-center gap-1">
@@ -183,7 +222,7 @@ function AdminSidebar({ side, dir }: { side: "left" | "right"; dir: "ltr" | "rtl
                   <SidebarMenu>
                     {items.map((item) => {
                       const target = href(item.path);
-                      const active = pathname === trim(target);
+                      const active = isNavActive(pathname, target, item.path === "/admin/");
                       const Icon = item.icon;
                       return (
                         <SidebarMenuItem key={item.key}>

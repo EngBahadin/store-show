@@ -347,3 +347,46 @@
 .animate-rvpulse {
   animation: rvpulse 1.6s ease-in-out infinite;
 }
+
+/* Keep Leaflet's internal panes strictly contained below dialogs/headers. */
+.raven-leaflet-host {
+  isolation: isolate;
+}
+
+.raven-leaflet-host .leaflet-container {
+  font-family: inherit;
+  background: var(--muted);
+}
+
+.raven-leaflet-host .leaflet-control-attribution {
+  font-size: 10px;
+  background: color-mix(in srgb, var(--background) 80%, transparent) !important;
+  color: var(--muted-foreground) !important;
+  backdrop-filter: blur(4px);
+}
+
+.raven-leaflet-host .leaflet-control-attribution a {
+  color: var(--foreground) !important;
+}
+
+.raven-leaflet-host .leaflet-bar {
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12) !important;
+  border-radius: 0.5rem !important;
+  overflow: hidden;
+}
+
+.raven-leaflet-host .leaflet-bar a {
+  background: var(--card) !important;
+  color: var(--foreground) !important;
+  border-bottom-color: var(--border) !important;
+}
+
+.raven-leaflet-host .leaflet-bar a:hover {
+  background: var(--muted) !important;
+}
+
+.raven-leaflet-host .leaflet-div-icon {
+  background: transparent;
+  border: none;
+}
