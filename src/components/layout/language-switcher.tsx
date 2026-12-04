@@ -54,7 +54,8 @@ export function LanguageSwitcher({
       segments.unshift(targetLocale);
     }
 
-    const newPath = `/${segments.join("/")}${segments.length > 0 ? "/" : ""}`;
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    const newPath = `/${segments.join("/")}${segments.length > 0 ? "/" : ""}${search}`;
     setSheetOpen(false);
     router.push(newPath);
   };

@@ -14,9 +14,11 @@ export type BrandId =
   | "skechers"
   | "new-balance"
   | "other";
-export type CategoryId = "running" | "lifestyle" | "basketball" | "skate" | "walking";
+export type BuiltinCategoryId = "running" | "lifestyle" | "basketball" | "skate" | "walking";
+export type CategoryId = BuiltinCategoryId | (string & {});
 export type Gender = "men" | "women" | "unisex";
 export type Localized = Record<Locale, string>;
+export type CategoryItem = { id: CategoryId; label: Localized };
 
 export type Product = {
   slug: string; // matches basename in /public/products
@@ -38,9 +40,10 @@ export type Product = {
   popularity: number; // for "popular" sorting
   featured?: boolean;
   videoUrl?: string; // Optional video clip link
-  /** Photo basename in /public/products when it differs from the slug —
-   *  products added from the admin panel reuse a catalogue photo. */
+  /** Main photo: catalogue basename in /public/products, public path, URL, or data URL. */
   image?: string;
+  /** Up to 4 optional gallery images (same format as `image`). */
+  images?: string[];
   photoType?: "lifestyle" | "studio";
 };
 
@@ -54,7 +57,7 @@ export const brands: { id: BrandId; name: string }[] = [
   { id: "other", name: "Other" },
 ];
 
-export const categories: { id: CategoryId; label: Localized }[] = [
+export const categories: CategoryItem[] = [
   {
     id: "running",
     label: { en: "Running", ku: "ڕاکردن", ar: "جري" },
@@ -804,9 +807,33 @@ export function relatedTo(product: Product, limit = 4): Product[] {
     .slice(0, limit);
 }
 
-/** Public URL of a product's photo. */
+/** Resolves a stored image reference (catalogue basename, path, URL, or data URL) into an img src. */
+export function resolveProductImageSrc(ref: string): string {
+  if (!ref) return "";
+  if (
+    ref.startsWith("/") ||
+    ref.startsWith("http://") ||
+    ref.startsWith("https://") ||
+    ref.startsWith("data:")
+  ) {
+    return ref;
+  }
+  return `/products/${ref}.webp`;
+}
+
+/** Public URL of a product's main photo. */
 export function productImage(product: Pick<Product, "slug" | "image">): string {
-  return `/products/${product.image ?? product.slug}.webp`;
+  return resolveProductImageSrc(product.image ?? product.slug);
+}
+
+/** All photos of a product: main photo first, followed by up to 4 optional gallery photos (max 5). */
+export function productImages(product: Pick<Product, "slug" | "image" | "images">): string[] {
+  const main = productImage(product);
+  const extras = (product.images ?? [])
+    .filter((img): img is string => Boolean(img && img.trim()))
+    .slice(0, 4)
+    .map(resolveProductImageSrc);
+  return [main, ...extras];
 }
 
 export function getBlur(slug: string): string | undefined {

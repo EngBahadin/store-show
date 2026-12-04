@@ -32,6 +32,7 @@ export const site = {
   /** Physical stores. Each `maps` link opens the branch in Google Maps. */
   branches: [
     {
+      id: "ashti",
       name: {
         ku: "هەنارەکەی ئاشتی",
         en: "Ashti (Hanarakay Ashti)",
@@ -40,6 +41,7 @@ export const site = {
       maps: "https://maps.app.goo.gl/Xq843EnAtybv4tq38",
     },
     {
+      id: "bazaar",
       name: {
         ku: "پرتەقاڵەکەی بازاڕ",
         en: "Bazaar (Portaqalakay Bazar)",

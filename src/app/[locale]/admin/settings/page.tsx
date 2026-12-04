@@ -14,16 +14,25 @@ import {
   useOrders,
   useReturns,
   useRoles,
+  useSales,
   useSession,
   useStaff,
 } from "@/lib/admin/stores";
+import { resetCategories } from "@/lib/store/categories";
 
 export default function SettingsPage() {
   const { a } = useAdminI18n();
   const { role } = useSession();
   const [confirm, setConfirm] = useState(false);
 
-  const resets = [useOrders().reset, useCustomers().reset, useReturns().reset, useStaff().reset, useRoles().reset];
+  const resets = [
+    useSales().reset,
+    useOrders().reset,
+    useCustomers().reset,
+    useReturns().reset,
+    useStaff().reset,
+    useRoles().reset,
+  ];
 
   return (
     <>
@@ -36,7 +45,7 @@ export default function SettingsPage() {
         <Panel title={a.common.resetDemo} className="max-w-2xl">
           <div className="p-4 flex items-center justify-between gap-4">
             <p className="text-xs text-muted-foreground">
-              {a.nav.orders}, {a.nav.customers}, {a.nav.returns}, {a.nav.staff}, {a.nav.permissions}, {a.nav.stock}
+              {a.nav.sale}, {a.nav.orders}, {a.nav.customers}, {a.nav.returns}, {a.nav.staff}, {a.nav.permissions}, {a.nav.stock}
             </p>
             <Button variant="destructive" onClick={() => setConfirm(true)}>
               <RotateCcw data-icon="inline-start" />
@@ -54,6 +63,7 @@ export default function SettingsPage() {
         onConfirm={() => {
           resets.forEach((reset) => reset());
           resetStock();
+          resetCategories();
           toast.success(a.common.resetDone);
         }}
       />

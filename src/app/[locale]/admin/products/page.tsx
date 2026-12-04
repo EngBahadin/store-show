@@ -1,7 +1,9 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Eye, Images, Plus } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -9,6 +11,7 @@ import {
   BulkBar,
   ConfirmDialog,
   FilterChips,
+  IconAction,
   NoAccess,
   PageHeader,
   Panel,
@@ -18,8 +21,8 @@ import {
   Toolbar,
 } from "@/components/admin/ui";
 import { DataTable, type Column } from "@/components/admin/data-table";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -27,12 +30,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ProductEditor } from "@/components/seller/product-editor";
-import { brands, categories, productImage, type Product } from "@/data/products";
+import { brands, productImage, productImages, type Product } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { useSession } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
+import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
 
 type Filter = "all" | "in-stock" | "sold-out" | "sale" | "unpriced";
@@ -42,13 +45,13 @@ const isSoldOut = (p: Product) =>
 const isOnSale = (p: Product) => Boolean(p.compareAt && p.compareAt > p.price);
 
 export default function ProductsPage() {
-  const { a, locale, price } = useAdminI18n();
+  const router = useRouter();
+  const { a, locale, href, price } = useAdminI18n();
   const { can } = useSession();
   const { products, deleteProduct, bulkDelete, bulkMarkSoldOut } = useSeller();
+  const { categories, labelOf } = useCategories();
 
   const [selected, setSelected] = useState<string[]>([]);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editing, setEditing] = useState<Product | null>(null);
   const [confirm, setConfirm] = useState<string[] | null>(null);
 
   const counts = useMemo(
@@ -65,9 +68,10 @@ export default function ProductsPage() {
   const source = useMemo(
     () =>
       createLocalSource(products, {
-        searchText: (p) => `${p.name} ${p.code}`,
+        searchText: (p) => `${p.name} ${p.code} ${labelOf(p.category, locale)}`,
         filters: {
           brand: (p, value) => p.brand === value,
+          category: (p, value) => p.category === value,
           availability: (p, value) =>
             value === "in-stock"
               ? !isSoldOut(p)
@@ -82,26 +86,30 @@ export default function ProductsPage() {
         sorters: {
           product: (p) => p.name,
           brand: (p) => brands.find((b) => b.id === p.brand)?.name ?? p.brand,
-          category: (p) => categories.find((c) => c.id === p.category)?.label[locale] ?? p.category,
+          category: (p) => labelOf(p.category, locale),
           price: (p) => p.price,
           sizes: (p) => p.sizes.length - (p.soldOutSizes?.length ?? 0),
           status: (p) => (isSoldOut(p) ? 2 : p.price <= 0 ? 1 : 0),
         },
       }),
-    [products, locale],
+    [products, locale, labelOf],
   );
-  const table = useServerTable({ source, filterKeys: ["availability", "brand"] });
+  const table = useServerTable({ source, filterKeys: ["availability", "brand", "category"] });
   const filter = (table.query.filters.availability ?? "all") as Filter;
   const brand = table.query.filters.brand ?? "all";
+  const categoryFilter = table.query.filters.category ?? "all";
 
   if (!can("products")) return <NoAccess />;
 
   const canEdit = can("products", "edit");
   const canDelete = can("products", "delete");
 
-  const openEditor = (product: Product | null) => {
-    setEditing(product);
-    setEditorOpen(true);
+  const openViewPage = (product: Product) => {
+    router.push(`${href("/admin/products/view/")}?slug=${encodeURIComponent(product.slug)}`);
+  };
+
+  const openEditPage = (product: Product) => {
+    router.push(`${href("/admin/products/edit/")}?slug=${encodeURIComponent(product.slug)}`);
   };
 
   const columns: Column<Product>[] = [
@@ -109,17 +117,28 @@ export default function ProductsPage() {
       key: "product",
       header: a.products.product,
       sortable: true,
-      cell: (p) => (
-        <div className="flex items-center gap-3 min-w-[180px]">
-          <div className="relative size-11 rounded-lg overflow-hidden border bg-muted shrink-0">
-            <Image src={productImage(p)} alt="" fill sizes="44px" className="object-contain p-1" />
+      cell: (p) => {
+        const photoCount = productImages(p).length;
+        return (
+          <div className="flex items-center gap-3 min-w-[180px]">
+            <div className="relative size-11 rounded-lg overflow-hidden border bg-muted shrink-0">
+              <Image src={productImage(p)} alt="" fill sizes="44px" className="object-contain p-1" />
+            </div>
+            <div className="min-w-0">
+              <div className="font-bold truncate">{p.name}</div>
+              <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                <span className="font-mono">{p.code}</span>
+                {photoCount > 1 && (
+                  <span className="inline-flex items-center gap-0.5 tabular-nums">
+                    <Images className="size-3" />
+                    {photoCount}/5
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="min-w-0">
-            <div className="font-bold truncate">{p.name}</div>
-            <div className="text-[10px] text-muted-foreground font-mono">{p.code}</div>
-          </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "brand",
@@ -135,7 +154,7 @@ export default function ProductsPage() {
       label: a.products.category,
       sortable: true,
       hideBelow: "lg",
-      cell: (p) => categories.find((c) => c.id === p.category)?.label[locale] ?? p.category,
+      cell: (p) => labelOf(p.category, locale),
     },
     {
       key: "price",
@@ -186,9 +205,13 @@ export default function ProductsPage() {
       header: <span className="sr-only">{a.common.actions}</span>,
       cell: (p) => (
         <RowActions
-          onEdit={canEdit ? () => openEditor(p) : undefined}
+          onEdit={canEdit ? () => openEditPage(p) : undefined}
           onDelete={canDelete ? () => setConfirm([p.slug]) : undefined}
-        />
+        >
+          <IconAction label={a.products.viewProduct} onClick={() => openViewPage(p)}>
+            <Eye />
+          </IconAction>
+        </RowActions>
       ),
     },
   ];
@@ -200,7 +223,7 @@ export default function ProductsPage() {
         subtitle={a.products.subtitle}
         actions={
           can("products", "create") && (
-            <Button onClick={() => openEditor(null)}>
+            <Button nativeButton={false} render={<Link href={href("/admin/products/new/")} />}>
               <Plus data-icon="inline-start" />
               {a.products.add}
             </Button>
@@ -220,7 +243,29 @@ export default function ProductsPage() {
             { id: "unpriced", label: a.products.unpriced, count: counts.unpriced },
           ]}
         />
-        <div className="flex gap-2 w-full lg:w-auto">
+        <div className="flex flex-wrap gap-2 w-full lg:w-auto">
+          <Select
+            items={[
+              { value: "all", label: `${a.products.category}: ${a.common.all}` },
+              ...categories.map((c) => ({ value: c.id as string, label: c.label[locale] })),
+            ]}
+            value={categoryFilter}
+            onValueChange={(v) => v && table.setFilter("category", v)}
+          >
+            <SelectTrigger aria-label={a.products.category} className="min-w-36 bg-card">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">
+                {a.products.category}: {a.common.all}
+              </SelectItem>
+              {categories.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.label[locale]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Select
             items={[
               { value: "all", label: `${a.products.brand}: ${a.common.all}` },
@@ -274,11 +319,9 @@ export default function ProductsPage() {
           rowKey={(p) => p.slug}
           selected={canEdit || canDelete ? selected : undefined}
           onSelectedChange={canEdit || canDelete ? setSelected : undefined}
-          onRowClick={canEdit ? openEditor : undefined}
+          onRowClick={openViewPage}
         />
       </Panel>
-
-      <ProductEditor open={editorOpen} onOpenChange={setEditorOpen} productToEdit={editing} />
 
       <ConfirmDialog
         open={confirm !== null}

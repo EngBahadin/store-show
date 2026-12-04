@@ -9,14 +9,14 @@ import { EmptyState } from "@/components/commerce/empty-state";
 import { ProductCard } from "@/components/commerce/product-card";
 import { SortSheet, type SortOption } from "@/components/commerce/sort-sheet";
 import {
-  allProducts,
   brands,
-  categories,
   type BrandId,
   type CategoryId,
   type Gender,
 } from "@/data/products";
 import { useI18n } from "@/lib/i18n/provider";
+import { useCategories } from "@/lib/store/categories";
+import { useSeller } from "@/lib/store/seller-store";
 
 function ShopContent() {
   const { locale } = useI18n();
@@ -38,7 +38,8 @@ function ShopContent() {
   const [sortOption, setSortOption] = useState<SortOption>("newest");
   const [sortOpen, setSortOpen] = useState(false);
 
-  const rawProducts = allProducts();
+  const { products: rawProducts } = useSeller();
+  const { categories } = useCategories();
 
   const filteredProducts = useMemo(() => {
     const result = rawProducts.filter((p) => {

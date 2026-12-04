@@ -1,10 +1,12 @@
 "use client";
 
-import { Info, PackagePlus } from "lucide-react";
+import { Info, MapPin, PackagePlus } from "lucide-react";
 import Image from "next/image";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { DataTable, type Column } from "@/components/admin/data-table";
+import { branchLabel } from "@/components/admin/sale-history";
 import {
   ConfirmDialog,
   EmptyRows,
@@ -22,20 +24,38 @@ import {
   TextInput,
   Toolbar,
 } from "@/components/admin/ui";
-import { DataTable, type Column } from "@/components/admin/data-table";
-import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { productImage, type Product } from "@/data/products";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
-import { LOW_STOCK, useSession, useStock } from "@/lib/admin/stores";
+import {
+  DEFAULT_BRANCH_ID,
+  LOW_STOCK,
+  useSession,
+  useStock,
+} from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
-import { useServerTable } from "@/lib/admin/use-server-table";
 import type { StockMovement, StockReason } from "@/lib/admin/types";
+import { useServerTable } from "@/lib/admin/use-server-table";
+import { site } from "@/lib/site";
 import { useSeller } from "@/lib/store/seller-store";
+import { cn } from "@/lib/utils";
 
 type Filter = "all" | "low" | "out";
-type Draft = { mode: "receive" | "adjust"; slug: string; size: number | null };
+type Draft = {
+  mode: "receive" | "adjust";
+  slug: string;
+  size: number | null;
+  branchId: string;
+};
 
 const ALL_SIZES = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48];
 const reasons: StockReason[] = ["restock", "sale", "return", "damage", "correction"];
@@ -45,66 +65,95 @@ export default function StockPage() {
   const { can } = useSession();
   const { products } = useSeller();
   const stock = useStock();
-  const { qtyOf, totalOf } = stock;
+  const { qtyOf, qtyOfBranch, totalOf, totalOfBranch } = stock;
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState<{ slug: string; size: number } | null>(null);
   const [clearing, setClearing] = useState(false);
 
+  const [branchFilter, setBranchFilter] = useState<string>("all");
+
+  const getSizeQty = (p: Product, s: number) =>
+    branchFilter === "all" ? qtyOf(p, s) : qtyOfBranch(p, s, branchFilter);
+
+  const getProductTotal = (p: Product) =>
+    branchFilter === "all" ? totalOf(p) : totalOfBranch(p, branchFilter);
+
   const summary = useMemo(() => {
     let pairs = 0;
     let low = 0;
     let out = 0;
-    for (const p of products)
+    for (const p of products) {
       for (const s of p.sizes) {
-        const q = qtyOf(p, s);
+        const q = branchFilter === "all" ? qtyOf(p, s) : qtyOfBranch(p, s, branchFilter);
         pairs += q;
         if (q === 0) out++;
         else if (q <= LOW_STOCK) low++;
       }
+    }
     return { pairs, low, out };
-  }, [products, qtyOf]);
+  }, [products, branchFilter, qtyOf, qtyOfBranch]);
 
   const source = useMemo(
     () =>
       createLocalSource(products, {
         searchText: (p) => `${p.name} ${p.code}`,
         filters: {
-          level: (p, value) =>
-            value === "low"
-              ? p.sizes.some((s) => qtyOf(p, s) > 0 && qtyOf(p, s) <= LOW_STOCK)
+          level: (p, value) => {
+            const read = (s: number) =>
+              branchFilter === "all" ? qtyOf(p, s) : qtyOfBranch(p, s, branchFilter);
+            return value === "low"
+              ? p.sizes.some((s) => read(s) > 0 && read(s) <= LOW_STOCK)
               : value === "out"
-                ? p.sizes.some((s) => qtyOf(p, s) === 0)
-                : true,
+                ? p.sizes.some((s) => read(s) === 0)
+                : true;
+          },
         },
-        sorters: { product: (p) => p.name, total: (p) => totalOf(p) },
+        sorters: {
+          product: (p) => p.name,
+          total: (p) =>
+            branchFilter === "all" ? totalOf(p) : totalOfBranch(p, branchFilter),
+        },
       }),
-    [products, qtyOf, totalOf],
+    [products, branchFilter, qtyOf, qtyOfBranch, totalOf, totalOfBranch],
   );
   const table = useServerTable({ source, filterKeys: ["level"] });
   const filter = (table.query.filters.level ?? "all") as Filter;
 
   const productBySlug = useMemo(() => new Map(products.map((p) => [p.slug, p])), [products]);
+  const visibleMovements = useMemo(
+    () =>
+      branchFilter === "all"
+        ? stock.movements
+        : stock.movements.filter((m) => (m.branchId ?? DEFAULT_BRANCH_ID) === branchFilter),
+    [stock.movements, branchFilter],
+  );
   const logSource = useMemo(
     () =>
-      createLocalSource(stock.movements, {
+      createLocalSource(visibleMovements, {
         sorters: {
           date: (m) => m.createdAt,
           product: (m) => productBySlug.get(m.slug)?.name ?? m.slug,
+          branch: (m) => branchLabel(m.branchId ?? DEFAULT_BRANCH_ID, m.branchId ?? "", locale),
           size: (m) => m.size,
           delta: (m) => m.delta,
           reason: (m) => a.stock.reasons[m.reason],
         },
       }),
-    [stock.movements, productBySlug, a],
+    [visibleMovements, productBySlug, locale, a],
   );
-  const log = useServerTable({ source: logSource, prefix: "log.", defaults: { sort: { id: "date", desc: true } } });
+  const log = useServerTable({
+    source: logSource,
+    prefix: "log.",
+    defaults: { sort: { id: "date", desc: true } },
+  });
 
   if (!can("stock")) return <NoAccess />;
   if (!stock.hydrated) return <LoadingRows />;
 
   const canAdjust = can("stock", "edit");
   const bySlug = new Map(products.map((p) => [p.slug, p]));
+  const activeBranchForDraft = branchFilter === "all" ? DEFAULT_BRANCH_ID : branchFilter;
 
   const columns: Column<Product>[] = [
     {
@@ -130,7 +179,7 @@ export default function StockPage() {
       cell: (p) => (
         <div className="flex flex-wrap gap-1.5 min-w-[220px]">
           {p.sizes.map((s) => {
-            const q = qtyOf(p, s);
+            const q = getSizeQty(p, s);
             const state = q === 0 ? "out" : q <= LOW_STOCK ? "low" : "ok";
             return (
               <Button
@@ -138,7 +187,14 @@ export default function StockPage() {
                 variant="outline"
                 size="xs"
                 disabled={!canAdjust}
-                onClick={() => setDraft({ mode: "adjust", slug: p.slug, size: s })}
+                onClick={() =>
+                  setDraft({
+                    mode: "adjust",
+                    slug: p.slug,
+                    size: s,
+                    branchId: activeBranchForDraft,
+                  })
+                }
                 title={state === "out" ? a.stock.out : state === "low" ? a.stock.low : undefined}
                 className={cn(
                   "tabular-nums disabled:opacity-100",
@@ -148,7 +204,13 @@ export default function StockPage() {
               >
                 <span className="font-semibold">{fmtSize(s)}</span>
                 <span className="text-muted-foreground">·</span>
-                <span className={state === "low" ? "font-bold text-amber-700 dark:text-amber-400" : "font-bold"}>
+                <span
+                  className={
+                    state === "low"
+                      ? "font-bold text-amber-700 dark:text-amber-400"
+                      : "font-bold"
+                  }
+                >
                   {q}
                 </span>
               </Button>
@@ -162,7 +224,7 @@ export default function StockPage() {
       header: a.stock.totalPairs,
       label: a.stock.totalPairs,
       sortable: true,
-      cell: (p) => <span className="font-extrabold tabular-nums">{totalOf(p)}</span>,
+      cell: (p) => <span className="font-extrabold tabular-nums">{getProductTotal(p)}</span>,
     },
     {
       key: "actions",
@@ -173,7 +235,14 @@ export default function StockPage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setDraft({ mode: "receive", slug: p.slug, size: null })}
+              onClick={() =>
+                setDraft({
+                  mode: "receive",
+                  slug: p.slug,
+                  size: null,
+                  branchId: activeBranchForDraft,
+                })
+              }
             >
               <PackagePlus data-icon="inline-start" />
               <span className="hidden xl:inline whitespace-nowrap">{a.stock.addStock}</span>
@@ -188,7 +257,11 @@ export default function StockPage() {
       key: "date",
       header: a.common.date,
       sortable: true,
-      cell: (m) => <span className="whitespace-nowrap text-muted-foreground">{formatDate(m.createdAt, locale)}</span>,
+      cell: (m) => (
+        <span className="whitespace-nowrap text-muted-foreground">
+          {formatDate(m.createdAt, locale)}
+        </span>
+      ),
     },
     {
       key: "product",
@@ -197,19 +270,47 @@ export default function StockPage() {
       sortable: true,
       cell: (m) => <span className="font-semibold">{bySlug.get(m.slug)?.name ?? m.slug}</span>,
     },
-    { key: "size", label: a.stock.size, sortable: true, header: a.stock.size, cell: (m) => fmtSize(m.size) },
+    {
+      key: "branch",
+      header: a.stock.branch,
+      label: a.stock.branch,
+      sortable: true,
+      hideBelow: "sm",
+      cell: (m) => (
+        <Badge variant="outline" className="gap-1 font-normal whitespace-nowrap">
+          <MapPin className="size-3 text-muted-foreground" />
+          {branchLabel(m.branchId ?? DEFAULT_BRANCH_ID, m.branchId ?? "", locale)}
+        </Badge>
+      ),
+    },
+    {
+      key: "size",
+      label: a.stock.size,
+      sortable: true,
+      header: a.stock.size,
+      cell: (m) => fmtSize(m.size),
+    },
     {
       key: "delta",
       header: a.stock.change,
       label: a.stock.change,
       sortable: true,
       cell: (m) => (
-        <span className={`font-bold tabular-nums ${m.delta > 0 ? "text-success" : "text-destructive"}`} dir="ltr">
+        <span
+          className={`font-bold tabular-nums ${m.delta > 0 ? "text-success" : "text-destructive"}`}
+          dir="ltr"
+        >
           {m.delta > 0 ? `+${m.delta}` : m.delta}
         </span>
       ),
     },
-    { key: "reason", label: a.stock.reason, sortable: true, header: a.stock.reason, cell: (m) => a.stock.reasons[m.reason] },
+    {
+      key: "reason",
+      label: a.stock.reason,
+      sortable: true,
+      header: a.stock.reason,
+      cell: (m) => a.stock.reasons[m.reason],
+    },
     {
       key: "note",
       header: a.common.notes,
@@ -221,7 +322,9 @@ export default function StockPage() {
       key: "actions",
       header: <span className="sr-only">{a.common.actions}</span>,
       cell: (m) => (
-        <RowActions onDelete={can("stock", "delete") ? () => stock.deleteMovement(m.id) : undefined} />
+        <RowActions
+          onDelete={can("stock", "delete") ? () => stock.deleteMovement(m.id) : undefined}
+        />
       ),
     },
   ];
@@ -234,7 +337,16 @@ export default function StockPage() {
         actions={
           can("stock", "create") &&
           products.length > 0 && (
-            <Button onClick={() => setDraft({ mode: "receive", slug: products[0].slug, size: null })}>
+            <Button
+              onClick={() =>
+                setDraft({
+                  mode: "receive",
+                  slug: products[0].slug,
+                  size: null,
+                  branchId: activeBranchForDraft,
+                })
+              }
+            >
               <PackagePlus data-icon="inline-start" />
               {a.stock.addStock}
             </Button>
@@ -243,8 +355,20 @@ export default function StockPage() {
       />
 
       <div className="grid grid-cols-3 gap-3">
-        <StatCard label={a.stock.totalPairs} value={summary.pairs} />
-        <StatCard label={a.stock.lowSizes} value={summary.low} hint={`≤ ${LOW_STOCK} ${a.common.pairs}`} />
+        <StatCard
+          label={a.stock.totalPairs}
+          value={summary.pairs}
+          hint={
+            branchFilter === "all"
+              ? a.stock.allBranches
+              : branchLabel(branchFilter, branchFilter, locale)
+          }
+        />
+        <StatCard
+          label={a.stock.lowSizes}
+          value={summary.low}
+          hint={`≤ ${LOW_STOCK} ${a.common.pairs}`}
+        />
         <StatCard label={a.stock.outSizes} value={summary.out} />
       </div>
 
@@ -258,7 +382,32 @@ export default function StockPage() {
             { id: "out", label: a.stock.out },
           ]}
         />
-        <SearchInput value={table.query.search} onChange={table.setSearch} />
+        <div className="flex flex-wrap gap-2 w-full lg:w-auto">
+          <Select
+            items={[
+              { value: "all", label: `${a.stock.branch}: ${a.stock.allBranches}` },
+              ...site.branches.map((b) => ({ value: b.id, label: b.name[locale] })),
+            ]}
+            value={branchFilter}
+            onValueChange={(v) => v && setBranchFilter(v)}
+          >
+            <SelectTrigger aria-label={a.stock.branch} className="min-w-44 bg-card">
+              <MapPin className="size-3.5 text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">
+                {a.stock.branch}: {a.stock.allBranches}
+              </SelectItem>
+              {site.branches.map((b) => (
+                <SelectItem key={b.id} value={b.id}>
+                  {b.name[locale]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <SearchInput value={table.query.search} onChange={table.setSearch} />
+        </div>
       </Toolbar>
 
       <Panel>
@@ -290,13 +439,13 @@ export default function StockPage() {
           onClose={() => setDraft(null)}
           products={products}
           onRemoveSize={
-          can("stock", "delete")
-            ? (slug, s) => {
-                setDraft(null);
-                setRemoving({ slug, size: s });
-              }
-            : undefined
-        }
+            can("stock", "delete")
+              ? (slug, s) => {
+                  setDraft(null);
+                  setRemoving({ slug, size: s });
+                }
+              : undefined
+          }
         />
       )}
 
@@ -338,22 +487,25 @@ function StockForm({
   onClose: () => void;
   onRemoveSize?: (slug: string, size: number) => void;
 }) {
-  const { a, size: fmtSize } = useAdminI18n();
-  const { qtyOf, setQty } = useStock();
+  const { a, locale, size: fmtSize } = useAdminI18n();
+  const { qtyOfBranch, setQty } = useStock();
 
   const [slug, setSlug] = useState(draft.slug);
+  const [branchId, setBranchId] = useState(draft.branchId);
   const product = products.find((p) => p.slug === slug) ?? products[0];
   const [size, setSize] = useState<number>(draft.size ?? product.sizes[0] ?? 42);
-  const current = product.sizes.includes(size) ? qtyOf(product, size) : 0;
+  const current = product.sizes.includes(size) ? qtyOfBranch(product, size, branchId) : 0;
   const [qty, setQtyValue] = useState(draft.mode === "receive" ? 1 : current);
-  const [reason, setReason] = useState<StockReason>(draft.mode === "receive" ? "restock" : "correction");
+  const [reason, setReason] = useState<StockReason>(
+    draft.mode === "receive" ? "restock" : "correction",
+  );
   const [note, setNote] = useState("");
 
   const sizeOptions = draft.mode === "receive" ? ALL_SIZES : product.sizes;
   const next = draft.mode === "receive" ? current + qty : qty;
 
   const submit = () => {
-    setQty(product, size, next, reason, note.trim());
+    setQty(product, size, next, reason, note.trim(), branchId);
     toast.success(a.common.saved);
     onClose();
   };
@@ -365,7 +517,9 @@ function StockForm({
       title={draft.mode === "receive" ? a.stock.addStock : a.stock.adjust}
       onSubmit={submit}
       onDelete={
-        draft.mode === "adjust" && onRemoveSize ? () => onRemoveSize(product.slug, size) : undefined
+        draft.mode === "adjust" && onRemoveSize
+          ? () => onRemoveSize(product.slug, size)
+          : undefined
       }
     >
       <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
@@ -375,12 +529,25 @@ function StockForm({
         <div className="min-w-0 flex-1">
           <div className="text-xs font-bold truncate">{product.name}</div>
           <div className="text-[11px] text-muted-foreground">
-            {a.stock.onHand}: <span className="font-bold text-foreground tabular-nums">{current}</span>
+            {branchLabel(branchId, branchId, locale)} · {a.stock.onHand}:{" "}
+            <span className="font-bold text-foreground tabular-nums">{current}</span>
             {" → "}
             <span className="font-bold text-foreground tabular-nums">{next}</span>
           </div>
         </div>
       </div>
+
+      <SelectInput
+        label={a.stock.branch}
+        value={branchId}
+        onChange={(nextBranch) => {
+          setBranchId(nextBranch);
+          if (draft.mode === "adjust") {
+            setQtyValue(qtyOfBranch(product, size, nextBranch));
+          }
+        }}
+        options={site.branches.map((b) => ({ value: b.id, label: b.name[locale] }))}
+      />
 
       {draft.mode === "receive" && (
         <SelectInput
@@ -397,7 +564,7 @@ function StockForm({
           value={size}
           onChange={(v) => {
             setSize(v);
-            if (draft.mode === "adjust") setQtyValue(qtyOf(product, v));
+            if (draft.mode === "adjust") setQtyValue(qtyOfBranch(product, v, branchId));
           }}
           options={sizeOptions.map((s) => ({
             value: s,
@@ -420,7 +587,11 @@ function StockForm({
         onChange={setReason}
         options={reasons.map((r) => ({ value: r, label: a.stock.reasons[r] }))}
       />
-      <TextInput label={`${a.common.notes} (${a.common.optional})`} value={note} onChange={setNote} />
+      <TextInput
+        label={`${a.common.notes} (${a.common.optional})`}
+        value={note}
+        onChange={setNote}
+      />
       {draft.mode === "receive" && (
         <Alert>
           <Info />
