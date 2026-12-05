@@ -5,6 +5,7 @@ import {
   BarChart3,
   Boxes,
   ExternalLink,
+  History,
   LayoutDashboard,
   Package,
   ReceiptText,
@@ -85,7 +86,10 @@ const groups: { label: keyof AdminDict["nav"] | null; items: NavItem[] }[] = [
   },
   {
     label: "insights",
-    items: [{ key: "analytics", path: "/admin/analytics/", icon: BarChart3, module: "analytics" }],
+    items: [
+      { key: "analytics", path: "/admin/analytics/", icon: BarChart3, module: "analytics" },
+      { key: "activity", path: "/admin/activity/", icon: History, module: "activity" },
+    ],
   },
   {
     label: "team",
@@ -141,14 +145,19 @@ function AdminTopBar() {
   const pathname = trim(usePathname());
   const active = useActiveItem();
 
+  // Pages that sit below a list page get a second crumb.
+  const subPages: Record<string, string> = {
+    "/admin/products/new/": a.products.add,
+    "/admin/products/edit/": a.products.edit,
+    "/admin/products/view/": a.products.view,
+    "/admin/orders/new/": a.orders.add,
+    "/admin/orders/edit/": a.orders.edit,
+    "/admin/orders/view/": a.orders.details,
+    "/admin/returns/new/": a.returns.add,
+    "/admin/returns/edit/": a.returns.edit,
+  };
   const subTitle =
-    pathname === trim(href("/admin/products/new/"))
-      ? a.products.add
-      : pathname === trim(href("/admin/products/edit/"))
-        ? a.products.edit
-        : pathname === trim(href("/admin/products/view/"))
-          ? a.products.view
-          : null;
+    Object.entries(subPages).find(([path]) => pathname === trim(href(path)))?.[1] ?? null;
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-backdrop-filter:bg-background/80">

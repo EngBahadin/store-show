@@ -4,6 +4,7 @@ import { site } from "@/lib/site";
 import { locationForCustomer, locationForStoreBranch } from "./locations";
 
 import type {
+  ActivityEntry,
   Channel,
   Customer,
   Order,
@@ -151,6 +152,7 @@ export const seedRoles: Role[] = [
       returns: [...all],
       staff: [...all],
       permissions: [...all],
+      activity: ["view", "delete"],
     },
   },
   {
@@ -166,6 +168,7 @@ export const seedRoles: Role[] = [
       customers: [...all],
       returns: [...all],
       staff: ["view"],
+      activity: ["view"],
     },
   },
   {
@@ -245,3 +248,71 @@ export const seedSales: Sale[] = Array.from({ length: 14 }, (_, i) => {
     ).toISOString(),
   };
 }).reverse();
+
+/**
+ * A few log lines so the activity page isn't blank on a fresh browser. They
+ * describe the seeded records above, signed by the seeded staff.
+ */
+export const seedActivity: ActivityEntry[] = (() => {
+  const entries: ActivityEntry[] = [];
+  const sign = (i: number) => seedStaff[i % seedStaff.length];
+  const at = (iso: string, minutes: number) =>
+    new Date(new Date(iso).getTime() + minutes * 60 * 1000).toISOString();
+
+  seedOrders.slice(0, 8).forEach((order, i) => {
+    const by = sign(i + 1);
+    entries.push({
+      id: `act-o${order.number}`,
+      createdAt: order.createdAt,
+      staffId: by.id,
+      staffName: by.name,
+      module: "orders",
+      action: "create",
+      target: `#${order.number}`,
+      targetId: order.id,
+    });
+    if (order.status !== "pending") {
+      entries.push({
+        id: `act-s${order.number}`,
+        createdAt: at(order.createdAt, 95),
+        staffId: by.id,
+        staffName: by.name,
+        module: "orders",
+        action: "status",
+        target: `#${order.number}`,
+        targetId: order.id,
+        from: "pending",
+        to: order.status,
+      });
+    }
+  });
+
+  seedSales.slice(0, 5).forEach((sale) => {
+    entries.push({
+      id: `act-${sale.id}`,
+      createdAt: sale.createdAt,
+      staffId: sale.staffId,
+      staffName: sale.staffName,
+      module: "sale",
+      action: sale.status === "voided" ? "void" : "create",
+      target: `#S-${sale.number}`,
+      targetId: sale.id,
+    });
+  });
+
+  seedReturns.forEach((ret, i) => {
+    const by = sign(i);
+    entries.push({
+      id: `act-${ret.id}`,
+      createdAt: ret.createdAt,
+      staffId: by.id,
+      staffName: by.name,
+      module: "returns",
+      action: "create",
+      target: products.find((p) => p.slug === ret.slug)?.name ?? ret.slug,
+      targetId: ret.id,
+    });
+  });
+
+  return entries.sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+})();

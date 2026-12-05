@@ -14,14 +14,14 @@ import { DataTable, type Column } from "@/components/admin/data-table";
 import {
   ConfirmDialog,
   EmptyRows,
-  FilterChips,
+  FilterRow,
+  FilterTabs,
   IconAction,
   Panel,
   RowActions,
   SearchInput,
   StatCard,
   StatusBadge,
-  Toolbar,
 } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,7 +49,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
-import { useSales, useSession, useStock } from "@/lib/admin/stores";
+import { logActivity, useSales, useSession, useStock } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { saleStatusTone } from "@/lib/admin/tones";
 import {
@@ -58,6 +58,7 @@ import {
   salePairs,
   saleSubtotal,
   saleTotal,
+  type PaymentMethod,
   type Sale,
   type SaleStatus,
 } from "@/lib/admin/types";
@@ -67,12 +68,14 @@ import type { Locale } from "@/lib/i18n/config";
 import { site } from "@/lib/site";
 import { useSeller } from "@/lib/store/seller-store";
 
+const PAYMENT_METHODS: PaymentMethod[] = ["cash", "card", "transfer"];
+
 export function branchLabel(branchId: string, fallback: string, locale: Locale) {
   return site.branches.find((b) => b.id === branchId)?.name[locale] ?? fallback;
 }
 
 export function SaleHistory() {
-  const { a, locale, price, size: fmtSize } = useAdminI18n();
+  const { a, locale, price } = useAdminI18n();
   const { can } = useSession();
   const sales = useSales();
   const { products } = useSeller();
@@ -103,32 +106,37 @@ export function SaleHistory() {
         filters: {
           status: (s, value) => s.status === value,
           branch: (s, value) => s.branchId === value,
+          payment: (s, value) => s.paymentMethod === value,
         },
         sorters: {
           number: (s) => s.number,
           branch: (s) => branchLabel(s.branchId, s.branchName, locale),
-          items: (s) => salePairs(s),
+          customer: (s) => s.customerName || a.sale.walkIn,
           total: (s) => saleTotal(s),
           payment: (s) => s.paymentMethod,
           status: (s) => (s.status === "completed" ? 0 : 1),
         },
       }),
-    [sales.items, locale],
+    [sales.items, locale, a.sale.walkIn],
   );
 
   const table = useServerTable({
     source,
     prefix: "h.",
-    filterKeys: ["status", "branch"],
+    filterKeys: ["status", "branch", "payment"],
     defaults: { sort: { id: "number", desc: true } },
   });
 
   const statusFilter = (table.query.filters.status ?? "all") as SaleStatus | "all";
   const branchFilter = table.query.filters.branch ?? "all";
+  const paymentFilter = table.query.filters.payment ?? "all";
+  const filtersActive =
+    branchFilter !== "all" || paymentFilter !== "all" || table.query.search.trim() !== "";
 
   const handleVoidSale = (sale: Sale) => {
     if (sale.status === "voided") return;
     sales.update(sale.id, { status: "voided" });
+    logActivity({ module: "sale", action: "void", target: `#S-${sale.number}`, targetId: sale.id });
 
     // Restore sold quantities back into the branch's stock
     applyStock(
@@ -184,40 +192,11 @@ export function SaleHistory() {
       ),
     },
     {
-      key: "items",
-      header: a.sale.items,
-      label: a.sale.items,
-      sortable: true,
-      cell: (s) => {
-        const first = s.items[0];
-        const pairs = salePairs(s);
-        return (
-          <div className="min-w-[170px] max-w-[260px]">
-            <div className="font-semibold truncate">{first?.name ?? "—"}</div>
-            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-              {first && (
-                <span className="font-mono">{first.code}</span>
-              )}
-              {first && (
-                <span>
-                  · EU {fmtSize(first.size)} × {first.qty}
-                </span>
-              )}
-              {s.items.length > 1 && (
-                <Badge variant="secondary" className="h-4 px-1.5 text-[9px]">
-                  +{s.items.length - 1} ({pairs} {pairs === 1 ? a.common.pair : a.common.pairs})
-                </Badge>
-              )}
-            </div>
-          </div>
-        );
-      },
-    },
-    {
       key: "customer",
       header: a.sale.customer,
       label: a.sale.customer,
-      hideBelow: "lg",
+      sortable: true,
+      hideBelow: "md",
       cell: (s) => (
         <div className="min-w-[110px]">
           <div className="font-medium truncate">
@@ -313,8 +292,10 @@ export function SaleHistory() {
         <StatCard label={a.sale.kpiCustom} value={formatNumber(kpis.customCount)} />
       </div>
 
-      <Toolbar>
-        <FilterChips
+      {/* Row 1: status tabs. Row 2: branch, payment and search filters. */}
+      <div className="space-y-3">
+        <FilterTabs
+          label={a.common.status}
           value={statusFilter}
           onChange={(v) => table.setFilter("status", v)}
           options={[
@@ -331,7 +312,13 @@ export function SaleHistory() {
             },
           ]}
         />
-        <div className="flex flex-wrap gap-2 w-full lg:w-auto">
+        <FilterRow
+          onClear={
+            filtersActive
+              ? () => table.setQuery({ search: "", filters: { branch: "all", payment: "all" } })
+              : undefined
+          }
+        >
           <Select
             items={[
               { value: "all", label: `${a.sale.branch}: ${a.sale.allBranches}` },
@@ -340,7 +327,7 @@ export function SaleHistory() {
             value={branchFilter}
             onValueChange={(v) => v && table.setFilter("branch", v)}
           >
-            <SelectTrigger aria-label={a.sale.branch} className="min-w-44 bg-card">
+            <SelectTrigger aria-label={a.sale.branch} className="h-9 w-full bg-card sm:w-auto sm:min-w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -354,13 +341,35 @@ export function SaleHistory() {
               ))}
             </SelectContent>
           </Select>
+          <Select
+            items={[
+              { value: "all", label: `${a.sale.paymentMethod}: ${a.common.all}` },
+              ...PAYMENT_METHODS.map((m) => ({ value: m as string, label: a.sale.payments[m] })),
+            ]}
+            value={paymentFilter}
+            onValueChange={(v) => v && table.setFilter("payment", v)}
+          >
+            <SelectTrigger aria-label={a.sale.paymentMethod} className="h-9 w-full bg-card sm:w-auto sm:min-w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">
+                {a.sale.paymentMethod}: {a.common.all}
+              </SelectItem>
+              {PAYMENT_METHODS.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {a.sale.payments[m]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <SearchInput
             value={table.query.search}
             onChange={table.setSearch}
             placeholder={a.sale.searchPlaceholder}
           />
-        </div>
-      </Toolbar>
+        </FilterRow>
+      </div>
 
       <Panel>
         <DataTable
@@ -404,7 +413,9 @@ export function SaleHistory() {
         onOpenChange={(open) => !open && setDeleting(null)}
         onConfirm={() => {
           if (!deleting) return;
+          const gone = sales.items.find((x) => x.id === deleting);
           sales.remove(deleting);
+          if (gone) logActivity({ module: "sale", action: "delete", target: `#S-${gone.number}`, targetId: gone.id });
           toast.success(a.common.deleted);
         }}
       />

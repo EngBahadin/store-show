@@ -94,11 +94,51 @@ export const modules = [
   "returns",
   "staff",
   "permissions",
+  "activity",
 ] as const;
 export type Module = (typeof modules)[number];
 
 export const actions = ["view", "create", "edit", "delete"] as const;
 export type Action = (typeof actions)[number];
+
+/**
+ * The actions that make sense for a module: analytics is read-only, and the
+ * activity log can only be read or cleared (nobody edits history).
+ */
+export function moduleActions(module: Module): readonly Action[] {
+  if (module === "analytics") return ["view"];
+  if (module === "activity") return ["view", "delete"];
+  return actions;
+}
+
+export type ActivityAction =
+  | "create"
+  | "update"
+  | "delete"
+  | "status"
+  | "void"
+  | "stock";
+
+/** One line of the activity log: who did what to which record, and when. */
+export type ActivityEntry = {
+  id: string;
+  createdAt: string;
+  staffId: string;
+  /** Copied at log time so the line still reads right if the member is removed. */
+  staffName: string;
+  module: Module;
+  action: ActivityAction;
+  /** Human-facing name of the record: "#1023", "Nike SB Dunk Low", "#S-1004"… */
+  target: string;
+  /** Id (or slug) of the record, used to link back to it. */
+  targetId?: string;
+  /** Status changes: the raw status keys, translated when displayed. Stock: old and new pairs. */
+  from?: string;
+  to?: string;
+  /** Stock changes: the branch the pairs moved in. */
+  branchId?: string;
+  note?: string;
+};
 
 export type Role = {
   id: string;

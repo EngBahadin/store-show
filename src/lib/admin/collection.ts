@@ -10,10 +10,18 @@ import {
  * admin entity (orders, customers, staff…) is one of these. The store lives at
  * module scope and is read through useSyncExternalStore, so no provider is
  * needed and every page sees the same data.
+ *
+ * The returned hook also carries the mutators and a `getItems()` snapshot
+ * reader as static members, for code that runs outside React (event
+ * handlers in shared helpers, the activity logger).
  */
 export function createCollection<T extends { id: string }>(
   key: string,
   seed: T[],
+  options: {
+    /** Keep at most this many records (newest first); older ones are dropped. */
+    limit?: number;
+  } = {},
 ) {
   const store = createPersistedStore<{ items: T[] }>({
     key,
@@ -23,8 +31,13 @@ export function createCollection<T extends { id: string }>(
       Array.isArray(payload.items) ? { items: payload.items as T[] } : null,
   });
 
+  const cap = (items: T[]) =>
+    options.limit && items.length > options.limit
+      ? items.slice(0, options.limit)
+      : items;
+
   const create = (item: T) =>
-    store.update((prev) => ({ items: [item, ...prev.items] }));
+    store.update((prev) => ({ items: cap([item, ...prev.items]) }));
 
   const update = (id: string, changes: Partial<T>) =>
     store.update((prev) => ({
@@ -43,8 +56,14 @@ export function createCollection<T extends { id: string }>(
       items: prev.items.filter((item) => !ids.includes(item.id)),
     }));
 
+  /** Empties the collection. */
+  const clear = () => store.update(() => ({ items: [] }));
+
   /** Puts the demo data back. */
   const reset = () => store.update(() => ({ items: seed }));
+
+  /** The current records, read outside React. */
+  const getItems = () => store.getSnapshot().value.items;
 
   function useCollection() {
     const { value, hydrated } = usePersistedStore(store);
@@ -55,9 +74,18 @@ export function createCollection<T extends { id: string }>(
       update,
       remove,
       removeMany,
+      clear,
       reset,
     };
   }
 
-  return useCollection;
+  return Object.assign(useCollection, {
+    getItems,
+    create,
+    update,
+    remove,
+    removeMany,
+    clear,
+    reset,
+  });
 }

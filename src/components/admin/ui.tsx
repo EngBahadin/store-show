@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock, Pencil, Search, SearchX, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
+import { FilterX, Lock, Pencil, Search, SearchX, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useState, type ReactNode } from "react";
 
@@ -64,6 +64,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch as SwitchControl } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -339,6 +340,71 @@ export function FilterChips<T extends string>({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+    </div>
+  );
+}
+
+/**
+ * The first filter row of a list page: one tab per status, with counts.
+ * Switching tabs only changes this one filter, never the ones in FilterRow.
+ */
+export function FilterTabs<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  options: { id: T; label: string; count?: number }[];
+  /** Accessible name of the tab list. */
+  label?: string;
+}) {
+  return (
+    <div className="overflow-x-auto scrollbar-none border-b">
+      <Tabs value={value} onValueChange={(next) => typeof next === "string" && onChange(next as T)}>
+        <TabsList variant="line" aria-label={label} className="h-10! gap-1 p-0">
+          {options.map((opt) => (
+            <TabsTrigger key={opt.id} value={opt.id} className="group/tab h-full flex-none gap-1.5 px-3 text-xs sm:text-sm">
+              {opt.label}
+              {opt.count != null && (
+                <Badge
+                  variant="secondary"
+                  className="h-5 px-1.5 text-[10px] tabular-nums group-data-active/tab:bg-primary group-data-active/tab:text-primary-foreground"
+                >
+                  {opt.count}
+                </Badge>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+    </div>
+  );
+}
+
+/**
+ * The second filter row of a list page: selects, search, and a reset button
+ * that clears these filters while keeping the active tab.
+ */
+export function FilterRow({
+  children,
+  onClear,
+}: {
+  children: ReactNode;
+  /** Shown as "Clear filters" when given (pass it only while a filter is set). */
+  onClear?: () => void;
+}) {
+  const { a } = useAdminI18n();
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      {children}
+      {onClear && (
+        <Button variant="ghost" size="sm" onClick={onClear} className="text-muted-foreground sm:ms-auto">
+          <FilterX data-icon="inline-start" />
+          {a.common.clearFilters}
+        </Button>
+      )}
     </div>
   );
 }

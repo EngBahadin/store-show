@@ -25,7 +25,7 @@ import { DataTable, type Column } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
-import { setActingStaff, useRoles, useSession, useStaff } from "@/lib/admin/stores";
+import { logActivity, setActingStaff, useRoles, useSession, useStaff } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
 import { newId, type Role, type Staff } from "@/lib/admin/types";
@@ -216,7 +216,9 @@ export default function StaffPage() {
         onOpenChange={(open) => !open && setConfirm(null)}
         onConfirm={() => {
           if (!confirm) return;
+          const gone = staff.items.find((s) => s.id === confirm);
           staff.remove(confirm);
+          if (gone) logActivity({ module: "staff", action: "delete", target: gone.name, targetId: gone.id });
           toast.success(a.common.deleted);
         }}
       />
@@ -257,9 +259,12 @@ function StaffForm({
       const next = staff.items.map((s) => (s.id === member.id ? { ...s, ...data } : s));
       if (leavesNoOwner(staff.items, roles, next)) return toast.error(a.staff.ownerRequired);
       staff.update(member.id, data);
+      logActivity({ module: "staff", action: "update", target: data.name, targetId: member.id });
       toast.success(a.common.saved);
     } else {
-      staff.create({ id: newId("stf"), joinedAt: new Date().toISOString(), ...data });
+      const id = newId("stf");
+      staff.create({ id, joinedAt: new Date().toISOString(), ...data });
+      logActivity({ module: "staff", action: "create", target: data.name, targetId: id });
       toast.success(a.common.created);
     }
     onClose();

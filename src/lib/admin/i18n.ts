@@ -2,6 +2,9 @@
 
 import { useI18n } from "@/lib/i18n/provider";
 import type { Locale } from "@/lib/i18n/config";
+import { site } from "@/lib/site";
+
+import type { ActivityEntry } from "./types";
 
 /**
  * Admin-panel copy, kept apart from the storefront dictionaries in
@@ -27,6 +30,7 @@ const en = {
     insights: "Insights",
     team: "Team",
     store: "Store",
+    activity: "Activity log",
   },
   common: {
     search: "Search…",
@@ -76,6 +80,11 @@ const en = {
     resetDone: "Demo data restored",
     menu: "Menu",
     optional: "optional",
+    clearFilters: "Clear filters",
+  },
+  combobox: {
+    open: "Show options",
+    noMatch: "No matches",
   },
   table: {
     rowsPerPage: "Rows per page",
@@ -183,6 +192,23 @@ const en = {
     stockHistory: "Stock log",
     returnsHistory: "Returns",
     noActivity: "No records for this product yet.",
+    needSizes: "Pick at least one size",
+    sizesAndPairs: "Sizes & pairs",
+    sizesPairsHint: "Pick each EU size, then set how many pairs of it each branch holds.",
+    pickSizesHint: "Pick the EU sizes this product comes in.",
+    fillAll: "Set every size to",
+    applyToAll: "Apply to all",
+    euSize: "EU size",
+    searchCategory: "Search categories…",
+    noCategoryMatch: "No category with that name",
+    stale: "Not updated",
+    childImage: "Image",
+    main: "Main",
+    addImage: "Add image",
+    noImage: "No image",
+    galleryHint: "1 main image + 4 child images. Empty slots can be filled from Edit.",
+    zeroPriceHint: "0 = ask for price",
+    quickAddHint: "Photos and descriptions can be added later from the product page.",
   },
   stock: {
     subtitle: "Pairs on hand per branch and size. Changes sync to the storefront.",
@@ -276,6 +302,8 @@ const en = {
     viewDetails: "View receipt",
     addedToSale: "Added to sale",
     maxStockReached: "Maximum branch stock reached for this size",
+    maxStockWarning: "Only {count} pairs of this size in this branch",
+    productsPane: "Products",
   },
   orders: {
     subtitle: "Track orders from WhatsApp, Instagram and the shop floor.",
@@ -339,6 +367,32 @@ const en = {
     mapLoading: "Loading map…",
     mapTileError: "Map tiles couldn't load.",
     retryMap: "Retry",
+    details: "Order details",
+    viewOrder: "View order",
+    viewDetails: "View details",
+    notFound: "Order not found",
+    notFoundHint: "This order may have been deleted or the link is invalid.",
+    backToOrders: "Back to orders",
+    markAs: "Mark as",
+    cancelOrder: "Cancel order",
+    lineTotal: "Line total",
+    removedProduct: "No longer in the catalogue",
+    history: "Order history",
+    payment: "Payment",
+    noReturns: "No returns or exchanges for this order.",
+    needCustomer: "Choose a customer, or add a new one",
+    createOrder: "Create order",
+    editSubtitle: "Update the customer, items, delivery spot and status.",
+    newSubtitle: "Pick the customer and the pairs, then set where it's delivered.",
+    customerHint: "Search by name or phone. Not there yet? Add them from the list.",
+    searchCustomer: "Search name or phone…",
+    noCustomerMatch: "No customer matches",
+    itemsHint: "Search by name or code. A product that isn't listed can be added from the list.",
+    searchProduct: "Search product name or code…",
+    noProductMatch: "No product matches",
+    lowStockWarning: "Only {count} pairs of this size in stock",
+    settings: "Order settings",
+    changeStatus: "Change status",
   },
   analytics: {
     subtitle: "Sales performance worked out from your orders.",
@@ -400,6 +454,18 @@ const en = {
     refund: "Refund",
     restockHint: "Completing a request puts the returned pair back into stock (and takes the new size out for an exchange).",
     needOrder: "Choose an order and an item",
+    notFound: "Request not found",
+    notFoundHint: "This request may have been deleted or the link is invalid.",
+    backToReturns: "Back to returns",
+    needNewSize: "Choose the size to exchange to",
+    createRequest: "Create request",
+    editSubtitle: "Update the request and settle it.",
+    newSubtitle: "Log a return or a size exchange against an order.",
+    orderAndItem: "Order & item",
+    orderHint: "Search by order number, customer or phone, then pick the pair coming back.",
+    searchOrder: "Search order #, customer or phone…",
+    noOrderMatch: "No order matches",
+    requestDetails: "Request details",
   },
   staff: {
     subtitle: "People who use this panel.",
@@ -429,6 +495,21 @@ const en = {
     grantAll: "Grant all",
     clearAll: "Clear",
   },
+  activity: {
+    subtitle: "Every change made in the panel: who made it, and when.",
+    when: "When",
+    who: "Staff",
+    action: "Action",
+    section: "Section",
+    record: "Record",
+    details: "Details",
+    actions: { create: "Created", update: "Updated", status: "Status changed", delete: "Deleted", void: "Voided", stock: "Stock changed" },
+    clear: "Clear log",
+    clearTitle: "Clear the activity log?",
+    clearBody: "Every line of the log will be removed. This cannot be undone.",
+    empty: "No activity yet",
+    emptyHint: "Changes made in the panel will be logged here.",
+  },
   settings: {
     subtitle: "Store details and panel language.",
   },
@@ -455,6 +536,7 @@ const ku: AdminDict = {
     insights: "ڕاپۆرت",
     team: "تیم",
     store: "فرۆشگا",
+    activity: "تۆماری چالاکی",
   },
   common: {
     search: "گەڕان…",
@@ -504,6 +586,11 @@ const ku: AdminDict = {
     resetDone: "داتای نموونە گەڕایەوە",
     menu: "لیست",
     optional: "ئارەزوومەندانە",
+    clearFilters: "لابردنی فلتەرەکان",
+  },
+  combobox: {
+    open: "پیشاندانی هەڵبژاردنەکان",
+    noMatch: "هیچ ئەنجامێک نییە",
   },
   table: {
     rowsPerPage: "ڕیز لە هەر پەڕەیەک",
@@ -611,6 +698,23 @@ const ku: AdminDict = {
     stockHistory: "مێژووی کۆگا",
     returnsHistory: "گەڕاندنەوەکان",
     noActivity: "هێشتا هیچ تۆمارێک بۆ ئەم کاڵایە نییە.",
+    needSizes: "لانیکەم قەبارەیەک هەڵبژێرە",
+    sizesAndPairs: "قەبارە و جووت",
+    sizesPairsHint: "هەر قەبارەیەکی EU هەڵبژێرە، پاشان ژمارەی جووتی هەر لقێک دیاری بکە.",
+    pickSizesHint: "ئەو قەبارانەی EU هەڵبژێرە کە ئەم کاڵایە هەیەتی.",
+    fillAll: "هەموو قەبارەکان بکە بە",
+    applyToAll: "بۆ هەموویان",
+    euSize: "قەبارەی EU",
+    searchCategory: "گەڕان لە جۆرەکان…",
+    noCategoryMatch: "جۆرێک بەم ناوە نییە",
+    stale: "نوێ نەکراوە",
+    childImage: "وێنە",
+    main: "سەرەکی",
+    addImage: "زیادکردنی وێنە",
+    noImage: "وێنە نییە",
+    galleryHint: "١ وێنەی سەرەکی + ٤ وێنەی لاوەکی. شوێنە بەتاڵەکان لە دەستکاریدا پڕ دەکرێنەوە.",
+    zeroPriceHint: "0 = داوای نرخ بکە",
+    quickAddHint: "وێنە و وەسف دواتر لە پەڕەی کاڵاکەوە زیاد دەکرێن.",
   },
   stock: {
     subtitle: "ژمارەی جووت بۆ هەر لق و قەبارەیەک. گۆڕانکارییەکان لە فرۆشگا دەردەکەون.",
@@ -704,6 +808,8 @@ const ku: AdminDict = {
     viewDetails: "بینینی پسوولە",
     addedToSale: "زیادکرا بۆ فرۆشتن",
     maxStockReached: "بەرزترین ژمارەی بەردەست لەم لقەدا گەیشت",
+    maxStockWarning: "تەنها {count} جووت لەم قەبارەیە لەم لقەدا هەیە",
+    productsPane: "کاڵاکان",
   },
   orders: {
     subtitle: "بەدواداچوونی داواکاری لە واتسئاپ، ئینستاگرام و ناو فرۆشگا.",
@@ -767,6 +873,32 @@ const ku: AdminDict = {
     mapLoading: "بارکردنی نەخشە…",
     mapTileError: "نەتوانرا بەشەکانی نەخشە باربکرێن.",
     retryMap: "هەوڵدانەوە",
+    details: "وردەکاری داواکاری",
+    viewOrder: "بینینی داواکاری",
+    viewDetails: "بینینی وردەکاری",
+    notFound: "داواکارییەکە نەدۆزرایەوە",
+    notFoundHint: "لەوانەیە ئەم داواکارییە سڕابێتەوە یان لینکەکە هەڵە بێت.",
+    backToOrders: "گەڕانەوە بۆ داواکارییەکان",
+    markAs: "نیشانکردن وەک",
+    cancelOrder: "هەڵوەشاندنەوەی داواکاری",
+    lineTotal: "کۆی ڕیز",
+    removedProduct: "ئیتر لە کاتالۆگدا نییە",
+    history: "مێژووی داواکاری",
+    payment: "پارەدان",
+    noReturns: "هیچ گەڕاندنەوە یان گۆڕینەوەیەک بۆ ئەم داواکارییە نییە.",
+    needCustomer: "کڕیارێک هەڵبژێرە، یان کڕیارێکی نوێ زیاد بکە",
+    createOrder: "دروستکردنی داواکاری",
+    editSubtitle: "کڕیار، کاڵاکان، شوێنی گەیاندن و دۆخ نوێ بکەرەوە.",
+    newSubtitle: "کڕیار و جووتەکان هەڵبژێرە، پاشان شوێنی گەیاندن دیاری بکە.",
+    customerHint: "بە ناو یان ژمارەی مۆبایل بگەڕێ. نییە؟ لە لیستەکەوە زیادی بکە.",
+    searchCustomer: "گەڕان بە ناو یان مۆبایل…",
+    noCustomerMatch: "هیچ کڕیارێک نەدۆزرایەوە",
+    itemsHint: "بە ناو یان کۆد بگەڕێ. کاڵایەک کە لە لیستدا نییە دەتوانرێت لە لیستەکەوە زیاد بکرێت.",
+    searchProduct: "گەڕان بە ناو یان کۆدی کاڵا…",
+    noProductMatch: "هیچ کاڵایەک نەدۆزرایەوە",
+    lowStockWarning: "تەنها {count} جووت لەم قەبارەیە لە کۆگادا هەیە",
+    settings: "ڕێکخستنی داواکاری",
+    changeStatus: "گۆڕینی دۆخ",
   },
   analytics: {
     subtitle: "ئەدای فرۆشتن، لە داواکارییەکانتەوە هەژمار کراوە.",
@@ -828,6 +960,18 @@ const ku: AdminDict = {
     refund: "پارە گەڕاندنەوە",
     restockHint: "تەواوکردنی داواکاری جووتە گەڕاوەکە دەگەڕێنێتەوە کۆگا (و بۆ گۆڕینەوە قەبارە نوێیەکە کەم دەکاتەوە).",
     needOrder: "داواکاری و کاڵایەک هەڵبژێرە",
+    notFound: "داواکارییەکە نەدۆزرایەوە",
+    notFoundHint: "لەوانەیە ئەم داواکارییە سڕابێتەوە یان لینکەکە هەڵە بێت.",
+    backToReturns: "گەڕانەوە بۆ گەڕاندنەوەکان",
+    needNewSize: "ئەو قەبارەیە هەڵبژێرە کە بۆی دەگۆڕدرێتەوە",
+    createRequest: "دروستکردنی داواکاری",
+    editSubtitle: "داواکارییەکە نوێ بکەرەوە و یەکلای بکەرەوە.",
+    newSubtitle: "گەڕاندنەوە یان گۆڕینی قەبارە بۆ داواکارییەک تۆمار بکە.",
+    orderAndItem: "داواکاری و کاڵا",
+    orderHint: "بە ژمارەی داواکاری، کڕیار یان مۆبایل بگەڕێ، پاشان ئەو جووتە هەڵبژێرە کە دەگەڕێتەوە.",
+    searchOrder: "گەڕان بە ژمارە، کڕیار یان مۆبایل…",
+    noOrderMatch: "هیچ داواکارییەک نەدۆزرایەوە",
+    requestDetails: "وردەکاری داواکاری",
   },
   staff: {
     subtitle: "ئەو کەسانەی ئەم پانێڵە بەکاردەهێنن.",
@@ -857,6 +1001,21 @@ const ku: AdminDict = {
     grantAll: "هەمووی بدە",
     clearAll: "پاککردنەوە",
   },
+  activity: {
+    subtitle: "هەموو گۆڕانکارییەک لە پانێڵدا: کێ کردی و کەی.",
+    when: "کات",
+    who: "کارمەند",
+    action: "کردار",
+    section: "بەش",
+    record: "تۆمار",
+    details: "وردەکاری",
+    actions: { create: "زیادکرا", update: "نوێکرایەوە", status: "دۆخ گۆڕدرا", delete: "سڕایەوە", void: "هەڵوەشێنرایەوە", stock: "کۆگا گۆڕدرا" },
+    clear: "پاککردنەوەی تۆمار",
+    clearTitle: "تۆماری چالاکی پاک بکرێتەوە؟",
+    clearBody: "هەموو ڕیزەکانی تۆمار دەسڕێنەوە. ئەم کارە ناگەڕێتەوە.",
+    empty: "هێشتا هیچ چالاکییەک نییە",
+    emptyHint: "گۆڕانکارییەکانی پانێڵ لێرە تۆمار دەکرێن.",
+  },
   settings: {
     subtitle: "زانیاری فرۆشگا و زمانی پانێڵ.",
   },
@@ -881,6 +1040,7 @@ const ar: AdminDict = {
     insights: "التقارير",
     team: "الفريق",
     store: "المتجر",
+    activity: "سجل النشاط",
   },
   common: {
     search: "بحث…",
@@ -930,6 +1090,11 @@ const ar: AdminDict = {
     resetDone: "تمت استعادة البيانات التجريبية",
     menu: "القائمة",
     optional: "اختياري",
+    clearFilters: "مسح الفلاتر",
+  },
+  combobox: {
+    open: "عرض الخيارات",
+    noMatch: "لا توجد نتائج",
   },
   table: {
     rowsPerPage: "صفوف في الصفحة",
@@ -1037,6 +1202,23 @@ const ar: AdminDict = {
     stockHistory: "سجل المخزون",
     returnsHistory: "المرتجعات",
     noActivity: "لا توجد سجلات لهذا المنتج بعد.",
+    needSizes: "اختر مقاساً واحداً على الأقل",
+    sizesAndPairs: "المقاسات والأزواج",
+    sizesPairsHint: "اختر كل مقاس أوروبي، ثم حدّد عدد الأزواج منه في كل فرع.",
+    pickSizesHint: "اختر المقاسات الأوروبية المتوفرة لهذا المنتج.",
+    fillAll: "تعيين كل المقاسات إلى",
+    applyToAll: "تطبيق على الكل",
+    euSize: "المقاس الأوروبي",
+    searchCategory: "ابحث في الفئات…",
+    noCategoryMatch: "لا توجد فئة بهذا الاسم",
+    stale: "غير محدّث",
+    childImage: "صورة",
+    main: "رئيسية",
+    addImage: "إضافة صورة",
+    noImage: "لا توجد صورة",
+    galleryHint: "صورة رئيسية واحدة + 4 صور فرعية. يمكن ملء الخانات الفارغة من صفحة التعديل.",
+    zeroPriceHint: "0 = اسأل عن السعر",
+    quickAddHint: "يمكن إضافة الصور والوصف لاحقاً من صفحة المنتج.",
   },
   stock: {
     subtitle: "عدد الأزواج لكل فرع ومقاس. التغييرات تظهر في المتجر.",
@@ -1130,6 +1312,8 @@ const ar: AdminDict = {
     viewDetails: "عرض الفاتورة",
     addedToSale: "تمت الإضافة للبيع",
     maxStockReached: "تم بلوغ الحد الأقصى لمخزون هذا المقاس في الفرع",
+    maxStockWarning: "يتوفر {count} أزواج فقط من هذا المقاس في هذا الفرع",
+    productsPane: "المنتجات",
   },
   orders: {
     subtitle: "تتبع الطلبات من واتساب وإنستغرام والمتجر.",
@@ -1193,6 +1377,32 @@ const ar: AdminDict = {
     mapLoading: "جاري تحميل الخريطة…",
     mapTileError: "تعذّر تحميل مربعات الخريطة.",
     retryMap: "إعادة المحاولة",
+    details: "تفاصيل الطلب",
+    viewOrder: "عرض الطلب",
+    viewDetails: "عرض التفاصيل",
+    notFound: "الطلب غير موجود",
+    notFoundHint: "ربما تم حذف هذا الطلب أو أن الرابط غير صالح.",
+    backToOrders: "العودة إلى الطلبات",
+    markAs: "تعيين كـ",
+    cancelOrder: "إلغاء الطلب",
+    lineTotal: "الإجمالي",
+    removedProduct: "لم يعد في الكتالوج",
+    history: "سجل الطلب",
+    payment: "الدفع",
+    noReturns: "لا توجد مرتجعات أو استبدالات لهذا الطلب.",
+    needCustomer: "اختر عميلاً، أو أضف عميلاً جديداً",
+    createOrder: "إنشاء الطلب",
+    editSubtitle: "حدّث العميل والمنتجات وموقع التوصيل والحالة.",
+    newSubtitle: "اختر العميل والأزواج، ثم حدّد مكان التوصيل.",
+    customerHint: "ابحث بالاسم أو رقم الهاتف. غير موجود؟ أضفه من القائمة.",
+    searchCustomer: "ابحث بالاسم أو الهاتف…",
+    noCustomerMatch: "لا يوجد عميل مطابق",
+    itemsHint: "ابحث بالاسم أو الكود. يمكن إضافة منتج غير موجود من القائمة.",
+    searchProduct: "ابحث باسم المنتج أو الكود…",
+    noProductMatch: "لا يوجد منتج مطابق",
+    lowStockWarning: "يتوفر {count} أزواج فقط من هذا المقاس في المخزون",
+    settings: "إعدادات الطلب",
+    changeStatus: "تغيير الحالة",
   },
   analytics: {
     subtitle: "أداء المبيعات محسوب من طلباتك.",
@@ -1254,6 +1464,18 @@ const ar: AdminDict = {
     refund: "المبلغ المسترد",
     restockHint: "إكمال الطلب يعيد الزوج المرتجع إلى المخزون (ويخصم المقاس الجديد في حالة الاستبدال).",
     needOrder: "اختر طلباً ومنتجاً",
+    notFound: "الطلب غير موجود",
+    notFoundHint: "ربما تم حذف هذا الطلب أو أن الرابط غير صالح.",
+    backToReturns: "العودة إلى المرتجعات",
+    needNewSize: "اختر المقاس الجديد للاستبدال",
+    createRequest: "إنشاء الطلب",
+    editSubtitle: "حدّث الطلب وقم بتسويته.",
+    newSubtitle: "سجّل إرجاعاً أو استبدال مقاس لطلب ما.",
+    orderAndItem: "الطلب والمنتج",
+    orderHint: "ابحث برقم الطلب أو العميل أو الهاتف، ثم اختر الزوج المرتجع.",
+    searchOrder: "ابحث برقم الطلب أو العميل أو الهاتف…",
+    noOrderMatch: "لا يوجد طلب مطابق",
+    requestDetails: "تفاصيل الطلب",
   },
   staff: {
     subtitle: "الأشخاص الذين يستخدمون هذه اللوحة.",
@@ -1283,6 +1505,21 @@ const ar: AdminDict = {
     grantAll: "منح الكل",
     clearAll: "مسح",
   },
+  activity: {
+    subtitle: "كل تغيير في اللوحة: من قام به ومتى.",
+    when: "الوقت",
+    who: "الموظف",
+    action: "الإجراء",
+    section: "القسم",
+    record: "السجل",
+    details: "التفاصيل",
+    actions: { create: "إضافة", update: "تعديل", status: "تغيير الحالة", delete: "حذف", void: "إلغاء", stock: "تغيير المخزون" },
+    clear: "مسح السجل",
+    clearTitle: "مسح سجل النشاط؟",
+    clearBody: "سيتم حذف كل أسطر السجل. لا يمكن التراجع عن هذا الإجراء.",
+    empty: "لا يوجد نشاط بعد",
+    emptyHint: "ستُسجل هنا التغييرات التي تتم في اللوحة.",
+  },
   settings: {
     subtitle: "بيانات المتجر ولغة اللوحة.",
   },
@@ -1307,4 +1544,66 @@ export function formatDate(iso: string, locale: Locale) {
     return `${day} ${months[month]} ${year}`;
   }
   return `${day}/${month + 1}/${year}`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * Date and local time: "5 Dec 2026 · 14:05" / "5/12/2026 · 14:05". Only for
+ * data read from localStorage, which never renders before hydration, so the
+ * browser's time zone can't cause a mismatch.
+ */
+export function formatDateTime(iso: string, locale: Locale) {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const date =
+    locale === "en"
+      ? `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+      : `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  return `${date} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Panel path (without locale) of the record an activity line is about, if it still has a page. */
+export function activityHref(entry: ActivityEntry): string | null {
+  if (!entry.targetId || entry.action === "delete") return null;
+  const id = encodeURIComponent(entry.targetId);
+  switch (entry.module) {
+    case "orders":
+      return `/admin/orders/view/?id=${id}`;
+    case "products":
+    case "stock":
+      return `/admin/products/view/?slug=${id}`;
+    case "returns":
+      return `/admin/returns/edit/?id=${id}`;
+    default:
+      return null;
+  }
+}
+
+export type ActivityDetail = string | { label?: string; from: string; to: string } | null;
+
+/** The "details" column of an activity line, in the panel's language. */
+export function describeActivity(entry: ActivityEntry, a: AdminDict, locale: Locale): ActivityDetail {
+  if (entry.from != null && entry.to != null) {
+    if (entry.action === "status") {
+      const names: Record<string, string> | null =
+        entry.module === "orders"
+          ? a.orders.statuses
+          : entry.module === "returns"
+            ? a.returns.statuses
+            : entry.module === "sale"
+              ? a.sale.statuses
+              : null;
+      return { from: names?.[entry.from] ?? entry.from, to: names?.[entry.to] ?? entry.to };
+    }
+    const branch = entry.branchId
+      ? site.branches.find((b) => b.id === entry.branchId)?.name[locale]
+      : undefined;
+    return {
+      label: [entry.note, branch].filter(Boolean).join(" · ") || undefined,
+      from: entry.from,
+      to: entry.to,
+    };
+  }
+  return entry.note || null;
 }

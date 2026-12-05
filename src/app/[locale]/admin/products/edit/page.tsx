@@ -16,7 +16,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { useSession } from "@/lib/admin/stores";
+import { useSession, useStock } from "@/lib/admin/stores";
 import { useSeller } from "@/lib/store/seller-store";
 
 export default function EditProductPage() {
@@ -25,9 +25,11 @@ export default function EditProductPage() {
   const { a, href } = useAdminI18n();
   const { can } = useSession();
   const { products, hydrated } = useSeller();
+  // The form seeds its per-size pair counts once, so wait for the stored counts.
+  const stock = useStock();
 
   if (!can("products", "edit")) return <NoAccess />;
-  if (!hydrated) return <LoadingRows />;
+  if (!hydrated || !stock.hydrated) return <LoadingRows />;
 
   const product = products.find((p) => p.slug === slug);
 

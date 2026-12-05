@@ -10,7 +10,8 @@ import { toast } from "sonner";
 import {
   BulkBar,
   ConfirmDialog,
-  FilterChips,
+  FilterRow,
+  FilterTabs,
   IconAction,
   NoAccess,
   PageHeader,
@@ -18,7 +19,6 @@ import {
   RowActions,
   SearchInput,
   StatusBadge,
-  Toolbar,
 } from "@/components/admin/ui";
 import { DataTable, type Column } from "@/components/admin/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -30,15 +30,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { brands, productImage, productImages, type Product } from "@/data/products";
+import {
+  brands,
+  catalogueDate,
+  FRESHNESS_WINDOW_DAYS,
+  productImage,
+  productImages,
+  type Product,
+} from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { useSession } from "@/lib/admin/stores";
+import { logActivity, useSession } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
 import { useCategories } from "@/lib/store/categories";
+import { useMountTime } from "@/lib/store/persisted";
 import { useSeller } from "@/lib/store/seller-store";
 
-type Filter = "all" | "in-stock" | "sold-out" | "sale" | "unpriced";
+/** Tabs of the product list; "stale" = not updated within the freshness window. */
+type Filter = "all" | "in-stock" | "sold-out" | "sale" | "unpriced" | "stale";
 
 const isSoldOut = (p: Product) =>
   p.stock === 0 || (p.soldOutSizes?.length ?? 0) >= p.sizes.length;
@@ -54,6 +63,10 @@ export default function ProductsPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string[] | null>(null);
 
+  // Same rule as the overview's "not updated" count, so its link lands on the same rows.
+  const now = useMountTime(new Date(catalogueDate).getTime());
+  const staleCutoff = now - FRESHNESS_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+
   const counts = useMemo(
     () => ({
       all: products.length,
@@ -61,8 +74,9 @@ export default function ProductsPage() {
       "sold-out": products.filter(isSoldOut).length,
       sale: products.filter(isOnSale).length,
       unpriced: products.filter((p) => p.price <= 0).length,
+      stale: products.filter((p) => new Date(p.addedAt).getTime() <= staleCutoff).length,
     }),
-    [products],
+    [products, staleCutoff],
   );
 
   const source = useMemo(
@@ -81,7 +95,9 @@ export default function ProductsPage() {
                   ? isOnSale(p)
                   : value === "unpriced"
                     ? p.price <= 0
-                    : true,
+                    : value === "stale"
+                      ? new Date(p.addedAt).getTime() <= staleCutoff
+                      : true,
         },
         sorters: {
           product: (p) => p.name,
@@ -92,12 +108,13 @@ export default function ProductsPage() {
           status: (p) => (isSoldOut(p) ? 2 : p.price <= 0 ? 1 : 0),
         },
       }),
-    [products, locale, labelOf],
+    [products, locale, labelOf, staleCutoff],
   );
   const table = useServerTable({ source, filterKeys: ["availability", "brand", "category"] });
   const filter = (table.query.filters.availability ?? "all") as Filter;
   const brand = table.query.filters.brand ?? "all";
   const categoryFilter = table.query.filters.category ?? "all";
+  const filtersActive = brand !== "all" || categoryFilter !== "all" || table.query.search.trim() !== "";
 
   if (!can("products")) return <NoAccess />;
 
@@ -231,8 +248,10 @@ export default function ProductsPage() {
         }
       />
 
-      <Toolbar>
-        <FilterChips
+      {/* Row 1: tabs. Row 2: filters. Each keeps the other when it changes. */}
+      <div className="space-y-3">
+        <FilterTabs
+          label={a.products.availability}
           value={filter}
           onChange={(value) => table.setFilter("availability", value)}
           options={[
@@ -241,9 +260,16 @@ export default function ProductsPage() {
             { id: "sold-out", label: a.products.soldOut, count: counts["sold-out"] },
             { id: "sale", label: a.products.sale, count: counts.sale },
             { id: "unpriced", label: a.products.unpriced, count: counts.unpriced },
+            { id: "stale", label: a.products.stale, count: counts.stale },
           ]}
         />
-        <div className="flex flex-wrap gap-2 w-full lg:w-auto">
+        <FilterRow
+          onClear={
+            filtersActive
+              ? () => table.setQuery({ search: "", filters: { brand: "all", category: "all" } })
+              : undefined
+          }
+        >
           <Select
             items={[
               { value: "all", label: `${a.products.category}: ${a.common.all}` },
@@ -252,7 +278,7 @@ export default function ProductsPage() {
             value={categoryFilter}
             onValueChange={(v) => v && table.setFilter("category", v)}
           >
-            <SelectTrigger aria-label={a.products.category} className="min-w-36 bg-card">
+            <SelectTrigger aria-label={a.products.category} className="h-9 w-full bg-card sm:w-auto sm:min-w-44">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -274,7 +300,7 @@ export default function ProductsPage() {
             value={brand}
             onValueChange={(v) => v && table.setFilter("brand", v)}
           >
-            <SelectTrigger aria-label={a.products.brand} className="min-w-36 bg-card">
+            <SelectTrigger aria-label={a.products.brand} className="h-9 w-full bg-card sm:w-auto sm:min-w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -289,8 +315,8 @@ export default function ProductsPage() {
             </SelectContent>
           </Select>
           <SearchInput value={table.query.search} onChange={table.setSearch} />
-        </div>
-      </Toolbar>
+        </FilterRow>
+      </div>
 
       <Panel>
         <BulkBar count={selected.length} onClear={() => setSelected([])}>
@@ -300,6 +326,10 @@ export default function ProductsPage() {
               variant="outline"
               onClick={() => {
                 bulkMarkSoldOut(selected);
+                for (const slug of selected) {
+                  const p = products.find((x) => x.slug === slug);
+                  if (p) logActivity({ module: "products", action: "update", target: p.name, targetId: slug, note: a.products.markSoldOut });
+                }
                 toast.success(a.common.saved);
                 setSelected([]);
               }}
@@ -328,6 +358,10 @@ export default function ProductsPage() {
         onOpenChange={(open) => !open && setConfirm(null)}
         onConfirm={() => {
           if (!confirm) return;
+          for (const slug of confirm) {
+            const p = products.find((x) => x.slug === slug);
+            if (p) logActivity({ module: "products", action: "delete", target: p.name, targetId: slug });
+          }
           if (confirm.length === 1) deleteProduct(confirm[0]);
           else bulkDelete(confirm);
           setSelected((prev) => prev.filter((s) => !confirm.includes(s)));

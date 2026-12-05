@@ -1,56 +1,43 @@
 "use client";
 
-import { Info, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { RETURN_STATUSES as statuses } from "@/components/admin/return-form";
 import {
-  ChoicePills,
   ConfirmDialog,
   FilterChips,
-  FormDialog,
   LoadingRows,
   NoAccess,
-  NumberInput,
   PageHeader,
   Panel,
   RowActions,
   SearchInput,
-  SelectInput,
   StatusBadge,
-  TextArea,
   Toolbar,
 } from "@/components/admin/ui";
 import { DataTable, type Column } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
-import { useCustomers, useOrders, useReturns, useSession, useStock } from "@/lib/admin/stores";
+import { logActivity, useCustomers, useOrders, useReturns, useSession } from "@/lib/admin/stores";
 import { returnStatusTone } from "@/lib/admin/tones";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
-import {
-  newId,
-  type ReturnKind,
-  type ReturnReason,
-  type ReturnRequest,
-  type ReturnStatus,
-} from "@/lib/admin/types";
+import type { ReturnRequest, ReturnStatus } from "@/lib/admin/types";
 import { useSeller } from "@/lib/store/seller-store";
 
-const statuses: ReturnStatus[] = ["requested", "approved", "completed", "rejected"];
-const reasons: ReturnReason[] = ["size", "defect", "changed-mind", "wrong-item", "other"];
-const kinds: ReturnKind[] = ["return", "exchange"];
-
 export default function ReturnsPage() {
-  const { a, locale, price, size: fmtSize } = useAdminI18n();
+  const router = useRouter();
+  const { a, locale, href, price, size: fmtSize } = useAdminI18n();
   const { can } = useSession();
   const returns = useReturns();
   const { items: orders } = useOrders();
   const { items: customers } = useCustomers();
   const { products } = useSeller();
 
-  const [editing, setEditing] = useState<ReturnRequest | "new" | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
 
   const orderById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
@@ -89,6 +76,8 @@ export default function ReturnsPage() {
 
   const canEdit = can("returns", "edit");
   const canDelete = can("returns", "delete");
+  const openEditor = (r: ReturnRequest) =>
+    router.push(`${href("/admin/returns/edit/")}?id=${encodeURIComponent(r.id)}`);
 
   const columns: Column<ReturnRequest>[] = [
     {
@@ -162,7 +151,7 @@ export default function ReturnsPage() {
       header: <span className="sr-only">{a.common.actions}</span>,
       cell: (r) => (
         <RowActions
-          onEdit={canEdit ? () => setEditing(r) : undefined}
+          onEdit={canEdit ? () => openEditor(r) : undefined}
           onDelete={canDelete ? () => setConfirm(r.id) : undefined}
         />
       ),
@@ -176,7 +165,7 @@ export default function ReturnsPage() {
         subtitle={a.returns.subtitle}
         actions={
           can("returns", "create") && (
-            <Button onClick={() => setEditing("new")}>
+            <Button nativeButton={false} render={<Link href={href("/admin/returns/new/")} />}>
               <Plus data-icon="inline-start" />
               {a.returns.add}
             </Button>
@@ -201,199 +190,28 @@ export default function ReturnsPage() {
       </Toolbar>
 
       <Panel>
-        <DataTable table={table} columns={columns} rowKey={(r) => r.id} onRowClick={canEdit ? setEditing : undefined} />
+        <DataTable table={table} columns={columns} rowKey={(r) => r.id} onRowClick={canEdit ? openEditor : undefined} />
       </Panel>
-
-      {editing && (
-        <ReturnForm
-          request={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
-          onDelete={
-            editing !== "new" && canDelete
-              ? () => {
-                  setConfirm(editing.id);
-                  setEditing(null);
-                }
-              : undefined
-          }
-        />
-      )}
 
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => !open && setConfirm(null)}
         onConfirm={() => {
           if (!confirm) return;
+          const gone = returns.items.find((r) => r.id === confirm);
           returns.remove(confirm);
+          if (gone) {
+            const order = orderById.get(gone.orderId);
+            logActivity({
+              module: "returns",
+              action: "delete",
+              target: order ? `#${order.number} · ${nameOf(gone.slug)}` : nameOf(gone.slug),
+              targetId: gone.id,
+            });
+          }
           toast.success(a.common.deleted);
         }}
       />
     </>
-  );
-}
-
-function ReturnForm({
-  request,
-  onClose,
-  onDelete,
-}: {
-  request: ReturnRequest | null;
-  onClose: () => void;
-  onDelete?: () => void;
-}) {
-  const { a, size: fmtSize } = useAdminI18n();
-  const returns = useReturns();
-  const { items: orders } = useOrders();
-  const { items: customers } = useCustomers();
-  const { products } = useSeller();
-  const { qtyOf, applyStock } = useStock();
-
-  const eligible = useMemo(
-    () => [...orders].filter((o) => o.status !== "cancelled").sort((x, y) => y.number - x.number),
-    [orders],
-  );
-
-  const [orderId, setOrderId] = useState(request?.orderId ?? "");
-  const order = orders.find((o) => o.id === orderId);
-  const [itemKey, setItemKey] = useState(request ? `${request.slug}|${request.size}` : "");
-  const [slug, sizeText] = itemKey.split("|");
-  const size = Number(sizeText);
-  const item = order?.items.find((i) => i.slug === slug && i.size === size);
-  const product = products.find((p) => p.slug === slug);
-
-  const [type, setType] = useState<ReturnKind>(request?.type ?? "exchange");
-  const [newSize, setNewSize] = useState<number | "">(request?.newSize ?? "");
-  const [reason, setReason] = useState<ReturnReason>(request?.reason ?? "size");
-  const [status, setStatus] = useState<ReturnStatus>(request?.status ?? "requested");
-  const [refund, setRefund] = useState(request?.refund ?? 0);
-  const [note, setNote] = useState(request?.note ?? "");
-
-  const pickOrder = (id: string) => {
-    setOrderId(id);
-    const first = orders.find((o) => o.id === id)?.items[0];
-    setItemKey(first ? `${first.slug}|${first.size}` : "");
-    if (first) setRefund(first.price);
-  };
-
-  const submit = () => {
-    if (!order || !item) {
-      toast.error(a.returns.needOrder);
-      return;
-    }
-    if (type === "exchange" && newSize === "") {
-      toast.error(a.common.required);
-      return;
-    }
-    const data = {
-      orderId,
-      type,
-      slug: item.slug,
-      size: item.size,
-      newSize: type === "exchange" ? (newSize as number) : undefined,
-      reason,
-      status,
-      refund: type === "return" ? refund : 0,
-      note: note.trim(),
-    };
-
-    if (request) returns.update(request.id, data);
-    else returns.create({ id: newId("ret"), createdAt: new Date().toISOString(), ...data });
-
-    // Settling a request moves the pairs: the returned one comes back on the
-    // shelf, and for an exchange the replacement leaves it.
-    if (status === "completed" && request?.status !== "completed" && product) {
-      const note = `#${order.number}`;
-      applyStock([
-        { product, size: item.size, delta: 1, reason: "return", note },
-        ...(type === "exchange" && typeof newSize === "number"
-          ? [{ product, size: newSize, delta: -1, reason: "sale" as const, note }]
-          : []),
-      ]);
-    }
-
-    toast.success(request ? a.common.saved : a.common.created);
-    onClose();
-  };
-
-  const customerOf = (customerId: string) => customers.find((c) => c.id === customerId)?.name ?? a.customers.unknown;
-
-  return (
-    <FormDialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={request ? a.returns.edit : a.returns.add}
-      onSubmit={submit}
-      onDelete={onDelete}
-    >
-      <SelectInput
-        label={a.returns.order}
-        required
-        value={orderId}
-        onChange={pickOrder}
-        placeholder={a.returns.chooseOrder}
-        options={eligible.map((o) => ({ value: o.id, label: `#${o.number} · ${customerOf(o.customerId)}` }))}
-      />
-
-      {order && (
-        <SelectInput
-          label={a.returns.product}
-          required
-          value={itemKey}
-          onChange={(key) => {
-            setItemKey(key);
-            const [s, z] = key.split("|");
-            const it = order.items.find((i) => i.slug === s && i.size === Number(z));
-            if (it) setRefund(it.price);
-          }}
-          options={order.items.map((i) => ({
-            value: `${i.slug}|${i.size}`,
-            label: `${i.name} · ${a.returns.size} ${fmtSize(i.size)}`,
-          }))}
-        />
-      )}
-
-      <ChoicePills
-        label={a.returns.type}
-        value={type}
-        onChange={setType}
-        options={kinds.map((k) => ({ value: k, label: a.returns.types[k] }))}
-      />
-
-      <div className="grid grid-cols-2 gap-3">
-        {type === "exchange" ? (
-          <SelectInput
-            label={a.returns.newSize}
-            required
-            value={newSize}
-            onChange={setNewSize}
-            placeholder="—"
-            options={(product?.sizes ?? []).map((s) => ({
-              value: s,
-              label: product ? `${fmtSize(s)} (${qtyOf(product, s)})` : fmtSize(s),
-            }))}
-          />
-        ) : (
-          <NumberInput label={a.returns.refund} value={refund} onChange={setRefund} />
-        )}
-        <SelectInput
-          label={a.returns.reason}
-          value={reason}
-          onChange={setReason}
-          options={reasons.map((r) => ({ value: r, label: a.returns.reasons[r] }))}
-        />
-      </div>
-
-      <SelectInput
-        label={a.common.status}
-        value={status}
-        onChange={setStatus}
-        options={statuses.map((s) => ({ value: s, label: a.returns.statuses[s] }))}
-      />
-      <TextArea label={`${a.common.notes} (${a.common.optional})`} value={note} onChange={setNote} />
-      <Alert>
-        <Info />
-        <AlertDescription className="text-xs">{a.returns.restockHint}</AlertDescription>
-      </Alert>
-    </FormDialog>
   );
 }

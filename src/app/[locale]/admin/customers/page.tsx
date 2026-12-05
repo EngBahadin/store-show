@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -25,7 +26,7 @@ import { DataTable, type Column } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
-import { useCustomers, useOrders, useSession } from "@/lib/admin/stores";
+import { logActivity, useCustomers, useOrders, useSession } from "@/lib/admin/stores";
 import { orderStatusTone } from "@/lib/admin/tones";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
@@ -216,6 +217,9 @@ export default function CustomersPage() {
         body={pendingHasOrders ? a.customers.hasOrders : undefined}
         onConfirm={() => {
           if (!confirm) return;
+          for (const c of customers.items.filter((x) => confirm.includes(x.id))) {
+            logActivity({ module: "customers", action: "delete", target: c.name, targetId: c.id });
+          }
           customers.removeMany(confirm);
           setSelected((prev) => prev.filter((id) => !confirm.includes(id)));
           toast.success(a.common.deleted);
@@ -236,7 +240,7 @@ function CustomerForm({
   onClose: () => void;
   onDelete?: () => void;
 }) {
-  const { a, locale, price } = useAdminI18n();
+  const { a, locale, price, href } = useAdminI18n();
   const customers = useCustomers();
 
   const [name, setName] = useState(customer?.name ?? "");
@@ -261,9 +265,12 @@ function CustomerForm({
     };
     if (customer) {
       customers.update(customer.id, data);
+      logActivity({ module: "customers", action: "update", target: data.name, targetId: customer.id });
       toast.success(a.common.saved);
     } else {
-      customers.create({ id: newId("cus"), createdAt: new Date().toISOString(), ...data });
+      const id = newId("cus");
+      customers.create({ id, createdAt: new Date().toISOString(), ...data });
+      logActivity({ module: "customers", action: "create", target: data.name, targetId: id });
       toast.success(a.common.created);
     }
     onClose();
@@ -299,7 +306,12 @@ function CustomerForm({
                 .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
                 .map((o) => (
                   <li key={o.id} className="flex items-center gap-3 px-3 py-2">
-                    <span className="font-mono font-bold">#{o.number}</span>
+                    <Link
+                      href={`${href("/admin/orders/view/")}?id=${encodeURIComponent(o.id)}`}
+                      className="font-mono font-bold hover:underline"
+                    >
+                      #{o.number}
+                    </Link>
                     <span className="text-muted-foreground">{formatDate(o.createdAt, locale)}</span>
                     <span className="ms-auto tabular-nums font-semibold">{price(orderTotal(o))}</span>
                     <StatusBadge tone={orderStatusTone[o.status]}>{a.orders.statuses[o.status]}</StatusBadge>

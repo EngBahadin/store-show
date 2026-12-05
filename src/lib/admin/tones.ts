@@ -1,4 +1,4 @@
-import type { OrderStatus, ReturnStatus, SaleStatus } from "./types";
+import type { ActivityAction, OrderStatus, ReturnStatus, SaleStatus } from "./types";
 
 /** Visual weight of a status chip. Always paired with a label, never colour alone. */
 export type Tone = "neutral" | "success" | "warning" | "danger" | "info";
@@ -21,4 +21,13 @@ export const returnStatusTone: Record<ReturnStatus, Tone> = {
 export const saleStatusTone: Record<SaleStatus, Tone> = {
   completed: "success",
   voided: "danger",
+};
+
+export const activityTone: Record<ActivityAction, Tone> = {
+  create: "success",
+  update: "info",
+  status: "warning",
+  delete: "danger",
+  void: "danger",
+  stock: "neutral",
 };

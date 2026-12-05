@@ -36,11 +36,16 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { useRoles, useSession, useStaff } from "@/lib/admin/stores";
-import { actions, modules, newId, type Action, type Module, type Role } from "@/lib/admin/types";
-
-/** Analytics is read-only, so it only offers "view". */
-const actionsFor = (module: Module): readonly Action[] => (module === "analytics" ? ["view"] : actions);
+import { logActivity, useRoles, useSession, useStaff } from "@/lib/admin/stores";
+import {
+  actions,
+  moduleActions as actionsFor,
+  modules,
+  newId,
+  type Action,
+  type Module,
+  type Role,
+} from "@/lib/admin/types";
 
 export default function PermissionsPage() {
   const { a, locale } = useAdminI18n();
@@ -146,7 +151,9 @@ export default function PermissionsPage() {
         onOpenChange={(open) => !open && setConfirm(null)}
         onConfirm={() => {
           if (!confirm) return;
+          const gone = roles.items.find((r) => r.id === confirm);
           roles.remove(confirm);
+          if (gone) logActivity({ module: "permissions", action: "delete", target: gone.name, targetId: gone.id });
           toast.success(a.common.deleted);
         }}
       />
@@ -204,9 +211,12 @@ function RoleForm({
     };
     if (role) {
       roles.update(role.id, data);
+      logActivity({ module: "permissions", action: "update", target: data.name, targetId: role.id });
       toast.success(a.common.saved);
     } else {
-      roles.create({ id: newId("role"), ...data });
+      const id = newId("role");
+      roles.create({ id, ...data });
+      logActivity({ module: "permissions", action: "create", target: data.name, targetId: id });
       toast.success(a.common.created);
     }
     onClose();

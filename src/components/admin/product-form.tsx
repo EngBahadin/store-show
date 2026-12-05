@@ -36,7 +36,6 @@ import {
 } from "@/components/ui/dialog";
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -49,11 +48,12 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group";
+import { ComboboxField } from "@/components/admin/combobox";
+import { SizeStockEditor } from "@/components/admin/size-stock-editor";
 import {
   Select,
   SelectContent,
   SelectItem,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -69,8 +69,15 @@ import {
   type Product,
 } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { BRANCH_IDS, useSession, useStock } from "@/lib/admin/stores";
-import { discountPercent, formatSize, toLatinDigits } from "@/lib/format";
+import {
+  emptyPairs,
+  nextProductCode,
+  rowTotal,
+  useProductActions,
+  type SizeRow,
+} from "@/lib/admin/product-actions";
+import { logActivity, useSession } from "@/lib/admin/stores";
+import { discountPercent, toLatinDigits } from "@/lib/format";
 import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
@@ -78,8 +85,6 @@ import { cn } from "@/lib/utils";
 const DEFAULT_SIZES = [38, 39, 40, 41, 42, 43, 44];
 const DEFAULT_IMAGE = "adidas-x9000-l4-black-red";
 const PHOTOS = catalogue.map((p) => p.slug);
-const AVAILABLE_SIZES = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48];
-const ADD_CATEGORY_SENTINEL = "__add_new_category__";
 const OPTIONAL_SLOTS = [0, 1, 2, 3] as const;
 
 function onlyDigits(input: string) {
@@ -119,22 +124,13 @@ async function compressImageFile(file: File, maxDim = 640): Promise<string> {
   }
 }
 
-function nextProductCode(existing: Product[]) {
-  let max = 2470;
-  for (const p of existing) {
-    const m = /^RV-(\d+)$/i.exec(p.code.trim());
-    if (m) max = Math.max(max, parseInt(m[1], 10));
-  }
-  return `RV-${max + 1}`;
-}
-
 export function ProductForm({ productToEdit }: { productToEdit?: Product | null }) {
   const router = useRouter();
   const { a, locale, href } = useAdminI18n();
   const { can } = useSession();
-  const { products, addProduct, updateProduct, deleteProduct } = useSeller();
+  const { products, deleteProduct } = useSeller();
   const { categories, addCategory } = useCategories();
-  const { applyStock } = useStock();
+  const { rowsOf, createProduct, saveProduct } = useProductActions();
   const id = useId();
 
   const isEditing = Boolean(productToEdit);
@@ -148,10 +144,12 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
   const [compareAt, setCompareAt] = useState(
     productToEdit?.compareAt ? String(productToEdit.compareAt) : "",
   );
-  const [selectedSizes, setSelectedSizes] = useState<number[]>(
-    productToEdit?.sizes ?? DEFAULT_SIZES,
+  // Each size with its own pair count per branch.
+  const [sizeRows, setSizeRows] = useState<SizeRow[]>(() =>
+    productToEdit
+      ? rowsOf(productToEdit)
+      : DEFAULT_SIZES.map((size) => ({ size, pairs: emptyPairs(1) })),
   );
-  const [initialStock, setInitialStock] = useState("2");
   const [gender, setGender] = useState<Gender>(productToEdit?.gender ?? "men");
   const [category, setCategory] = useState<CategoryId>(
     productToEdit?.category ?? "lifestyle",
@@ -173,7 +171,8 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
 
   // Gallery modal target: "main" or optional slot index 0..3
   const [galleryTarget, setGalleryTarget] = useState<"main" | number | null>(null);
-  const [addCatOpen, setAddCatOpen] = useState(false);
+  /** Name typed into the category search when "Add category" was chosen; null = closed. */
+  const [addCatName, setAddCatName] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<"main" | number | null>(null);
 
@@ -217,135 +216,54 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
+    if (!name.trim() || !mainImage.trim()) {
       toast.error(a.common.required);
       return;
     }
-    if (!mainImage.trim()) {
-      toast.error(a.common.required);
-      return;
-    }
-    if (selectedSizes.length === 0) {
-      toast.error(a.common.required);
+    if (sizeRows.length === 0) {
+      toast.error(a.products.needSizes);
       return;
     }
 
-    const cleanedExtras = optionalImages.map((s) => s.trim()).filter(Boolean).slice(0, 4);
-    const trimmedCode = code.trim() || nextProductCode(products);
-    const trimmedColor = colorway.trim();
-    const trimmedDesc = description.trim();
-
-    if (isEditing && productToEdit) {
-      const nextColorway = {
-        ...productToEdit.colorway,
-        [locale]: trimmedColor || productToEdit.colorway[locale],
-      };
-      const nextDescription = {
-        ...productToEdit.description,
-        [locale]: trimmedDesc || productToEdit.description[locale],
-      };
-      const nextSoldOut = (productToEdit.soldOutSizes ?? []).filter((s) =>
-        selectedSizes.includes(s),
-      );
-
-      updateProduct(productToEdit.slug, {
-        name: name.trim(),
-        code: trimmedCode,
-        price: numericPrice,
-        compareAt: numericCompareAt,
-        sizes: selectedSizes,
-        soldOutSizes: nextSoldOut,
-        stock: selectedSizes.length - nextSoldOut.length,
-        gender,
-        category,
-        brand,
-        colorway: nextColorway,
-        description: nextDescription,
-        videoUrl: videoUrl.trim() || undefined,
-        featured,
-        image: mainImage === productToEdit.slug ? undefined : mainImage,
-        images: cleanedExtras.length > 0 ? cleanedExtras : undefined,
-      });
-
-      toast.success(a.common.saved);
-      router.push(href("/admin/products/"));
-      return;
-    }
-
-    // Create new product
-    const slugBase =
-      name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "product";
-    let slug = `${slugBase}-${Date.now().toString(36)}`;
-    while (products.some((p) => p.slug === slug)) slug += "x";
-
-    const fallbackColor = trimmedColor || "Custom Colorway";
-    const fallbackDesc = trimmedDesc || "Fresh addition to the RAVEN collection.";
-    const startPairs = parseInt(initialStock, 10);
-    const startQty = Number.isFinite(startPairs) ? Math.max(0, startPairs) : 2;
-    const allZero = startQty === 0;
-
-    const newProduct: Product = {
-      slug,
-      image: mainImage,
-      images: cleanedExtras.length > 0 ? cleanedExtras : undefined,
+    const input = {
       name: name.trim(),
+      code: code.trim() || nextProductCode(products),
+      price: numericPrice,
+      compareAt: numericCompareAt,
       brand,
       category,
       gender,
-      code: trimmedCode,
-      price: numericPrice,
-      compareAt: numericCompareAt,
-      colorway: {
-        en: locale === "en" ? fallbackColor : trimmedColor || "Custom Colorway",
-        ku: locale === "ku" ? fallbackColor : trimmedColor || "ڕەنگی تایبەت",
-        ar: locale === "ar" ? fallbackColor : trimmedColor || "لون مخصص",
-      },
-      description: {
-        en: locale === "en" ? fallbackDesc : trimmedDesc || "Fresh addition to the RAVEN collection.",
-        ku: locale === "ku" ? fallbackDesc : trimmedDesc || "بەرهەمێکی نوێ بۆ کۆلێکشنەکە.",
-        ar: locale === "ar" ? fallbackDesc : trimmedDesc || "إضافة جديدة لمجموعة ريفن.",
-      },
-      sizes: selectedSizes,
-      soldOutSizes: allZero ? [...selectedSizes] : [],
-      stock: allZero ? 0 : selectedSizes.length,
-      rating: 5.0,
-      reviews: 0,
-      addedAt: new Date().toISOString(),
-      popularity: 90,
+      colorway,
+      description,
+      videoUrl,
       featured,
-      videoUrl: videoUrl.trim() || undefined,
+      image: mainImage,
+      images: optionalImages,
     };
 
-    addProduct(newProduct);
+    if (isEditing && productToEdit) {
+      saveProduct(productToEdit, input, sizeRows, locale);
+      toast.success(a.common.saved);
+      router.push(`${href("/admin/products/view/")}?slug=${encodeURIComponent(productToEdit.slug)}`);
+      return;
+    }
 
-    // Seed branch stock counts for every selected size across every branch
-    applyStock(
-      BRANCH_IDS.flatMap((branchId) =>
-        selectedSizes.map((size) => ({
-          product: newProduct,
-          size,
-          branchId,
-          qty: startQty,
-          reason: "restock" as const,
-          note: trimmedCode,
-        })),
-      ),
-    );
-
+    createProduct(input, sizeRows);
     toast.success(a.common.created);
     router.push(href("/admin/products/"));
   };
 
+  const totalPairs = sizeRows.reduce((sum, row) => sum + rowTotal(row), 0);
+
   const pressed =
     "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground";
 
-  const categorySelectItems = [
-    ...categories.map((c) => ({ value: c.id as string, label: c.label[locale] })),
-    { value: ADD_CATEGORY_SENTINEL, label: `+ ${a.products.addCategory}` },
-  ];
+  const categoryOptions = categories.map((c) => ({
+    value: c.id as string,
+    label: c.label[locale],
+    // Find a category by any of its names, whatever language the panel is in.
+    keywords: `${c.label.en} ${c.label.ku} ${c.label.ar}`,
+  }));
 
   const activeGalleryImage =
     galleryTarget === "main"
@@ -573,7 +491,7 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
                 {OPTIONAL_SLOTS.map((slotIdx) => {
                   const imgRef = optionalImages[slotIdx];
                   const slotKey = `opt-${slotIdx}`;
-                  const slotLabel = `${a.products.optionalImage} ${slotIdx + 1}`;
+                  const slotLabel = `${a.products.childImage} ${slotIdx + 1}`;
                   const isBusy = uploadingSlot === slotIdx;
 
                   return (
@@ -697,58 +615,21 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
             </CardContent>
           </Card>
 
-          {/* Sizes & Initial Stock */}
+          {/* Sizes, each with its own pair count per branch */}
           <Card>
             <CardHeader className="border-b pb-4">
-              <CardTitle className="text-sm font-semibold">{a.products.sizes}</CardTitle>
-              <CardDescription className="text-xs">{a.products.sizesHint}</CardDescription>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm font-semibold">{a.products.sizesAndPairs}</CardTitle>
+                  <CardDescription className="text-xs mt-0.5">{a.products.sizesPairsHint}</CardDescription>
+                </div>
+                <Badge variant="secondary" className="shrink-0 tabular-nums">
+                  {sizeRows.length} {a.products.sizes} · {totalPairs} {a.common.pairs}
+                </Badge>
+              </div>
             </CardHeader>
-            <CardContent className="pt-5 space-y-5">
-              <ToggleGroup
-                multiple
-                variant="outline"
-                spacing={2}
-                value={selectedSizes.map(String)}
-                onValueChange={(next) =>
-                  setSelectedSizes(next.map(Number).sort((x, y) => x - y))
-                }
-                className="flex-wrap"
-              >
-                {AVAILABLE_SIZES.map((size) => (
-                  <ToggleGroupItem
-                    key={size}
-                    value={String(size)}
-                    className={`size-10 tabular-nums font-semibold ${pressed}`}
-                  >
-                    {formatSize(size)}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-
-              {!isEditing && (
-                <Field className="gap-1.5 max-w-xs">
-                  <FieldLabel htmlFor={`${id}-init-stock`}>
-                    {a.products.initialStock}
-                  </FieldLabel>
-                  <InputGroup className="h-9">
-                    <InputGroupInput
-                      id={`${id}-init-stock`}
-                      inputMode="numeric"
-                      dir="ltr"
-                      value={initialStock}
-                      onChange={(e) => setInitialStock(onlyDigits(e.target.value))}
-                      placeholder="2"
-                      className="text-start tabular-nums"
-                    />
-                    <InputGroupAddon align="inline-end">
-                      <InputGroupText>{a.common.pairs}</InputGroupText>
-                    </InputGroupAddon>
-                  </InputGroup>
-                  <FieldDescription className="text-xs">
-                    {a.products.initialStockHint}
-                  </FieldDescription>
-                </Field>
-              )}
+            <CardContent className="pt-5">
+              <SizeStockEditor rows={sizeRows} onChange={setSizeRows} />
             </CardContent>
           </Card>
         </div>
@@ -819,53 +700,34 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
             </CardHeader>
             <CardContent className="pt-5">
               <FieldGroup className="gap-4">
-                {/* Category selector WITH dedicated + Add button AND dropdown + Add option */}
+                {/* Searchable category picker; "Add category" creates one from the typed name */}
                 <Field className="gap-1.5">
                   <FieldLabel htmlFor={`${id}-category`}>
                     {a.products.category}
                   </FieldLabel>
                   <div className="flex items-center gap-2">
                     <div className="min-w-0 flex-1">
-                      <Select
-                        items={categorySelectItems}
+                      <ComboboxField
+                        id={`${id}-category`}
                         value={category}
-                        onValueChange={(v) => {
-                          if (v === ADD_CATEGORY_SENTINEL) {
-                            setAddCatOpen(true);
-                            return;
-                          }
-                          if (v) setCategory(v as CategoryId);
-                        }}
-                      >
-                        <SelectTrigger id={`${id}-category`} className="h-9 w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {categories.map((c) => (
-                            <SelectItem key={c.id} value={c.id}>
-                              {c.label[locale]}
-                            </SelectItem>
-                          ))}
-                          <SelectSeparator />
-                          <SelectItem
-                            value={ADD_CATEGORY_SENTINEL}
-                            className="font-semibold text-primary focus:text-primary"
-                          >
-                            <Plus className="size-3.5" />
-                            {a.products.addCategory}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
+                        onValueChange={(v) => v && setCategory(v as CategoryId)}
+                        options={categoryOptions}
+                        placeholder={a.products.searchCategory}
+                        emptyText={a.products.noCategoryMatch}
+                        onCreate={(query) => setAddCatName(query)}
+                        createLabel={a.products.addCategory}
+                      />
                     </div>
                     <Button
                       type="button"
                       variant="outline"
-                      size="sm"
-                      onClick={() => setAddCatOpen(true)}
-                      className="h-9 shrink-0 gap-1 px-2.5"
+                      size="icon-lg"
+                      onClick={() => setAddCatName("")}
+                      aria-label={a.products.addCategory}
+                      title={a.products.addCategory}
+                      className="shrink-0"
                     >
-                      <Plus className="size-4" />
-                      <span>{a.common.add}</span>
+                      <Plus />
                     </Button>
                   </div>
                 </Field>
@@ -1023,15 +885,17 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
       </Dialog>
 
       {/* Quick Add Category Dialog */}
-      <AddCategoryDialog
-        open={addCatOpen}
-        onOpenChange={setAddCatOpen}
-        onCreated={(createdId) => {
-          setCategory(createdId);
-          toast.success(a.products.categoryAdded);
-        }}
-        addCategory={addCategory}
-      />
+      {addCatName !== null && (
+        <AddCategoryDialog
+          initialName={addCatName}
+          onClose={() => setAddCatName(null)}
+          onCreated={(createdId) => {
+            setCategory(createdId);
+            toast.success(a.products.categoryAdded);
+          }}
+          addCategory={addCategory}
+        />
+      )}
 
       {/* Confirm Delete Dialog */}
       {isEditing && productToEdit && (
@@ -1040,6 +904,7 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
           onOpenChange={setConfirmDelete}
           onConfirm={() => {
             deleteProduct(productToEdit.slug);
+            logActivity({ module: "products", action: "delete", target: productToEdit.name, targetId: productToEdit.slug });
             toast.success(a.common.deleted);
             router.push(href("/admin/products/"));
           }}
@@ -1050,27 +915,22 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
 }
 
 function AddCategoryDialog({
-  open,
-  onOpenChange,
+  initialName,
+  onClose,
   onCreated,
   addCategory,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  /** What was typed in the category search; prefilled in the current language. */
+  initialName: string;
+  onClose: () => void;
   onCreated: (id: CategoryId) => void;
   addCategory: ReturnType<typeof useCategories>["addCategory"];
 }) {
   const { a, locale } = useAdminI18n();
   const id = useId();
-  const [nameEn, setNameEn] = useState("");
-  const [nameKu, setNameKu] = useState("");
-  const [nameAr, setNameAr] = useState("");
-
-  const reset = () => {
-    setNameEn("");
-    setNameKu("");
-    setNameAr("");
-  };
+  const [nameEn, setNameEn] = useState(locale === "en" ? initialName : "");
+  const [nameKu, setNameKu] = useState(locale === "ku" ? initialName : "");
+  const [nameAr, setNameAr] = useState(locale === "ar" ? initialName : "");
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1084,25 +944,13 @@ function AddCategoryDialog({
       toast.error(a.common.required);
       return;
     }
-    const created = addCategory({
-      fallback,
-      en: nameEn,
-      ku: nameKu,
-      ar: nameAr,
-    });
+    const created = addCategory({ fallback, en: nameEn, ku: nameKu, ar: nameAr });
     onCreated(created.id);
-    reset();
-    onOpenChange(false);
+    onClose();
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) reset();
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="w-full max-w-[calc(100%-1.5rem)] sm:max-w-md p-0 gap-0 overflow-hidden">
         <DialogHeader className="p-4 pe-12 border-b">
           <DialogTitle className="text-base font-semibold">
@@ -1114,20 +962,22 @@ function AddCategoryDialog({
             <Field className="gap-1.5">
               <FieldLabel htmlFor={`${id}-cat-en`}>
                 {a.products.categoryNameEn}
-                <span className="text-destructive">*</span>
+                {locale === "en" && <span className="text-destructive">*</span>}
               </FieldLabel>
               <Input
                 id={`${id}-cat-en`}
+                dir="ltr"
                 value={nameEn}
                 onChange={(e) => setNameEn(e.target.value)}
                 placeholder="e.g. Trail, Training, Football..."
-                autoFocus
-                className="h-9"
+                autoFocus={locale === "en"}
+                className="h-9 text-start"
               />
             </Field>
             <Field className="gap-1.5">
               <FieldLabel htmlFor={`${id}-cat-ku`}>
                 {a.products.categoryNameKu}
+                {locale === "ku" && <span className="text-destructive">*</span>}
               </FieldLabel>
               <Input
                 id={`${id}-cat-ku`}
@@ -1135,12 +985,14 @@ function AddCategoryDialog({
                 value={nameKu}
                 onChange={(e) => setNameKu(e.target.value)}
                 placeholder="بۆ نموونە: وەرزشی، تۆپی پێ..."
+                autoFocus={locale === "ku"}
                 className="h-9"
               />
             </Field>
             <Field className="gap-1.5">
               <FieldLabel htmlFor={`${id}-cat-ar`}>
                 {a.products.categoryNameAr}
+                {locale === "ar" && <span className="text-destructive">*</span>}
               </FieldLabel>
               <Input
                 id={`${id}-cat-ar`}
@@ -1148,19 +1000,13 @@ function AddCategoryDialog({
                 value={nameAr}
                 onChange={(e) => setNameAr(e.target.value)}
                 placeholder="مثال: رياضي، كرة قدم..."
+                autoFocus={locale === "ar"}
                 className="h-9"
               />
             </Field>
           </div>
           <DialogFooter className="mx-0 mb-0 rounded-none">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                reset();
-                onOpenChange(false);
-              }}
-            >
+            <Button type="button" variant="outline" onClick={onClose}>
               {a.common.cancel}
             </Button>
             <Button type="submit">

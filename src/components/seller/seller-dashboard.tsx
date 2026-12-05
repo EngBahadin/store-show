@@ -17,15 +17,19 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { productImage } from "@/data/products";
+import { FRESHNESS_WINDOW_DAYS, productImage } from "@/data/products";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
 
+/** Product-list tabs the dashboard can open directly. */
+export type InventoryTab = "stale" | "unpriced" | "sold-out";
+
 interface SellerDashboardProps {
   onOpenAddProduct: () => void;
   onOpenDiscountModal: () => void;
-  onNavigateToInventory: () => void;
+  /** Opens the product list, on the tab that matches the clicked item. */
+  onNavigateToInventory: (tab?: InventoryTab) => void;
 }
 
 type Period = "7d" | "30d" | "90d";
@@ -77,16 +81,23 @@ export function SellerDashboard({
         ? t("مامناوەند", "Fair", "متوسط")
         : t("پێویستی بە سەرنجە", "Needs attention", "يحتاج إلى اهتمام");
 
-  const actions = [
+  const actions: { count: number; label: string; tab: InventoryTab }[] = [
     {
+      tab: "stale",
       count: staleCount,
-      label: t("کاڵا 30 ڕۆژە نوێ نەکراونەتەوە", "products not updated for 30 days", "منتجات لم يتم تحديثها منذ 30 يوماً"),
+      label: t(
+        `کاڵا ${FRESHNESS_WINDOW_DAYS} ڕۆژە نوێ نەکراونەتەوە`,
+        `products not updated for ${FRESHNESS_WINDOW_DAYS} days`,
+        `منتجات لم يتم تحديثها منذ ${FRESHNESS_WINDOW_DAYS} يوماً`,
+      ),
     },
     {
+      tab: "unpriced",
       count: unpricedCount,
       label: t("کاڵا نرخیان نییە (داوای نرخ)", "products have no fixed price", "منتجات بلا سعر محدد"),
     },
     {
+      tab: "sold-out",
       count: soldOutCount,
       label: t("کاڵا هەموو قەبارەکانیان فرۆشراوە", "products have all sizes sold out", "منتجات نفدت كل مقاساتها"),
     },
@@ -150,7 +161,7 @@ export function SellerDashboard({
                 {i > 0 && <Separator />}
                 <Button
                   variant="ghost"
-                  onClick={onNavigateToInventory}
+                  onClick={() => onNavigateToInventory(item.tab)}
                   className="h-auto w-full justify-start gap-3.5 rounded-none px-4 py-3.5 text-start font-normal"
                 >
                   <span className="w-6 text-center text-base font-extrabold tabular-nums">{item.count}</span>
@@ -228,7 +239,7 @@ export function SellerDashboard({
               {t("زۆرترین سەیرکراو", "Most viewed pairs", "الأكثر مشاهدة")}
             </CardTitle>
             <CardAction>
-              <Button variant="link" size="xs" onClick={onNavigateToInventory} className="text-muted-foreground">
+              <Button variant="link" size="xs" onClick={() => onNavigateToInventory()} className="text-muted-foreground">
                 {t("تەواوی ببینە", "View all", "عرض الكل")}
               </Button>
             </CardAction>

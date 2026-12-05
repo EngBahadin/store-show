@@ -5,17 +5,15 @@ import "leaflet/dist/leaflet.css";
 import type L from "leaflet";
 import {
   AlertTriangle,
-  ChevronDown,
-  Copy,
   Crosshair,
   ExternalLink,
+  Eye,
   Layers,
   Loader2,
   LocateFixed,
   MapPin,
   Maximize2,
   Navigation,
-  Pencil,
   Phone,
   RefreshCw,
   Search,
@@ -31,16 +29,15 @@ import { branchLabel } from "@/components/admin/sale-history";
 import { StatusBadge } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -49,7 +46,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import {
   BRANCH_COORDINATES,
@@ -66,7 +62,6 @@ import {
 import { orderStatusTone } from "@/lib/admin/tones";
 import {
   orderPairs,
-  orderSubtotal,
   orderTotal,
   type Customer,
   type Order,
@@ -80,24 +75,6 @@ import { cn } from "@/lib/utils";
 type MapLayerStyle = "clean" | "osm" | "satellite";
 
 const TILE_CONFIGS = {
-  cleanLight: {
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    options: {
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OSM</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>',
-      maxZoom: 20,
-      subdomains: "abcd",
-    },
-  },
-  cleanDark: {
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    options: {
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OSM</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>',
-      maxZoom: 20,
-      subdomains: "abcd",
-    },
-  },
   osm: {
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     options: {
@@ -144,11 +121,19 @@ function escapeHtml(input: string) {
     .replace(/"/g, "&quot;");
 }
 
-function resolveTileSpec(style: MapLayerStyle, isDark: boolean) {
-  if (style === "osm") return TILE_CONFIGS.osm;
+/**
+ * CARTO's basemaps now answer every keyless request with an "API KEY REQUIRED"
+ * placeholder (HTTP 200, so the tile-error fallback never fires). The standard
+ * layer therefore uses OpenStreetMap, darkened with a CSS filter in dark mode.
+ */
+function resolveTileSpec(style: MapLayerStyle) {
   if (style === "satellite") return TILE_CONFIGS.satellite;
-  return isDark ? TILE_CONFIGS.cleanDark : TILE_CONFIGS.cleanLight;
+  return TILE_CONFIGS.osm;
 }
+
+/** OSM tiles are light-only; dark mode inverts them (see .raven-leaflet-osm-dark). */
+const darkTileClass = (style: MapLayerStyle, isDark: boolean) =>
+  style !== "satellite" && isDark ? "raven-leaflet-osm-dark" : undefined;
 
 /**
  * Safely clears a stale Leaflet container marker left behind by React StrictMode
@@ -163,21 +148,19 @@ function prepareLeafletContainer(container: HTMLDivElement) {
 }
 
 /**
- * Attaches a tile layer with automatic CARTO -> OpenStreetMap fallback when tiles
- * fail to load (e.g. due to ad-blockers, proxies, or regional CARTO blocks).
+ * Attaches a tile layer and reports when its tiles can't load at all (offline,
+ * an ad-blocker, a proxy), so the map can offer a retry.
  */
 function attachTileLayer(
   Leaf: typeof L,
   map: L.Map,
   style: MapLayerStyle,
-  isDark: boolean,
   callbacks: {
     onTileLoaded: () => void;
-    onFallbackToOsm: () => void;
     onTileFailed: () => void;
   },
 ): L.TileLayer {
-  const spec = resolveTileSpec(style, isDark);
+  const spec = resolveTileSpec(style);
   let loadedAny = false;
   let errorCount = 0;
   let handledError = false;
@@ -195,11 +178,7 @@ function attachTileLayer(
     errorCount += 1;
     if (errorCount < 2) return;
     handledError = true;
-    if (style === "clean") {
-      callbacks.onFallbackToOsm();
-    } else {
-      callbacks.onTileFailed();
-    }
+    callbacks.onTileFailed();
   });
 
   layer.addTo(map);
@@ -306,7 +285,6 @@ function MapLayerToggle({
   const { a } = useAdminI18n();
   const options: { id: MapLayerStyle; label: string }[] = [
     { id: "clean", label: a.orders.mapLayerClean },
-    { id: "osm", label: a.orders.mapLayerOsm },
     { id: "satellite", label: a.orders.mapLayerSatellite },
   ];
 
@@ -335,6 +313,166 @@ function MapLayerToggle({
           {opt.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/* ==========================================================================
+   0. OrderLocationMap — read-only pin for the order details page
+   ========================================================================== */
+
+export function OrderLocationMap({
+  lat,
+  lng,
+  orderNumber,
+  status,
+  className,
+}: {
+  lat: number;
+  lng: number;
+  orderNumber: number;
+  status: OrderStatus;
+  className?: string;
+}) {
+  const { a, dir, locale } = useAdminI18n();
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const leafletRef = useRef<typeof L | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const tileRef = useRef<L.TileLayer | null>(null);
+  const initialRef = useRef({ lat, lng, orderNumber, status });
+  const [mapReady, setMapReady] = useState(false);
+  const layerStyle: MapLayerStyle = "clean";
+  const [tileError, setTileError] = useState(false);
+
+  useEffect(() => {
+    if (!hostRef.current) return;
+    let cancelled = false;
+    let observer: ResizeObserver | null = null;
+
+    void import("leaflet").then((leafletMod) => {
+      if (cancelled || !hostRef.current) return;
+      const Leaf = leafletMod.default ?? leafletMod;
+      leafletRef.current = Leaf;
+      prepareLeafletContainer(hostRef.current);
+
+      const start = initialRef.current;
+      const map = Leaf.map(hostRef.current, {
+        center: [start.lat, start.lng],
+        zoom: 15,
+        zoomControl: true,
+        attributionControl: true,
+        scrollWheelZoom: false,
+      });
+      for (const bc of BRANCH_COORDINATES) {
+        Leaf.marker([bc.lat, bc.lng], {
+          zIndexOffset: 150,
+          icon: Leaf.divIcon({
+            className: "leaflet-div-icon",
+            html: buildBranchPinHtml(BRANCH_SHORT_LABELS[bc.id]?.[locale] ?? bc.id, dir),
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+          }),
+        }).addTo(map);
+      }
+      markerRef.current = Leaf.marker([start.lat, start.lng], {
+        zIndexOffset: 1000,
+        icon: Leaf.divIcon({
+          className: "leaflet-div-icon",
+          html: buildOrderPinHtml(start.orderNumber, start.status, true),
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        }),
+      }).addTo(map);
+
+      map.on("focus", () => map.scrollWheelZoom.enable());
+      map.on("blur", () => map.scrollWheelZoom.disable());
+      mapRef.current = map;
+      setMapReady(true);
+
+      observer = new ResizeObserver(() => {
+        if (!cancelled && mapRef.current === map) map.invalidateSize({ animate: false });
+      });
+      observer.observe(hostRef.current);
+    });
+
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+      tileRef.current?.remove();
+      tileRef.current = null;
+      mapRef.current?.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+    };
+    // Branch pins are drawn once; the locale can't change without a reload of this page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const Leaf = leafletRef.current;
+    const map = mapRef.current;
+    if (!mapReady || !Leaf || !map) return;
+    let active = true;
+    const layer = attachTileLayer(Leaf, map, layerStyle, {
+      onTileLoaded: () => {
+        if (active) setTileError(false);
+      },
+      onTileFailed: () => {
+        if (active) setTileError(true);
+      },
+    });
+    tileRef.current = layer;
+    return () => {
+      active = false;
+      layer.off();
+      layer.remove();
+      if (tileRef.current === layer) tileRef.current = null;
+    };
+  }, [mapReady, layerStyle]);
+
+  // Follow edits of the pin or the status while the page is open.
+  useEffect(() => {
+    const Leaf = leafletRef.current;
+    const map = mapRef.current;
+    const marker = markerRef.current;
+    if (!mapReady || !Leaf || !map || !marker) return;
+    marker.setLatLng([lat, lng]);
+    marker.setIcon(
+      Leaf.divIcon({
+        className: "leaflet-div-icon",
+        html: buildOrderPinHtml(orderNumber, status, true),
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      }),
+    );
+    map.setView([lat, lng], map.getZoom(), { animate: false });
+  }, [mapReady, lat, lng, orderNumber, status]);
+
+  return (
+    <div
+      className={cn(
+        "raven-leaflet-host relative w-full overflow-hidden rounded-lg border bg-muted",
+        darkTileClass(layerStyle, isDark),
+        className ?? "h-[260px]",
+      )}
+    >
+      <div ref={hostRef} dir="ltr" className="h-full w-full" />
+      {!mapReady && (
+        <div className="pointer-events-none absolute inset-0 z-1001 flex items-center justify-center gap-2 bg-muted/75 text-xs text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          <span>{a.orders.mapLoading}</span>
+        </div>
+      )}
+      {tileError && (
+        <div className="absolute bottom-2 left-2 z-1001 flex items-center gap-2 rounded-lg border bg-popover/95 px-2.5 py-1.5 text-[11px] text-popover-foreground shadow-sm">
+          <AlertTriangle className="size-3.5 text-amber-500 shrink-0" />
+          <span>{a.orders.mapTileError}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -495,14 +633,9 @@ export function OrderLocationPicker({
       tileRef.current = null;
     }
 
-    const layer = attachTileLayer(Leaf, map, layerStyle, isDark, {
+    const layer = attachTileLayer(Leaf, map, layerStyle, {
       onTileLoaded: () => {
         if (active) setTileError(false);
-      },
-      onFallbackToOsm: () => {
-        if (!active) return;
-        setTileError(false);
-        setLayerStyle("osm");
       },
       onTileFailed: () => {
         if (active) setTileError(true);
@@ -517,7 +650,7 @@ export function OrderLocationPicker({
       layer.remove();
       if (tileRef.current === layer) tileRef.current = null;
     };
-  }, [mapReady, layerStyle, isDark, tileRetryKey]);
+  }, [mapReady, layerStyle, tileRetryKey]);
 
   // Keep marker & viewport synced when coordinates change externally (preset / customer / paste)
   useEffect(() => {
@@ -696,7 +829,7 @@ export function OrderLocationPicker({
       <div
         className={cn(
           "raven-leaflet-host relative h-[230px] w-full overflow-hidden rounded-lg border bg-muted",
-          layerStyle === "osm" && isDark && "raven-leaflet-osm-dark",
+          darkTileClass(layerStyle, isDark),
         )}
       >
         <div ref={hostRef} dir="ltr" className="h-full w-full" />
@@ -781,7 +914,7 @@ export function OrderLocationPicker({
 }
 
 /* ==========================================================================
-   2. OrdersMapView — Full interactive orders map + selected order inspector
+   2. OrdersMapView — interactive orders map; a pin opens the order's dialog
    ========================================================================== */
 
 export function OrdersMapView({
@@ -789,19 +922,19 @@ export function OrdersMapView({
   customerById,
   selectedOrderId,
   onSelectOrder,
-  onEditOrder,
+  viewHref,
   onChangeStatus,
-  canEdit,
 }: {
   orders: Order[];
   customerById: Map<string, Customer>;
   selectedOrderId: string | null;
   onSelectOrder: (id: string | null) => void;
-  onEditOrder?: (order: Order) => void;
-  onChangeStatus?: (orderId: string, status: OrderStatus) => void;
-  canEdit?: boolean;
+  /** Link to the order's details page. */
+  viewHref: (order: Order) => string;
+  /** Omit when the user may not change order statuses. */
+  onChangeStatus?: (order: Order, status: OrderStatus) => void;
 }) {
-  const { a, dir, locale, href, price, size: fmtSize } = useAdminI18n();
+  const { a, dir, locale, price } = useAdminI18n();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
 
@@ -811,6 +944,8 @@ export function OrdersMapView({
   const [tileError, setTileError] = useState(false);
   const [tileRetryKey, setTileRetryKey] = useState(0);
   const [fitVersion, setFitVersion] = useState(0);
+  /** Order whose dialog is open; kept as a copy so a status change that filters it off the map doesn't close it. */
+  const [dialogOrder, setDialogOrder] = useState<Order | null>(null);
 
   // Resolve every order to its coordinates + customer
   const entries = useMemo(() => {
@@ -951,14 +1086,9 @@ export function OrdersMapView({
       tileRef.current = null;
     }
 
-    const layer = attachTileLayer(Leaf, map, layerStyle, isDark, {
+    const layer = attachTileLayer(Leaf, map, layerStyle, {
       onTileLoaded: () => {
         if (active) setTileError(false);
-      },
-      onFallbackToOsm: () => {
-        if (!active) return;
-        setTileError(false);
-        setLayerStyle("osm");
       },
       onTileFailed: () => {
         if (active) setTileError(true);
@@ -973,7 +1103,7 @@ export function OrdersMapView({
       layer.remove();
       if (tileRef.current === layer) tileRef.current = null;
     };
-  }, [mapReady, layerStyle, isDark, tileRetryKey]);
+  }, [mapReady, layerStyle, tileRetryKey]);
 
   // Render RAVEN branch markers
   useEffect(() => {
@@ -1034,6 +1164,7 @@ export function OrdersMapView({
 
       marker.on("click", () => {
         onSelectRef.current(order.id);
+        setDialogOrder(order);
       });
       marker.addTo(layer);
     }
@@ -1093,19 +1224,6 @@ export function OrdersMapView({
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14, animate: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapReady, effectiveCityFilter, fitVersion]);
-
-  const nearest = activeEntry
-    ? nearestBranchDistance(activeEntry.loc.lat, activeEntry.loc.lng)
-    : null;
-
-  const copyCoords = async (lat: number, lng: number) => {
-    try {
-      await navigator.clipboard.writeText(formatCoords(lat, lng));
-      toast.success(a.common.copied);
-    } catch {
-      toast.error(a.common.copy);
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -1182,7 +1300,7 @@ export function OrdersMapView({
           <div
             className={cn(
               "raven-leaflet-host relative h-[440px] lg:h-[600px] w-full overflow-hidden rounded-xl border bg-muted shadow-xs",
-              layerStyle === "osm" && isDark && "raven-leaflet-osm-dark",
+              darkTileClass(layerStyle, isDark),
             )}
           >
             <div ref={hostRef} dir="ltr" className="h-full w-full" />
@@ -1233,265 +1351,8 @@ export function OrdersMapView({
           </div>
         </div>
 
-        {/* Side Column: Selected Order Details + Scrollable Pins List */}
+        {/* Side Column: every pin as a list; picking one opens the same dialog */}
         <div className="lg:col-span-4 space-y-4">
-          {activeEntry ? (
-            <Card className="overflow-hidden">
-              <CardHeader className="border-b pb-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-sm font-bold flex items-center gap-2">
-                      <span className="font-mono">#{activeEntry.order.number}</span>
-                      <span className="text-[11px] font-normal text-muted-foreground">
-                        {formatDate(activeEntry.order.createdAt, locale)}
-                      </span>
-                    </CardTitle>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {a.orders.channels[activeEntry.order.channel]} ·{" "}
-                      {orderPairs(activeEntry.order)}{" "}
-                      {orderPairs(activeEntry.order) === 1 ? a.common.pair : a.common.pairs}
-                    </p>
-                  </div>
-
-                  {canEdit && onChangeStatus ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <button
-                            type="button"
-                            className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                          >
-                            <StatusBadge tone={orderStatusTone[activeEntry.order.status]}>
-                              {a.orders.statuses[activeEntry.order.status]}
-                              <ChevronDown className="size-3 opacity-60" />
-                            </StatusBadge>
-                          </button>
-                        }
-                      />
-                      <DropdownMenuContent align="end" className="w-44">
-                        <DropdownMenuGroup>
-                          <DropdownMenuLabel>{a.common.status}</DropdownMenuLabel>
-                          <DropdownMenuRadioGroup
-                            value={activeEntry.order.status}
-                            onValueChange={(next) =>
-                              onChangeStatus(activeEntry.order.id, next as OrderStatus)
-                            }
-                          >
-                            {ALL_STATUSES.map((s) => (
-                              <DropdownMenuRadioItem key={s} value={s}>
-                                {a.orders.statuses[s]}
-                              </DropdownMenuRadioItem>
-                            ))}
-                          </DropdownMenuRadioGroup>
-                        </DropdownMenuGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  ) : (
-                    <StatusBadge tone={orderStatusTone[activeEntry.order.status]}>
-                      {a.orders.statuses[activeEntry.order.status]}
-                    </StatusBadge>
-                  )}
-                </div>
-              </CardHeader>
-
-              <CardContent className="pt-3.5 space-y-3.5 text-xs">
-                {/* Customer info */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-bold text-sm truncate flex items-center gap-1.5">
-                      {activeEntry.customer?.name ?? a.customers.unknown}
-                      {activeEntry.customer?.vip && (
-                        <StatusBadge tone="info">{a.customers.vip}</StatusBadge>
-                      )}
-                    </div>
-                    {activeEntry.customer?.phone && (
-                      <a
-                        href={`tel:${activeEntry.customer.phone.replace(/\s+/g, "")}`}
-                        dir="ltr"
-                        className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground mt-0.5"
-                      >
-                        <Phone className="size-3" />
-                        {activeEntry.customer.phone}
-                      </a>
-                    )}
-                  </div>
-                  {canEdit && onEditOrder && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => onEditOrder(activeEntry.order)}
-                    >
-                      <Pencil className="size-3" />
-                      {a.common.edit}
-                    </Button>
-                  )}
-                </div>
-
-                {/* Location card */}
-                <div className="rounded-lg border bg-muted/40 p-2.5 space-y-1.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-1.5 min-w-0">
-                      <MapPin className="size-3.5 text-raven-red shrink-0 mt-0.5" />
-                      <div className="min-w-0">
-                        <div className="font-semibold text-foreground">
-                          {activeEntry.loc.city || "—"}
-                        </div>
-                        {activeEntry.loc.address && (
-                          <div className="text-muted-foreground break-words">
-                            {activeEntry.loc.address}
-                          </div>
-                        )}
-                        {activeEntry.loc.label &&
-                          activeEntry.loc.label !== activeEntry.loc.address && (
-                            <div className="text-[11px] text-muted-foreground italic">
-                              {activeEntry.loc.label}
-                            </div>
-                          )}
-                      </div>
-                    </div>
-                    <Badge variant="outline" className="text-[10px] shrink-0">
-                      {activeEntry.order.channel === "store"
-                        ? a.orders.inStorePickup
-                        : activeEntry.loc.isPinned
-                          ? a.orders.exactPin
-                          : a.orders.estimatedPin}
-                    </Badge>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-border/60 text-[11px] text-muted-foreground">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void copyCoords(activeEntry.loc.lat, activeEntry.loc.lng)
-                      }
-                      title={a.orders.copyCoords}
-                      className="inline-flex items-center gap-1 font-mono hover:text-foreground cursor-pointer"
-                      dir="ltr"
-                    >
-                      <span>{formatCoords(activeEntry.loc.lat, activeEntry.loc.lng)}</span>
-                      <Copy className="size-3" />
-                    </button>
-                    {nearest && Number.isFinite(nearest.km) && (
-                      <span className="tabular-nums">
-                        {nearest.km < 1
-                          ? `${Math.round(nearest.km * 1000)} m`
-                          : `${nearest.km.toFixed(1)} km`}{" "}
-                        {a.orders.distanceFromStore}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Items */}
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-muted-foreground">
-                    {a.orders.items}
-                  </div>
-                  <ul className="rounded-lg border divide-y">
-                    {activeEntry.order.items.map((item, idx) => (
-                      <li
-                        key={`${item.slug}-${item.size}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5"
-                      >
-                        <div className="min-w-0">
-                          <Link
-                            href={`${href("/admin/products/view/")}?slug=${encodeURIComponent(item.slug)}`}
-                            className="font-semibold hover:underline truncate block"
-                          >
-                            {item.name}
-                          </Link>
-                          <div className="text-[10px] text-muted-foreground tabular-nums">
-                            EU {fmtSize(item.size)} × {item.qty}
-                          </div>
-                        </div>
-                        <span className="font-bold tabular-nums whitespace-nowrap">
-                          {price(item.price * item.qty)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {/* Totals */}
-                <div className="space-y-1 text-[11px]">
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>{a.orders.subtotal}</span>
-                    <span className="tabular-nums font-medium text-foreground">
-                      {price(orderSubtotal(activeEntry.order))}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>{a.orders.deliveryFee}</span>
-                    <span className="tabular-nums font-medium text-foreground">
-                      {price(activeEntry.order.deliveryFee)}
-                    </span>
-                  </div>
-                  {activeEntry.order.discount > 0 && (
-                    <div className="flex justify-between text-muted-foreground">
-                      <span>{a.orders.discount}</span>
-                      <span className="tabular-nums font-medium text-foreground">
-                        − {price(activeEntry.order.discount)}
-                      </span>
-                    </div>
-                  )}
-                  <Separator className="my-1" />
-                  <div className="flex justify-between text-sm font-extrabold">
-                    <span>{a.orders.total}</span>
-                    <span className="tabular-nums">{price(orderTotal(activeEntry.order))}</span>
-                  </div>
-                </div>
-
-                {activeEntry.order.note && (
-                  <p className="rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
-                    {activeEntry.order.note}
-                  </p>
-                )}
-
-                {/* External Map Links */}
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    nativeButton={false}
-                    render={
-                      <a
-                        href={googleMapsUrl(activeEntry.loc.lat, activeEntry.loc.lng)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      />
-                    }
-                  >
-                    <ExternalLink data-icon="inline-start" className="rtl:-scale-x-100" />
-                    {a.orders.openGoogleMaps}
-                  </Button>
-                  <Button
-                    size="sm"
-                    nativeButton={false}
-                    render={
-                      <a
-                        href={googleMapsDirectionsUrl(
-                          activeEntry.loc.lat,
-                          activeEntry.loc.lng,
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      />
-                    }
-                  >
-                    <Navigation data-icon="inline-start" />
-                    {a.orders.directions}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ) : (
-            <Card>
-              <CardContent className="py-10 text-center text-xs text-muted-foreground">
-                {a.orders.selectPinHint}
-              </CardContent>
-            </Card>
-          )}
-
           {/* Compact scrollable order pins list */}
           <Card className="overflow-hidden">
             <CardHeader className="border-b py-2.5 px-3.5">
@@ -1502,7 +1363,7 @@ export function OrdersMapView({
                 </span>
               </div>
             </CardHeader>
-            <div className="max-h-[250px] overflow-y-auto divide-y">
+            <div className="max-h-[360px] lg:max-h-[548px] overflow-y-auto divide-y">
               {visibleEntries.length === 0 ? (
                 <div className="py-8 text-center text-xs text-muted-foreground">
                   {a.common.noResults}
@@ -1514,7 +1375,10 @@ export function OrdersMapView({
                     <button
                       key={order.id}
                       type="button"
-                      onClick={() => onSelectOrder(order.id)}
+                      onClick={() => {
+                        onSelectOrder(order.id);
+                        setDialogOrder(order);
+                      }}
                       className={cn(
                         "w-full px-3.5 py-2.5 text-start flex items-center justify-between gap-2 transition-colors cursor-pointer",
                         selected ? "bg-primary/5" : "hover:bg-muted/50",
@@ -1549,6 +1413,166 @@ export function OrdersMapView({
           </Card>
         </div>
       </div>
+
+      {dialogOrder && (
+        <OrderPinDialog
+          // The live record when it's still in this view, so status changes show at once.
+          order={orders.find((o) => o.id === dialogOrder.id) ?? dialogOrder}
+          customer={customerById.get(dialogOrder.customerId)}
+          viewHref={viewHref}
+          onChangeStatus={
+            onChangeStatus
+              ? (order, status) => {
+                  onChangeStatus(order, status);
+                  setDialogOrder({ ...order, status });
+                }
+              : undefined
+          }
+          onClose={() => setDialogOrder(null)}
+          price={price}
+        />
+      )}
     </div>
+  );
+}
+
+/** What a click on an order pin shows: the essentials, a status switch, and the way to the full page. */
+function OrderPinDialog({
+  order,
+  customer,
+  viewHref,
+  onChangeStatus,
+  onClose,
+  price,
+}: {
+  order: Order;
+  customer?: Customer;
+  viewHref: (order: Order) => string;
+  onChangeStatus?: (order: Order, status: OrderStatus) => void;
+  onClose: () => void;
+  price: (value: number) => string;
+}) {
+  const { a, locale, size: fmtSize } = useAdminI18n();
+  const loc = resolveOrderLocation(order, customer);
+  const nearest = nearestBranchDistance(loc.lat, loc.lng);
+  const pairs = orderPairs(order);
+  const shown = order.items.slice(0, 3);
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="w-full max-w-[calc(100%-1.5rem)] sm:max-w-md p-0 gap-0 overflow-hidden">
+        <DialogHeader className="border-b p-4 pe-12">
+          <DialogTitle className="flex flex-wrap items-center gap-2 text-base font-semibold">
+            <span className="font-mono">#{order.number}</span>
+            <StatusBadge tone={orderStatusTone[order.status]}>{a.orders.statuses[order.status]}</StatusBadge>
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            {formatDate(order.createdAt, locale)} · {a.orders.channels[order.channel]}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3.5 p-4 text-xs">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-sm font-bold">
+                {customer?.name ?? a.customers.unknown}
+                {customer?.vip && <StatusBadge tone="info">{a.customers.vip}</StatusBadge>}
+              </div>
+              {customer?.phone && (
+                <a
+                  href={`tel:${customer.phone.replace(/\s+/g, "")}`}
+                  dir="ltr"
+                  className="mt-0.5 inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                >
+                  <Phone className="size-3" />
+                  {customer.phone}
+                </a>
+              )}
+            </div>
+            <div className="text-end">
+              <div className="text-sm font-extrabold tabular-nums">{price(orderTotal(order))}</div>
+              <div className="text-muted-foreground tabular-nums">
+                {pairs} {pairs === 1 ? a.common.pair : a.common.pairs}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-1.5 rounded-lg border bg-muted/40 p-2.5">
+            <MapPin className="mt-0.5 size-3.5 shrink-0 text-raven-red" />
+            <div className="min-w-0">
+              <div className="font-semibold">{loc.city || "—"}</div>
+              {loc.address && <div className="break-words text-muted-foreground">{loc.address}</div>}
+              {Number.isFinite(nearest.km) && (
+                <div className="text-[11px] text-muted-foreground tabular-nums">
+                  {nearest.km < 1 ? `${Math.round(nearest.km * 1000)} m` : `${nearest.km.toFixed(1)} km`}{" "}
+                  {a.orders.distanceFromStore}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <ul className="divide-y rounded-lg border">
+            {shown.map((item, idx) => (
+              <li key={`${item.slug}-${item.size}-${idx}`} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                <span className="min-w-0 truncate font-medium">{item.name}</span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  EU {fmtSize(item.size)} × {item.qty}
+                </span>
+              </li>
+            ))}
+            {order.items.length > shown.length && (
+              <li className="px-2.5 py-1.5 text-muted-foreground">
+                +{order.items.length - shown.length} {a.common.items}
+              </li>
+            )}
+          </ul>
+
+          {onChangeStatus && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-muted-foreground">{a.orders.changeStatus}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_STATUSES.map((status) => {
+                  const active = status === order.status;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => !active && onChangeStatus(order, status)}
+                      className={cn(
+                        "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      <span className="size-2 rounded-full" style={{ backgroundColor: STATUS_HEX[status] }} aria-hidden />
+                      {a.orders.statuses[status]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter className="mx-0 mb-0 rounded-none">
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={
+              <a href={googleMapsDirectionsUrl(loc.lat, loc.lng)} target="_blank" rel="noopener noreferrer" />
+            }
+          >
+            <Navigation data-icon="inline-start" />
+            {a.orders.directions}
+          </Button>
+          <Button nativeButton={false} render={<Link href={viewHref(order)} />}>
+            <Eye data-icon="inline-start" />
+            {a.orders.viewDetails}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

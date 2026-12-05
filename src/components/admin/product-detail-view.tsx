@@ -8,6 +8,8 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
+  Eye,
+  ImagePlus,
   MapPin,
   Pencil,
   Play,
@@ -63,13 +65,14 @@ import {
   isLifestylePhoto,
   isNewArrival,
   productImage,
-  productImages,
+  resolveProductImageSrc,
   type Product,
 } from "@/data/products";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import {
   DEFAULT_BRANCH_ID,
   LOW_STOCK,
+  logActivity,
   useCustomers,
   useOrders,
   useReturns,
@@ -100,15 +103,24 @@ export function ProductDetailView({ product }: { product: Product }) {
   const { items: customers } = useCustomers();
   const { items: returns } = useReturns();
 
-  const gallery = useMemo(() => productImages(product), [product]);
+  // Always five slots: the main photo, then the 4 child photos (null = empty slot).
+  const slots = useMemo<(string | null)[]>(() => {
+    const extras = (product.images ?? []).filter((img) => img && img.trim()).slice(0, 4);
+    return [
+      productImage(product),
+      ...Array.from({ length: 4 }, (_, i) => (extras[i] ? resolveProductImageSrc(extras[i]) : null)),
+    ];
+  }, [product]);
+  const filledSlots = slots.flatMap((src, i) => (src ? [i] : []));
   const [activePhoto, setActivePhoto] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copyLocale, setCopyLocale] = useState<Locale>(locale);
   const [activityTab, setActivityTab] = useState<string>("orders");
 
-  const safePhotoIdx = activePhoto < gallery.length ? activePhoto : 0;
-  const activeSrc = gallery[safePhotoIdx] ?? productImage(product);
+  const safePhotoIdx = slots[activePhoto] ? activePhoto : 0;
+  const activeSrc = slots[safePhotoIdx] ?? productImage(product);
+  const editHref = `${href("/admin/products/edit/")}?slug=${encodeURIComponent(product.slug)}`;
 
   const canEdit = can("products", "edit");
   const canDelete = can("products", "delete");
@@ -209,8 +221,10 @@ export function ProductDetailView({ product }: { product: Product }) {
     }
   };
 
+  // Steps through the filled slots only, wrapping around.
   const stepPhoto = (delta: number) => {
-    setActivePhoto((prev) => (prev + delta + gallery.length) % gallery.length);
+    const at = Math.max(0, filledSlots.indexOf(safePhotoIdx));
+    setActivePhoto(filledSlots[(at + delta + filledSlots.length) % filledSlots.length]);
   };
 
   return (
@@ -361,7 +375,7 @@ export function ProductDetailView({ product }: { product: Product }) {
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="text-sm font-semibold">{a.products.gallery}</CardTitle>
                 <Badge variant="secondary" className="tabular-nums text-[11px]">
-                  {safePhotoIdx + 1} / {gallery.length}
+                  {filledSlots.length} / 5 {a.products.photosCount}
                 </Badge>
               </div>
             </CardHeader>
@@ -386,12 +400,14 @@ export function ProductDetailView({ product }: { product: Product }) {
                   className="object-contain p-4 transition-transform duration-300 group-hover:scale-[1.03]"
                 />
                 <Badge
-                  variant="secondary"
-                  className="absolute top-3 start-3 text-[10px] backdrop-blur bg-background/85"
+                  className={cn(
+                    "absolute top-3 start-3 text-[10px]",
+                    safePhotoIdx === 0
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-background/85 text-foreground backdrop-blur",
+                  )}
                 >
-                  {safePhotoIdx === 0
-                    ? a.products.mainImage
-                    : `${a.products.optionalImage} ${safePhotoIdx}`}
+                  {safePhotoIdx === 0 ? a.products.mainImage : `${a.products.childImage} ${safePhotoIdx}`}
                 </Badge>
                 <span className="absolute bottom-3 end-3 inline-flex items-center gap-1 rounded-md bg-background/85 px-2 py-1 text-[11px] font-medium text-muted-foreground shadow-xs backdrop-blur opacity-90 group-hover:opacity-100">
                   <ZoomIn className="size-3.5" />
@@ -399,11 +415,38 @@ export function ProductDetailView({ product }: { product: Product }) {
                 </span>
               </div>
 
-              {gallery.length > 1 && (
-                <div className="grid grid-cols-5 gap-2">
-                  {gallery.map((src, idx) => (
+              {/* Main photo + 4 child photos, always five slots */}
+              <div className="grid grid-cols-5 gap-2">
+                {slots.map((src, idx) => {
+                  const label = idx === 0 ? a.products.mainImage : `${a.products.childImage} ${idx}`;
+                  if (!src) {
+                    const placeholder = (
+                      <>
+                        <ImagePlus className="size-4" />
+                        <span className="text-[9px] font-medium leading-tight">{idx}</span>
+                      </>
+                    );
+                    const slotClass =
+                      "flex aspect-square flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed bg-muted/20 text-muted-foreground/60";
+                    return canEdit ? (
+                      <Link
+                        key={idx}
+                        href={editHref}
+                        title={`${a.products.addImage} · ${label}`}
+                        aria-label={`${a.products.addImage} · ${label}`}
+                        className={cn(slotClass, "transition-colors hover:border-foreground/40 hover:text-foreground")}
+                      >
+                        {placeholder}
+                      </Link>
+                    ) : (
+                      <div key={idx} className={slotClass} title={`${label} · ${a.products.noImage}`}>
+                        {placeholder}
+                      </div>
+                    );
+                  }
+                  return (
                     <button
-                      key={`${src}-${idx}`}
+                      key={idx}
                       type="button"
                       onClick={() => setActivePhoto(idx)}
                       className={cn(
@@ -412,19 +455,20 @@ export function ProductDetailView({ product }: { product: Product }) {
                           ? "border-primary ring-2 ring-primary/30"
                           : "border-border opacity-75 hover:opacity-100",
                       )}
-                      aria-label={`${a.products.gallery} ${idx + 1}`}
+                      aria-label={label}
+                      aria-pressed={idx === safePhotoIdx}
                     >
-                      <Image
-                        src={src}
-                        alt=""
-                        fill
-                        sizes="96px"
-                        className="object-contain p-1"
-                      />
+                      <Image src={src} alt="" fill sizes="96px" className="object-contain p-1" />
+                      {idx === 0 && (
+                        <span className="absolute inset-x-0 bottom-0 bg-primary py-px text-center text-[8px] font-bold uppercase tracking-wide text-primary-foreground">
+                          {a.products.main}
+                        </span>
+                      )}
                     </button>
-                  ))}
-                </div>
-              )}
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-muted-foreground">{a.products.galleryHint}</p>
 
               {product.videoUrl && (
                 <Button
@@ -545,7 +589,7 @@ export function ProductDetailView({ product }: { product: Product }) {
                 />
                 <SpecRow
                   label={a.products.imagesTitle}
-                  value={`${gallery.length} / 5 ${a.products.photosCount}`}
+                  value={`${filledSlots.length} / 5 ${a.products.photosCount}`}
                 />
               </dl>
             </CardContent>
@@ -752,7 +796,7 @@ export function ProductDetailView({ product }: { product: Product }) {
                     <TableHead className="px-4">{a.orders.total}</TableHead>
                     <TableHead className="px-4">{a.common.status}</TableHead>
                     <TableHead className="px-4 text-end">
-                      <span className="sr-only">{a.orders.showOnMap}</span>
+                      <span className="sr-only">{a.orders.viewOrder}</span>
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -790,12 +834,12 @@ export function ProductDetailView({ product }: { product: Product }) {
                               nativeButton={false}
                               render={
                                 <Link
-                                  href={`${href("/admin/orders/")}?view=map&order=${encodeURIComponent(order.id)}`}
+                                  href={`${href("/admin/orders/view/")}?id=${encodeURIComponent(order.id)}`}
                                 />
                               }
                             >
-                              <MapPin className="size-3.5 text-raven-red" />
-                              {a.orders.showOnMap}
+                              <Eye className="size-3.5" />
+                              {a.orders.viewOrder}
                             </Button>
                           )}
                         </TableCell>
@@ -971,7 +1015,7 @@ export function ProductDetailView({ product }: { product: Product }) {
         <DialogContent className="sm:max-w-2xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="border-b px-4 py-3 pe-12">
             <DialogTitle className="text-sm font-semibold">
-              {product.name} · {safePhotoIdx + 1} / {gallery.length}
+              {product.name} · {filledSlots.indexOf(safePhotoIdx) + 1} / {filledSlots.length}
             </DialogTitle>
           </DialogHeader>
           <div className="relative aspect-square max-h-[72vh] w-full bg-muted/40">
@@ -982,7 +1026,7 @@ export function ProductDetailView({ product }: { product: Product }) {
               sizes="(max-width: 768px) 100vw, 720px"
               className="object-contain p-4"
             />
-            {gallery.length > 1 && (
+            {filledSlots.length > 1 && (
               <>
                 <Button
                   type="button"
@@ -1015,6 +1059,7 @@ export function ProductDetailView({ product }: { product: Product }) {
         onOpenChange={setConfirmDelete}
         onConfirm={() => {
           deleteProduct(product.slug);
+          logActivity({ module: "products", action: "delete", target: product.name, targetId: product.slug });
           toast.success(a.common.deleted);
           router.push(href("/admin/products/"));
         }}

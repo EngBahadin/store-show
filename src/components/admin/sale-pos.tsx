@@ -48,6 +48,7 @@ import { useAdminI18n } from "@/lib/admin/i18n";
 import {
   DEFAULT_BRANCH_ID,
   LOW_STOCK,
+  logActivity,
   useCustomers,
   useSales,
   useSession,
@@ -185,7 +186,10 @@ export function SalePos({
     const existing = cart.find((l) => l.slug === product.slug && l.size === size);
     if (existing) {
       if (existing.qty >= avail) {
-        toast.warning(a.sale.maxStockReached);
+        toast.warning(a.sale.maxStockWarning.replace("{count}", String(avail)), {
+          id: `max-${existing.key}`,
+          description: `${product.name} · EU ${fmtSize(size)}`,
+        });
         return;
       }
       setCart((prev) =>
@@ -230,16 +234,21 @@ export function SalePos({
     }
   };
 
+  /** Sets a line's quantity, capped at the branch's stock — with a warning when the cap is hit. */
   const updateLineQty = (key: string, nextQty: number) => {
-    setCart((prev) =>
-      prev.map((line) => {
-        if (line.key !== key) return line;
-        const p = productBySlug.get(line.slug);
-        const max = p ? qtyOfBranch(p, line.size, branchId) : line.qty;
-        const clamped = Math.max(1, Math.min(Math.max(1, max), nextQty));
-        return { ...line, qty: clamped };
-      }),
-    );
+    const line = cart.find((l) => l.key === key);
+    if (!line) return;
+    const p = productBySlug.get(line.slug);
+    const max = p ? qtyOfBranch(p, line.size, branchId) : line.qty;
+    if (nextQty > max) {
+      toast.warning(a.sale.maxStockWarning.replace("{count}", String(max)), {
+        id: `max-${key}`,
+        description: `${line.name} · EU ${fmtSize(line.size)}`,
+      });
+    }
+    const clamped = Math.max(1, Math.min(Math.max(1, max), nextQty));
+    if (clamped === line.qty) return;
+    setCart((prev) => prev.map((l) => (l.key === key ? { ...l, qty: clamped } : l)));
   };
 
   const updateLineSize = (key: string, nextSize: number) => {
@@ -342,6 +351,7 @@ export function SalePos({
     };
 
     sales.create(sale);
+    logActivity({ module: "sale", action: "create", target: `#S-${number}`, targetId: sale.id });
 
     // Deduct sold quantities from the selected branch's stock & log movements
     applyStock(
@@ -375,11 +385,12 @@ export function SalePos({
 
   return (
     <>
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      {/* Two panes, each with its own vertical scroll: the catalogue and the cart. */}
+      <div className="grid grid-cols-1 gap-6 xl:h-[calc(100dvh-16.5rem)] xl:min-h-[34rem] xl:grid-cols-12">
         {/* Left: Branch + Search + Product Catalog Picker */}
-        <div className="xl:col-span-7 space-y-4">
+        <div className="flex min-h-0 flex-col gap-4 xl:col-span-7">
           {/* Branch & Search Bar */}
-          <Card className="py-4">
+          <Card className="shrink-0 py-4">
             <CardContent className="space-y-3">
               <div className="flex flex-col sm:flex-row gap-2.5">
                 {/* Branch Selector */}
@@ -476,7 +487,12 @@ export function SalePos({
             </CardContent>
           </Card>
 
-          {/* Product Picker Grid */}
+          {/* Product Picker Grid — scrolls on its own */}
+          <div
+            className="max-h-[65dvh] min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-xl pe-1 xl:max-h-none"
+            aria-label={a.sale.productsPane}
+            tabIndex={0}
+          >
           {filteredProducts.length === 0 ? (
             <Empty className="border bg-card py-14">
               <EmptyHeader>
@@ -588,12 +604,13 @@ export function SalePos({
               })}
             </div>
           )}
+          </div>
         </div>
 
-        {/* Right: Current Sale Cart / Register */}
-        <div className="xl:col-span-5 xl:sticky xl:top-20">
-          <Card className="gap-0 py-0 overflow-hidden">
-            <CardHeader className="border-b py-3.5">
+        {/* Right: Current Sale Cart / Register — its own scroll, totals pinned below */}
+        <div className="flex min-h-0 flex-col xl:col-span-5">
+          <Card className="flex max-h-[85dvh] min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0 xl:max-h-none">
+            <CardHeader className="shrink-0 border-b py-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <ShoppingCart className="size-4 text-primary shrink-0" />
@@ -624,7 +641,11 @@ export function SalePos({
               </div>
             </CardHeader>
 
-            <CardContent className="p-4 space-y-4">
+            <CardContent
+              className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4"
+              aria-label={a.sale.cartTitle}
+              tabIndex={0}
+            >
               {cart.length === 0 ? (
                 <Empty className="py-10">
                   <EmptyHeader>
@@ -638,7 +659,7 @@ export function SalePos({
               ) : (
                 <>
                   {/* Line Items */}
-                  <div className="space-y-3 max-h-[380px] overflow-y-auto pe-0.5">
+                  <div className="space-y-3">
                     {cart.map((line) => {
                       const product = productBySlug.get(line.slug);
                       const maxStock = product
@@ -751,14 +772,17 @@ export function SalePos({
                                 }}
                                 className="h-8 w-12 bg-background text-center text-xs font-bold tabular-nums px-1"
                               />
+                              {/* Stays clickable at the limit so the cashier is told why it won't go higher. */}
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="icon-sm"
-                                disabled={line.qty >= maxStock}
                                 onClick={() => updateLineQty(line.key, line.qty + 1)}
                                 aria-label="+"
-                                className="h-8 w-8 bg-background"
+                                className={cn(
+                                  "h-8 w-8 bg-background",
+                                  line.qty >= maxStock && "text-muted-foreground opacity-60",
+                                )}
                               >
                                 <Plus className="size-3.5" />
                               </Button>
@@ -903,57 +927,61 @@ export function SalePos({
                       className="h-8 text-xs"
                     />
                   </div>
-
-                  {/* Summary Totals */}
-                  <div className="rounded-lg bg-muted/60 p-3.5 space-y-1.5 text-xs">
-                    {priceDiff !== 0 && (
-                      <>
-                        <div className="flex items-center justify-between text-muted-foreground">
-                          <span>{a.sale.catalogSubtotal}</span>
-                          <span className="tabular-nums font-medium">
-                            {price(catalogSubtotal)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-amber-700 dark:text-amber-400">
-                          <span>{a.sale.priceAdjustment}</span>
-                          <span className="tabular-nums font-semibold" dir="ltr">
-                            {priceDiff > 0
-                              ? `+${price(priceDiff)}`
-                              : `−${price(Math.abs(priceDiff))}`}
-                          </span>
-                        </div>
-                      </>
-                    )}
-                    <div className="flex items-center justify-between text-muted-foreground">
-                      <span>{a.sale.subtotal}</span>
-                      <span className="tabular-nums font-semibold text-foreground">
-                        {price(subtotal)}
-                      </span>
-                    </div>
-                    {discount > 0 && (
-                      <div className="flex items-center justify-between text-destructive">
-                        <span>{a.sale.discount}</span>
-                        <span className="tabular-nums font-semibold">− {price(discount)}</span>
-                      </div>
-                    )}
-                    <div className="border-t border-border pt-2 flex items-center justify-between text-base font-extrabold">
-                      <span>{a.sale.total}</span>
-                      <span className="tabular-nums">{price(finalTotal)}</span>
-                    </div>
-                  </div>
-
-                  <Button
-                    type="button"
-                    size="lg"
-                    onClick={handleCompleteSale}
-                    className="h-11 w-full text-sm font-bold"
-                  >
-                    <CheckCircle2 data-icon="inline-start" />
-                    {a.sale.completeSale} · {price(finalTotal)}
-                  </Button>
                 </>
               )}
             </CardContent>
+
+            {cart.length > 0 && (
+              <div className="shrink-0 space-y-3 border-t bg-card p-4">
+                {/* Summary Totals */}
+                <div className="rounded-lg bg-muted/60 p-3.5 space-y-1.5 text-xs">
+                  {priceDiff !== 0 && (
+                    <>
+                      <div className="flex items-center justify-between text-muted-foreground">
+                        <span>{a.sale.catalogSubtotal}</span>
+                        <span className="tabular-nums font-medium">
+                          {price(catalogSubtotal)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-amber-700 dark:text-amber-400">
+                        <span>{a.sale.priceAdjustment}</span>
+                        <span className="tabular-nums font-semibold" dir="ltr">
+                          {priceDiff > 0
+                            ? `+${price(priceDiff)}`
+                            : `−${price(Math.abs(priceDiff))}`}
+                        </span>
+                      </div>
+                    </>
+                  )}
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>{a.sale.subtotal}</span>
+                    <span className="tabular-nums font-semibold text-foreground">
+                      {price(subtotal)}
+                    </span>
+                  </div>
+                  {discount > 0 && (
+                    <div className="flex items-center justify-between text-destructive">
+                      <span>{a.sale.discount}</span>
+                      <span className="tabular-nums font-semibold">− {price(discount)}</span>
+                    </div>
+                  )}
+                  <div className="border-t border-border pt-2 flex items-center justify-between text-base font-extrabold">
+                    <span>{a.sale.total}</span>
+                    <span className="tabular-nums">{price(finalTotal)}</span>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  size="lg"
+                  onClick={handleCompleteSale}
+                  className="h-11 w-full text-sm font-bold"
+                >
+                  <CheckCircle2 data-icon="inline-start" />
+                  {a.sale.completeSale} · {price(finalTotal)}
+                </Button>
+              </div>
+            )}
           </Card>
         </div>
       </div>

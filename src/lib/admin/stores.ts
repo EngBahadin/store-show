@@ -9,6 +9,7 @@ import { useSeller } from "@/lib/store/seller-store";
 
 import { createCollection } from "./collection";
 import {
+  seedActivity,
   seedCustomers,
   seedOrders,
   seedReturns,
@@ -19,6 +20,7 @@ import {
 import {
   newId,
   type Action,
+  type ActivityEntry,
   type Customer,
   type Module,
   type Order,
@@ -45,6 +47,12 @@ export const useReturns = createCollection<ReturnRequest>(
 );
 export const useStaff = createCollection<Staff>("raven.admin.staff", seedStaff);
 export const useRoles = createCollection<Role>("raven.admin.roles", seedRoles);
+/** Who did what, newest first. Capped so it can't outgrow localStorage. */
+export const useActivity = createCollection<ActivityEntry>(
+  "raven.admin.activity",
+  seedActivity,
+  { limit: 1000 },
+);
 
 /* ------------------------------------------------------------------ stock */
 
@@ -426,6 +434,25 @@ const sessionStore = createPersistedStore<{ staffId: string }>({
 
 export function setActingStaff(staffId: string) {
   sessionStore.update(() => ({ staffId }));
+}
+
+/**
+ * Appends a line to the activity log, signed by whoever is using the panel.
+ * Safe to call from any event handler — it reads the session outside React.
+ */
+export function logActivity(
+  entry: Omit<ActivityEntry, "id" | "createdAt" | "staffId" | "staffName">,
+) {
+  const staffId = sessionStore.getSnapshot().value.staffId;
+  const member =
+    useStaff.getItems().find((s) => s.id === staffId) ?? useStaff.getItems()[0];
+  useActivity.create({
+    id: newId("act"),
+    createdAt: new Date().toISOString(),
+    staffId: member?.id ?? staffId,
+    staffName: member?.name ?? "—",
+    ...entry,
+  });
 }
 
 /**
