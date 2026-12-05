@@ -348,45 +348,112 @@
   animation: rvpulse 1.6s ease-in-out infinite;
 }
 
-/* Keep Leaflet's internal panes strictly contained below dialogs/headers. */
+/* Keep Leaflet's internal panes strictly contained below dialogs/headers, and
+   ensure higher specificity than leaflet/dist/leaflet.css regardless of chunk order. */
 .raven-leaflet-host {
+  position: relative;
+  z-index: 0;
   isolation: isolate;
 }
 
 .raven-leaflet-host .leaflet-container {
   font-family: inherit;
   background: var(--muted);
+  outline: none;
 }
 
-.raven-leaflet-host .leaflet-control-attribution {
+.raven-leaflet-host .leaflet-container .leaflet-control-attribution {
   font-size: 10px;
-  background: color-mix(in srgb, var(--background) 80%, transparent) !important;
+  line-height: 1.4;
+  background: color-mix(in srgb, var(--background) 85%, transparent) !important;
   color: var(--muted-foreground) !important;
   backdrop-filter: blur(4px);
 }
 
-.raven-leaflet-host .leaflet-control-attribution a {
+.raven-leaflet-host .leaflet-container .leaflet-control-attribution a {
   color: var(--foreground) !important;
 }
 
-.raven-leaflet-host .leaflet-bar {
+.raven-leaflet-host .leaflet-container .leaflet-bar {
   border: 1px solid var(--border) !important;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12) !important;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.14) !important;
   border-radius: 0.5rem !important;
   overflow: hidden;
 }
 
-.raven-leaflet-host .leaflet-bar a {
+.raven-leaflet-host .leaflet-container .leaflet-bar a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  line-height: 1;
   background: var(--card) !important;
   color: var(--foreground) !important;
   border-bottom-color: var(--border) !important;
+  text-indent: 0;
 }
 
-.raven-leaflet-host .leaflet-bar a:hover {
+.raven-leaflet-host .leaflet-container .leaflet-bar a:hover,
+.raven-leaflet-host .leaflet-container .leaflet-bar a:focus-visible {
   background: var(--muted) !important;
 }
 
-.raven-leaflet-host .leaflet-div-icon {
+.raven-leaflet-host .leaflet-container .leaflet-bar a.leaflet-disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  background: var(--card) !important;
+}
+
+.raven-leaflet-host .leaflet-container .leaflet-div-icon {
   background: transparent;
   border: none;
+}
+
+.raven-leaflet-host .raven-pin-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+}
+
+/* Dark- and light-mode themed Leaflet tooltips and popups */
+.raven-leaflet-host .leaflet-container .leaflet-tooltip {
+  background-color: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  color: var(--popover-foreground);
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.22);
+}
+
+.raven-leaflet-host .leaflet-container .leaflet-tooltip-top::before {
+  border-top-color: var(--popover);
+}
+
+.raven-leaflet-host .leaflet-container .leaflet-tooltip-bottom::before {
+  border-bottom-color: var(--popover);
+}
+
+.raven-leaflet-host .leaflet-container .leaflet-tooltip-left::before {
+  border-left-color: var(--popover);
+}
+
+.raven-leaflet-host .leaflet-container .leaflet-tooltip-right::before {
+  border-right-color: var(--popover);
+}
+
+.raven-leaflet-host .leaflet-container .leaflet-popup-content-wrapper,
+.raven-leaflet-host .leaflet-container .leaflet-popup-tip {
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+
+/* Smooth dark rendering when OpenStreetMap tiles are used in dark mode */
+.raven-leaflet-host.raven-leaflet-osm-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(94%) contrast(90%);
+}
+
+.raven-leaflet-host.raven-leaflet-osm-dark .leaflet-container img.leaflet-tile {
+  mix-blend-mode: normal;
 }

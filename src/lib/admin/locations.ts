@@ -215,8 +215,9 @@ export function resolveOrderLocation(
 }
 
 /**
- * Parses either plain coordinates ("35.5613, 45.4309") or a Google Maps URL
- * containing @lat,lng, q=lat,lng, query=lat,lng, ll=lat,lng, or !3dlat!4dlng.
+ * Parses plain coordinates ("35.5613, 45.4309"), geo: URIs, OpenStreetMap URLs
+ * (#map=z/lat/lng or mlat/mlon), or Google Maps URLs (@lat,lng, q=lat,lng,
+ * query=lat,lng, ll=lat,lng, destination=lat,lng, or !3dlat!4dlng).
  */
 export function parseLocationInput(raw: string): { lat: number; lng: number } | null {
   const normalized = toLatinDigits(raw).trim();
@@ -226,6 +227,9 @@ export function parseLocationInput(raw: string): { lat: number; lng: number } | 
     /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
     /[?&](?:q|query|ll|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)(-?\d+(?:\.\d+)?)/i,
     /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+    /#map=\d+(?:\.\d+)?\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)/i,
+    /[?&]mlat=(-?\d+(?:\.\d+)?)&mlon=(-?\d+(?:\.\d+)?)/i,
+    /^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i,
     /^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/,
   ];
 
@@ -259,6 +263,10 @@ export function googleMapsUrl(lat: number, lng: number): string {
 
 export function googleMapsDirectionsUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`;
+}
+
+export function openStreetMapUrl(lat: number, lng: number, zoom = 16): string {
+  return `https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lng.toFixed(6)}#map=${zoom}/${lat.toFixed(6)}/${lng.toFixed(6)}`;
 }
 
 /** Straight-line Haversine distance in kilometers. */

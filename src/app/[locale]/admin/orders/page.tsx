@@ -394,6 +394,7 @@ export default function OrdersPage() {
 
       {editing && (
         <OrderForm
+          key={editing === "new" ? "new" : editing.id}
           order={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
           onSaved={(savedId) => {
