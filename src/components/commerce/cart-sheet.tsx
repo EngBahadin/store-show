@@ -11,10 +11,12 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { getProduct, isLifestylePhoto, productImage } from "@/data/products";
+import { useStock } from "@/lib/admin/stores";
 import { formatPrice, formatSize } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { site } from "@/lib/site";
 import { useCart } from "@/lib/store/cart";
+import { useSeller } from "@/lib/store/seller-store";
 
 export function CartSheet() {
   const { href, locale, t } = useI18n();
@@ -29,6 +31,9 @@ export function CartSheet() {
     deliveryFee,
     total,
   } = useCart();
+
+  const { products: liveProducts } = useSeller();
+  const { qtyOf } = useStock();
 
   const currency = locale === "en" ? "IQD" : "د.ع";
   const progressToFreeDelivery = Math.min(
@@ -127,6 +132,8 @@ export function CartSheet() {
             items.map((item) => {
               const p = getProduct(item.slug);
               if (!p) return null;
+              const live = liveProducts.find((x) => x.slug === p.slug) ?? p;
+              const maxQty = qtyOf(live, item.size);
               const itemTotal = p.price * item.qty;
 
               return (
@@ -191,8 +198,11 @@ export function CartSheet() {
                           {item.qty}
                         </span>
                         <button
+                          type="button"
                           onClick={() => setQty(item.slug, item.size, item.qty + 1)}
-                          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                          disabled={item.qty >= maxQty}
+                          aria-label={t("cart.increase")}
+                          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Plus className="w-3 h-3" />
                         </button>

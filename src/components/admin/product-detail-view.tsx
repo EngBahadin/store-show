@@ -62,8 +62,9 @@ import {
   getProduct,
   isLifestylePhoto,
   isNewArrival,
+  PRODUCT_GALLERY_SIZE,
+  productGallerySlots,
   productImage,
-  resolveProductImageSrc,
   type Product,
 } from "@/data/products";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
@@ -100,13 +101,10 @@ export function ProductDetailView({ product }: { product: Product }) {
   const { items: returns } = useReturns();
 
   // Always five slots: the main photo, then the 4 child photos (null = empty slot).
-  const slots = useMemo<(string | null)[]>(() => {
-    const extras = (product.images ?? []).filter((img) => img && img.trim()).slice(0, 4);
-    return [
-      productImage(product),
-      ...Array.from({ length: 4 }, (_, i) => (extras[i] ? resolveProductImageSrc(extras[i]) : null)),
-    ];
-  }, [product]);
+  const slots = useMemo<(string | null)[]>(
+    () => productGallerySlots(product).map((slot) => slot.src),
+    [product],
+  );
   const filledSlots = slots.flatMap((src, i) => (src ? [i] : []));
   const [activePhoto, setActivePhoto] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -366,7 +364,7 @@ export function ProductDetailView({ product }: { product: Product }) {
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="text-sm font-semibold">{a.products.gallery}</CardTitle>
                 <Badge variant="secondary" className="tabular-nums text-[11px]">
-                  {filledSlots.length} / 5 {a.products.photosCount}
+                  {filledSlots.length} / {PRODUCT_GALLERY_SIZE} {a.products.photosCount}
                 </Badge>
               </div>
             </CardHeader>
@@ -580,7 +578,7 @@ export function ProductDetailView({ product }: { product: Product }) {
                 />
                 <SpecRow
                   label={a.products.imagesTitle}
-                  value={`${filledSlots.length} / 5 ${a.products.photosCount}`}
+                  value={`${filledSlots.length} / ${PRODUCT_GALLERY_SIZE} ${a.products.photosCount}`}
                 />
               </dl>
             </CardContent>

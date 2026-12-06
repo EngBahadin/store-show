@@ -112,6 +112,10 @@ export function useStock() {
       if (typeof stored === "number" && Number.isFinite(stored)) {
         return Math.max(0, stored);
       }
+      const catalogQty = product.sizeStock?.[size];
+      if (typeof catalogQty === "number" && Number.isFinite(catalogQty)) {
+        return Math.max(0, catalogQty);
+      }
       return defaultQty(product.slug, size);
     },
     [value.levels],

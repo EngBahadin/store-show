@@ -5,53 +5,98 @@ import {
   ChevronLeft,
   ChevronRight,
   Heart,
+  Minus,
   Play,
+  Plus,
   Share2,
   ShieldCheck,
   ShoppingBag,
   Truck,
+  ZoomIn,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { SizeGuideDialog } from "@/components/commerce/size-guide-dialog";
 import { LOW_STOCK_PAIRS, SizePicker } from "@/components/commerce/size-picker";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   brands,
   getBlur,
   isLifestylePhoto,
+  PRODUCT_GALLERY_SIZE,
+  productGallerySlots,
   productImage,
-  productImages,
   relatedTo,
   type Product,
 } from "@/data/products";
-import { discountPercent, formatPrice, formatRelativeTime } from "@/lib/format";
-import type { Locale } from "@/lib/i18n/config";
 import { useStock } from "@/lib/admin/stores";
-import { useI18n } from "@/lib/i18n/provider";
 import { useAuth } from "@/lib/auth/google";
+import {
+  discountPercent,
+  formatNumber,
+  formatPrice,
+  formatRelativeTime,
+  formatSize,
+} from "@/lib/format";
+import type { Locale } from "@/lib/i18n/config";
+import type { MessageKey } from "@/lib/i18n/dictionaries";
+import { useI18n } from "@/lib/i18n/provider";
 import { useCart } from "@/lib/store/cart";
 import { useMountTime } from "@/lib/store/persisted";
 import { useRecentlyViewed } from "@/lib/store/recently-viewed";
 import { useSeller } from "@/lib/store/seller-store";
 import { useWishlist } from "@/lib/store/wishlist";
+import { cn } from "@/lib/utils";
 
 interface ProductDetailClientProps {
   product: Product;
   locale: Locale;
 }
 
+/**
+ * Distinct non-mirrored detail framings used when a product's 4 child image
+ * slots do not yet have dedicated uploaded files (`product.images`). As soon as
+ * a real child photo is provided in Admin or `src/data/products.ts`, it renders
+ * unmodified at full scale.
+ */
+const DEFAULT_CHILD_VIEWS: readonly {
+  frameClass: string;
+  labelKey: MessageKey;
+}[] = [
+  { frameClass: "scale-[1.28] origin-[50%_54%]", labelKey: "product.viewProfile" },
+  { frameClass: "scale-[1.58] origin-[16%_55%]", labelKey: "product.viewSideLeft" },
+  { frameClass: "scale-[1.58] origin-[84%_55%]", labelKey: "product.viewSideRight" },
+  { frameClass: "scale-[1.5] origin-[50%_72%]", labelKey: "product.viewSole" },
+];
+
+type GalleryItem = {
+  index: number;
+  childNumber: number | null;
+  isMain: boolean;
+  isCustom: boolean;
+  src: string;
+  label: string;
+  viewHint: string | null;
+  frameClass: string;
+};
+
 export function ProductDetailClient({
   product: initialProduct,
   locale,
 }: ProductDetailClientProps) {
   const router = useRouter();
-  const { href } = useI18n();
+  const { href, dir, t } = useI18n();
   const { add, items: cartItems } = useCart();
-  const { qtyOf } = useStock();
+  const { qtyOf, totalOf } = useStock();
   const { user } = useAuth();
   const { products: sellerProducts } = useSeller();
   const product =
@@ -59,15 +104,53 @@ export function ProductDetailClient({
   const { has, toggle } = useWishlist();
   const { addView } = useRecentlyViewed();
 
-  const gallery = useMemo(() => productImages(product), [product]);
+  const isLifestyle = isLifestylePhoto(product);
+  const mainBlur = getBlur(product.image ?? product.slug);
+
+  // Always 5 images: slot 0 is the main image, slots 1–4 are the 4 child images.
+  const gallery = useMemo<GalleryItem[]>(() => {
+    const mainSrc = productImage(product);
+    return productGallerySlots(product).map((slot) => {
+      if (slot.isMain) {
+        return {
+          index: 0,
+          childNumber: null,
+          isMain: true,
+          isCustom: true,
+          src: mainSrc,
+          label: t("product.mainImage"),
+          viewHint: null,
+          frameClass: "",
+        };
+      }
+      const childNum = slot.childNumber!;
+      const hasCustom = slot.src !== null;
+      const preset = DEFAULT_CHILD_VIEWS[childNum - 1] ?? DEFAULT_CHILD_VIEWS[0];
+      return {
+        index: slot.index,
+        childNumber: childNum,
+        isMain: false,
+        isCustom: hasCustom,
+        src: slot.src ?? mainSrc,
+        label: t("product.childImage", { index: childNum }),
+        viewHint: hasCustom ? null : t(preset.labelKey),
+        frameClass: hasCustom ? "" : preset.frameClass,
+      };
+    });
+  }, [product, t]);
+
   const [activeImageIdx, setActiveImageIdx] = useState(0);
-  const safeIdx = activeImageIdx < gallery.length ? activeImageIdx : 0;
-  const activeImageSrc = gallery[safeIdx] ?? productImage(product);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
+
+  const safeIdx =
+    activeImageIdx >= 0 && activeImageIdx < gallery.length ? activeImageIdx : 0;
+  const activeItem = gallery[safeIdx] ?? gallery[0];
 
   // No size is pre-selected: the add-to-cart button stays visibly inactive
-  // until the buyer has actually chosen one.
+  // until the buyer has actually chosen an EU size.
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
-
+  const [selectedQty, setSelectedQty] = useState(1);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
 
   useEffect(() => {
@@ -76,7 +159,6 @@ export function ProductDetailClient({
 
   // Real clock, frozen at hydration (see useMountTime) — used only to render
   // an honest "added X ago" line straight from the product's own `addedAt`.
-  // Never a fabricated view or click count.
   const now = useMountTime(new Date(product.addedAt).getTime());
   const addedLabel =
     locale === "ku"
@@ -88,37 +170,101 @@ export function ProductDetailClient({
   const currency = locale === "en" ? "IQD" : "د.ع";
   const isFavorited = has(product.slug);
 
-  // Pairs on hand per size, kept by the admin stock page (0 = sold out).
+  // Pairs on hand per EU size, synced live with the admin stock store (0 = sold out).
   const stockOf = (size: number) => qtyOf(product, size);
+  const inCartOf = (size: number) =>
+    cartItems.find((i) => i.slug === product.slug && i.size === size)?.qty ?? 0;
+
+  const totalPairs = totalOf(product);
   const availableCount = product.sizes.filter((s) => stockOf(s) > 0).length;
-  const selectedStock = selectedSize ? stockOf(selectedSize) : 0;
-  const inCartForSize = selectedSize
-    ? (cartItems.find((i) => i.slug === product.slug && i.size === selectedSize)?.qty ?? 0)
-    : 0;
-  const canAddMore = selectedSize !== null && inCartForSize < selectedStock;
+  const selectedStock = selectedSize !== null ? stockOf(selectedSize) : 0;
+  const inCartForSize = selectedSize !== null ? inCartOf(selectedSize) : 0;
+  const remainingForSize = Math.max(0, selectedStock - inCartForSize);
+  const safeQty =
+    remainingForSize > 0
+      ? Math.min(Math.max(1, selectedQty), remainingForSize)
+      : 0;
+  const canAddMore = selectedSize !== null && remainingForSize > 0 && safeQty > 0;
+
+  const pairUnit = (count: number) =>
+    count === 1 ? t("product.pair") : t("product.pairs");
+
+  const handleSelectSize = (size: number) => {
+    setSelectedSize(size);
+    setSelectedQty(1);
+  };
 
   const showImage = (idx: number) =>
     setActiveImageIdx((idx + gallery.length) % gallery.length);
 
-  const similarItems = useMemo(
-    () => relatedTo(product, 4),
-    [product],
-  );
+  const handleGalleryKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      showImage(dir === "rtl" ? safeIdx - 1 : safeIdx + 1);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      showImage(dir === "rtl" ? safeIdx + 1 : safeIdx - 1);
+    }
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartXRef.current === null) return;
+    const endX = e.changedTouches[0]?.clientX;
+    if (typeof endX === "number") {
+      const delta = endX - touchStartXRef.current;
+      if (Math.abs(delta) > 40) {
+        const swipeNext = dir === "rtl" ? delta > 0 : delta < 0;
+        showImage(swipeNext ? safeIdx + 1 : safeIdx - 1);
+      }
+    }
+    touchStartXRef.current = null;
+  };
+
+  const stageImageClass = (item: GalleryItem, interactiveHover: boolean) => {
+    const useLifestyleCover = isLifestyle && (item.isMain || !item.isCustom);
+    if (useLifestyleCover) {
+      return cn(
+        "object-cover object-center transition-transform duration-500",
+        item.isCustom
+          ? interactiveHover && "group-hover:scale-105"
+          : item.frameClass,
+      );
+    }
+    return cn(
+      "object-contain p-6 sm:p-10 drop-shadow-sm transition-transform duration-500",
+      item.isCustom
+        ? interactiveHover && "group-hover:scale-105"
+        : item.frameClass,
+    );
+  };
+
+  const thumbImageClass = (item: GalleryItem) => {
+    const useLifestyleCover = isLifestyle && (item.isMain || !item.isCustom);
+    return cn(
+      useLifestyleCover ? "object-cover object-center" : "object-contain p-1.5",
+      !item.isCustom && item.frameClass,
+    );
+  };
+
+  const similarItems = useMemo(() => relatedTo(product, 4), [product]);
 
   const discount =
-    product.compareAt && product.compareAt > product.price
-      ? discountPercent(product.compareAt, product.price)
+    product.compareAt && product.price > 0 && product.compareAt > product.price
+      ? discountPercent(product.price, product.compareAt)
       : null;
 
   const handleAddToCart = () => {
-    if (!selectedSize) return;
+    if (selectedSize === null) return;
     if (!canAddMore) {
       toast.error(
-        locale === "ku"
-          ? `تەنها ${selectedStock} جووت لەم قەبارەیە بەردەستە`
-          : locale === "ar"
-            ? `يتوفر ${selectedStock} أزواج فقط من هذا المقاس`
-            : `Only ${selectedStock} pairs of this size in stock`,
+        t("product.maxStockToast", {
+          count: formatNumber(selectedStock),
+          size: formatSize(selectedSize),
+        }),
       );
       return;
     }
@@ -135,13 +281,14 @@ export function ProductDetailClient({
       router.push(`${href("/login")}?next=${next}`);
       return;
     }
-    add(product.slug, selectedSize, 1);
+    add(product.slug, selectedSize, safeQty);
+    setSelectedQty(1);
     toast.success(
       locale === "ku"
-        ? `${product.name} خرایە سەبەتەوە`
+        ? `${product.name} (EU ${formatSize(selectedSize)} × ${safeQty}) خرایە سەبەتەوە`
         : locale === "ar"
-          ? `تمت إضافة ${product.name} إلى السلة`
-          : `${product.name} added to cart`,
+          ? `تمت إضافة ${product.name} (EU ${formatSize(selectedSize)} × ${safeQty}) إلى السلة`
+          : `${product.name} (EU ${formatSize(selectedSize)} × ${safeQty}) added to cart`,
     );
   };
 
@@ -158,13 +305,13 @@ export function ProductDetailClient({
       }
     } else {
       await navigator.clipboard.writeText(window.location.href);
-      toast.success(
-        locale === "ku"
-          ? "لینکی کاڵاکە لەبەرگیرایەوە"
-          : "Product link copied",
-      );
+      toast.success(t("product.linkCopied"));
     }
   };
+
+  const activeCaption = activeItem.viewHint
+    ? `${activeItem.label} · ${activeItem.viewHint}`
+    : activeItem.label;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 text-foreground transition-colors">
@@ -172,19 +319,20 @@ export function ProductDetailClient({
       <div className="flex items-center justify-between pb-4 border-b border-border mb-6">
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => router.back()}
-            aria-label="Back"
-            className="p-2 -ms-2 hover:bg-secondary rounded-full text-foreground transition-colors"
+            aria-label={t("product.back")}
+            className="p-2 -ms-2 hover:bg-secondary rounded-full text-foreground transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
           </button>
           <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground">
             <Link href={href("/")} className="hover:text-foreground">
-              {locale === "ku" ? "سەرەکی" : "Home"}
+              {t("nav.home")}
             </Link>
             <span>/</span>
             <Link href={href("/shop")} className="hover:text-foreground">
-              {locale === "ku" ? "فرۆشگا" : "Shop"}
+              {t("nav.shop")}
             </Link>
             <span>/</span>
             <span className="text-foreground font-semibold truncate max-w-[200px]">
@@ -194,125 +342,214 @@ export function ProductDetailClient({
         </div>
 
         <button
+          type="button"
           onClick={handleShare}
-          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-full border border-border hover:bg-secondary"
+          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-full border border-border hover:bg-secondary cursor-pointer"
         >
           <Share2 className="w-3.5 h-3.5" />
-          <span>{locale === "ku" ? "هاوبەشکردن" : locale === "ar" ? "مشاركة" : "Share"}</span>
+          <span>{t("product.share")}</span>
         </button>
       </div>
 
       {/* Main Product Layout: 2 Columns on Desktop, Single Column on Mobile */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        {/* Left Column: Image Showcase & Gallery (7 cols on lg) */}
-        <div className="lg:col-span-7 space-y-4">
-          <div className="relative w-full aspect-square bg-secondary/50 dark:bg-secondary/30 rounded-2xl overflow-hidden border border-border shadow-sm">
-            <Image
-              src={activeImageSrc}
-              alt={product.name}
-              fill
-              priority
-              placeholder={safeIdx === 0 && getBlur(product.image ?? product.slug) ? "blur" : "empty"}
-              blurDataURL={safeIdx === 0 ? getBlur(product.image ?? product.slug) : undefined}
-              sizes="(max-width: 1024px) 100vw, 55vw"
-              className={
-                safeIdx === 0 && isLifestylePhoto(product)
-                  ? "object-cover object-center"
-                  : "object-contain p-6 sm:p-10 drop-shadow-sm transition-transform duration-500 hover:scale-105"
-              }
-            />
-
-            {/* Wishlist floating toggle */}
+        {/* Left Column: 5-Image Showcase (1 Main Image + 4 Child Images) */}
+        <div
+          className="lg:col-span-7 space-y-3"
+          onKeyDown={handleGalleryKeyDown}
+        >
+          <div
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            className="group relative w-full aspect-square bg-white dark:bg-secondary/25 rounded-2xl overflow-hidden border border-border shadow-sm"
+          >
             <button
-              onClick={() => toggle(product.slug)}
-              aria-label="Save to Wishlist"
-              className="absolute top-4 end-4 w-10 h-10 rounded-full bg-background/80 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background active:scale-95 transition-all shadow-md"
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              aria-label={`${product.name} — ${activeCaption} (${t("product.clickToZoom")})`}
+              className="relative block w-full h-full cursor-zoom-in overflow-hidden"
             >
-              <Heart
-                className={`w-4 h-4 ${
-                  isFavorited ? "fill-[#E01B24] text-[#E01B24]" : "text-foreground"
-                }`}
+              <Image
+                src={activeItem.src}
+                alt={`${product.name} — ${activeCaption}`}
+                fill
+                priority={activeItem.isMain}
+                placeholder={
+                  (activeItem.isMain || !activeItem.isCustom) && mainBlur
+                    ? "blur"
+                    : "empty"
+                }
+                blurDataURL={
+                  activeItem.isMain || !activeItem.isCustom ? mainBlur : undefined
+                }
+                sizes="(max-width: 1024px) 100vw, 55vw"
+                className={stageImageClass(activeItem, true)}
               />
             </button>
 
-            {/* In stock badge */}
-            <div className="absolute top-4 start-4">
-              <span className="bg-background/80 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-3 py-1 rounded-full shadow-sm">
-                {availableCount === 0
-                  ? locale === "ku" ? "نەماوە" : locale === "ar" ? "نفدت الكمية" : "Sold out"
-                  : locale === "ku" ? "بەردەستە لە سلێمانی" : locale === "ar" ? "متوفر في السليمانية" : "In Stock Sulaymaniyah"}
+            {/* Top-start: Stock + Active photo role badge */}
+            <div className="pointer-events-none absolute top-3.5 start-3.5 flex flex-wrap items-center gap-1.5 max-w-[70%]">
+              <span className="bg-background/85 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-3 py-1 rounded-full shadow-sm tabular-nums">
+                {availableCount === 0 || totalPairs === 0
+                  ? t("product.outOfStock")
+                  : `${t("product.inStock")} · ${t("product.totalPairs", {
+                      count: formatNumber(totalPairs),
+                    })}`}
+              </span>
+              <span
+                className={cn(
+                  "text-[10px] font-bold px-2.5 py-1 rounded-full shadow-sm border",
+                  activeItem.isMain
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background/85 backdrop-blur-md text-foreground border-border",
+                )}
+              >
+                {activeItem.isMain ? t("product.mainImage") : activeItem.label}
               </span>
             </div>
 
-            {/* Gallery arrows + counter (main photo + up to 4 optional) */}
-            {gallery.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => showImage(safeIdx - 1)}
-                  aria-label={locale === "ku" ? "وێنەی پێشوو" : locale === "ar" ? "الصورة السابقة" : "Previous photo"}
-                  className="absolute start-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-background/80 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background transition-colors shadow-sm cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => showImage(safeIdx + 1)}
-                  aria-label={locale === "ku" ? "وێنەی دواتر" : locale === "ar" ? "الصورة التالية" : "Next photo"}
-                  className="absolute end-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-background/80 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background transition-colors shadow-sm cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4 rtl:rotate-180" />
-                </button>
-                <span className="absolute bottom-4 end-4 bg-background/80 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-2.5 py-1 rounded-full tabular-nums shadow-sm" dir="ltr">
-                  {safeIdx + 1} / {gallery.length}
-                </span>
-              </>
-            )}
+            {/* Top-end: Wishlist + Zoom buttons */}
+            <div className="absolute top-3.5 end-3.5 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => toggle(product.slug)}
+                aria-label={
+                  isFavorited
+                    ? t("product.removeFromWishlist")
+                    : t("product.addToWishlist")
+                }
+                className="w-10 h-10 rounded-full bg-background/85 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background active:scale-95 transition-all shadow-md cursor-pointer"
+              >
+                <Heart
+                  className={cn(
+                    "w-4 h-4",
+                    isFavorited
+                      ? "fill-[#E01B24] text-[#E01B24]"
+                      : "text-foreground",
+                  )}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label={t("product.clickToZoom")}
+                title={t("product.clickToZoom")}
+                className="w-10 h-10 rounded-full bg-background/85 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background active:scale-95 transition-all shadow-md cursor-pointer"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+            </div>
 
-            {/* Video preview badge */}
+            {/* Prev / Next arrows across all 5 photos */}
+            <button
+              type="button"
+              onClick={() => showImage(safeIdx - 1)}
+              aria-label={t("product.prevPhoto")}
+              className="absolute start-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-background/85 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background active:scale-95 transition-all shadow-sm cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+            </button>
+            <button
+              type="button"
+              onClick={() => showImage(safeIdx + 1)}
+              aria-label={t("product.nextPhoto")}
+              className="absolute end-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-background/85 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background active:scale-95 transition-all shadow-sm cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4 rtl:rotate-180" />
+            </button>
+
+            {/* Bottom-end photo counter (always X / 5) */}
+            <span
+              className="pointer-events-none absolute bottom-3.5 end-3.5 bg-background/85 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-2.5 py-1 rounded-full tabular-nums shadow-sm"
+              dir="ltr"
+            >
+              {safeIdx + 1} / {PRODUCT_GALLERY_SIZE}
+            </span>
+
+            {/* Bottom-start video preview badge */}
             {product.videoUrl && (
               <a
                 href={product.videoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="absolute bottom-4 start-4 inline-flex items-center gap-2 bg-background/90 backdrop-blur-md border border-border rounded-full px-3.5 py-1.5 text-xs font-semibold hover:bg-background text-foreground transition-colors shadow-sm"
+                className="absolute bottom-3.5 start-3.5 inline-flex items-center gap-2 bg-background/90 backdrop-blur-md border border-border rounded-full px-3.5 py-1.5 text-xs font-semibold hover:bg-background text-foreground transition-colors shadow-sm"
               >
                 <Play className="w-3.5 h-3.5 fill-foreground text-foreground" />
-                <span>{locale === "ku" ? "ڤیدیۆی کاڵا" : locale === "ar" ? "فيديو المنتج" : "Watch Video"}</span>
+                <span>
+                  {locale === "ku"
+                    ? "ڤیدیۆی کاڵا"
+                    : locale === "ar"
+                      ? "فيديو المنتج"
+                      : "Watch Video"}
+                </span>
               </a>
             )}
           </div>
 
-          {/* Multi-image Thumbnail Strip (up to 5 photos: 1 main + 4 optional) */}
-          {gallery.length > 1 && (
-            <div className="grid grid-cols-5 gap-2.5">
-              {gallery.map((src, idx) => (
+          {/* 5-Image Thumbnail Strip: Slot 1 = Main Image, Slots 2–5 = 4 Child Images */}
+          <div
+            role="group"
+            aria-label={t("product.gallerySummary")}
+            className="grid grid-cols-5 gap-2 sm:gap-2.5"
+          >
+            {gallery.map((item) => {
+              const isActive = safeIdx === item.index;
+              const ariaText = item.viewHint
+                ? `${product.name} — ${item.label} (${item.viewHint})`
+                : `${product.name} — ${item.label}`;
+              return (
                 <button
-                  key={`${src}-${idx}`}
+                  key={item.index}
                   type="button"
-                  onClick={() => setActiveImageIdx(idx)}
-                  aria-label={`${product.name} ${idx + 1}`}
-                  aria-current={safeIdx === idx ? "true" : undefined}
-                  className={`relative aspect-square overflow-hidden rounded-xl border-2 bg-secondary/40 transition-all cursor-pointer ${
-                    safeIdx === idx
-                      ? "border-primary ring-2 ring-primary/25"
-                      : "border-border hover:border-foreground/40"
-                  }`}
+                  onClick={() => setActiveImageIdx(item.index)}
+                  aria-label={ariaText}
+                  aria-current={isActive ? "true" : undefined}
+                  title={item.viewHint ? `${item.label} · ${item.viewHint}` : item.label}
+                  className={cn(
+                    "relative aspect-square overflow-hidden rounded-xl border-2 bg-white dark:bg-secondary/30 transition-all cursor-pointer",
+                    isActive
+                      ? "border-primary ring-2 ring-primary/25 opacity-100"
+                      : "border-border opacity-75 hover:opacity-100 hover:border-foreground/40",
+                  )}
                 >
                   <Image
-                    src={src}
+                    src={item.src}
                     alt=""
                     fill
-                    sizes="120px"
-                    className="object-contain p-1.5"
+                    sizes="(max-width: 640px) 20vw, 120px"
+                    className={thumbImageClass(item)}
                   />
+                  {item.isMain ? (
+                    <span className="absolute inset-x-0 bottom-0 bg-primary/95 py-0.5 text-center text-[8px] sm:text-[9px] font-bold uppercase tracking-wide text-primary-foreground leading-tight">
+                      {t("product.mainBadge")}
+                    </span>
+                  ) : (
+                    <span
+                      dir="ltr"
+                      className={cn(
+                        "absolute bottom-1 end-1 min-w-4 h-4 px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums border",
+                        isActive
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background/85 text-foreground border-border/80 backdrop-blur-xs",
+                      )}
+                    >
+                      {item.childNumber}
+                    </span>
+                  )}
                 </button>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-muted-foreground">
+            <span>{t("product.gallerySummary")}</span>
+            <span className="font-medium text-foreground truncate">
+              {activeCaption}
+            </span>
+          </div>
         </div>
 
-        {/* Right Column: Details, Sizes, CTAs & Store Guarantees (5 cols on lg) */}
+        {/* Right Column: Details, EU Sizes with Stock Quantities, Stepper & CTA */}
         <div className="lg:col-span-5 space-y-5">
           {/* Brand & Item Code */}
           <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -320,8 +557,15 @@ export function ProductDetailClient({
               {brands.find((b) => b.id === product.brand)?.name ?? product.brand}
             </span>
             <span>
-              {locale === "ku" ? "کۆدی کاڵا" : locale === "ar" ? "رمز المنتج" : "Code"}:{" "}
-              <span className="font-mono text-foreground font-semibold">{product.code}</span>
+              {locale === "ku"
+                ? "کۆدی کاڵا"
+                : locale === "ar"
+                  ? "رمز المنتج"
+                  : "Code"}
+              :{" "}
+              <span className="font-mono text-foreground font-semibold">
+                {product.code}
+              </span>
             </span>
           </div>
 
@@ -330,7 +574,7 @@ export function ProductDetailClient({
             {product.name}
           </h1>
 
-          {/* Honest freshness line — real addedAt, not a claim */}
+          {/* Honest freshness line — real addedAt */}
           <p className="text-[11px] text-muted-foreground -mt-3">{addedLabel}</p>
 
           {/* Pricing line */}
@@ -344,17 +588,19 @@ export function ProductDetailClient({
             </div>
           ) : (
             <div className="flex items-center gap-3 flex-wrap">
-              <span className="text-3xl font-extrabold tracking-tight text-foreground">
+              <span className="text-3xl font-extrabold tracking-tight text-foreground tabular-nums">
                 {formatPrice(product.price, currency)}
               </span>
               {product.compareAt && product.compareAt > product.price && (
                 <>
-                  <span className="text-base text-muted-foreground line-through">
+                  <span className="text-base text-muted-foreground line-through tabular-nums">
                     {formatPrice(product.compareAt, "").trim()}
                   </span>
-                  <span className="bg-[#E01B24] text-white text-xs font-bold px-2.5 py-0.5 rounded-full">
-                    {`-${discount}%`}
-                  </span>
+                  {discount !== null && (
+                    <span className="bg-[#E01B24] text-white text-xs font-bold px-2.5 py-0.5 rounded-full tabular-nums">
+                      {`-${discount}%`}
+                    </span>
+                  )}
                 </>
               )}
             </div>
@@ -368,100 +614,187 @@ export function ProductDetailClient({
             <p className="text-muted-foreground">{product.description[locale]}</p>
           </div>
 
-          {/* Size Selection Section */}
+          {/* EU Size & Quantity Per Size Section */}
           <div className="space-y-3 pt-2">
-            <div className="flex items-baseline justify-between">
-              <span className="text-xs font-bold text-foreground">
-                {locale === "ku" ? "قەبارەی بەردەست (EU)" : locale === "ar" ? "المقاسات المتاحة (EU)" : "Select Size (EU)"}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-foreground">
+                  {locale === "ku"
+                    ? "قەبارە و بڕی بەردەست (EU)"
+                    : locale === "ar"
+                      ? "المقاس والكمية المتوفرة (EU)"
+                      : "EU Size & Quantity"}
+                </span>
+                <span className="inline-flex items-center rounded-full bg-secondary border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground tabular-nums">
+                  {totalPairs > 0
+                    ? `${t("product.totalPairs", {
+                        count: formatNumber(totalPairs),
+                      })} · ${t("product.sizesLeft", {
+                        available: availableCount,
+                        total: product.sizes.length,
+                      })}`
+                    : t("product.outOfStock")}
+                </span>
+              </div>
 
               <button
                 type="button"
                 onClick={() => setSizeGuideOpen(true)}
-                className="text-xs text-muted-foreground underline hover:text-foreground transition-colors"
+                className="text-xs text-muted-foreground underline hover:text-foreground transition-colors cursor-pointer"
               >
-                {locale === "ku"
-                  ? "ڕێنمایی قەبارە"
-                  : locale === "ar"
-                    ? "دليل المقاسات"
-                    : "Size Guide"}
+                {t("product.sizeGuide")}
               </button>
             </div>
 
-            {/* Scarcity note — true, derived from real sizes / soldOutSizes,
-                promoted to a small badge so it isn't missed */}
+            {/* Scarcity note when only 1–2 EU sizes remain */}
             {availableCount > 0 && availableCount <= 2 && (
               <div className="inline-flex items-center gap-1.5 bg-[#E01B24]/10 border border-[#E01B24]/30 text-[#E01B24] text-[11px] font-bold px-2.5 py-1 rounded-full">
                 {locale === "ku"
                   ? `تەنها ${availableCount} قەبارە ماوە`
                   : locale === "ar"
                     ? `تبقّى ${availableCount} مقاسات فقط`
-                    : `Only ${availableCount} sizes left`}
+                    : `Only ${availableCount} ${availableCount === 1 ? "size" : "sizes"} left`}
               </div>
             )}
 
-            {/* Size Picker with sold out diagonal slash */}
+            {/* Size Picker — every EU size shows its exact available pair quantity */}
             <SizePicker
               sizes={product.sizes}
               soldOutSizes={product.soldOutSizes}
               selectedSize={selectedSize}
-              onSelectSize={setSelectedSize}
+              onSelectSize={handleSelectSize}
               stockOf={stockOf}
+              inCartOf={inCartOf}
             />
 
-            {/* Stock of the chosen size */}
-            {selectedSize !== null && (
-              <p
-                className={`text-[11px] font-semibold pt-0.5 ${
-                  selectedStock <= LOW_STOCK_PAIRS ? "text-[#E01B24]" : "text-green-600 dark:text-green-400"
-                }`}
-              >
-                {locale === "ku"
-                  ? `قەبارەی ${selectedSize}: ${selectedStock} جووت بەردەستە`
-                  : locale === "ar"
-                    ? `المقاس ${selectedSize}: ${selectedStock} أزواج متوفرة`
-                    : `Size ${selectedSize}: ${selectedStock} ${selectedStock === 1 ? "pair" : "pairs"} in stock`}
-                {inCartForSize > 0 &&
-                  (locale === "ku"
-                    ? ` · ${inCartForSize} لە سەبەتەکەتدایە`
-                    : locale === "ar"
-                      ? ` · ${inCartForSize} في سلتك`
-                      : ` · ${inCartForSize} in your cart`)}
-              </p>
-            )}
+            {/* Compact legend */}
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10px] text-muted-foreground pt-0.5">
+              <span className="inline-flex items-center gap-1">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
+                {t("product.inStock")}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-destructive" />
+                {t("product.lowStockLabel")} (≤{LOW_STOCK_PAIRS})
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-muted-foreground/35"
+                />
+                {t("product.soldOutSize")} (0)
+              </span>
+            </div>
 
-            {/* Self-explaining hint — replaces needing anyone to say why the
-                button below is greyed out */}
-            {!selectedSize && (
+            {/* Quantity selector for the selected EU size */}
+            {selectedSize !== null ? (
+              <div className="rounded-xl border border-border bg-card p-3.5 space-y-2 shadow-2xs">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-bold text-foreground">
+                      {t("product.quantityForSize", {
+                        size: formatSize(selectedSize),
+                      })}
+                    </div>
+                    <p
+                      className={cn(
+                        "text-[11px] font-semibold tabular-nums",
+                        selectedStock <= LOW_STOCK_PAIRS
+                          ? "text-destructive"
+                          : "text-success",
+                      )}
+                    >
+                      {t("product.availableStock", {
+                        count: formatNumber(selectedStock),
+                        unit: pairUnit(selectedStock),
+                      })}
+                      {inCartForSize > 0 && (
+                        <span className="text-muted-foreground font-medium">
+                          {" · "}
+                          {t("product.inCartShort", {
+                            count: formatNumber(inCartForSize),
+                          })}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="inline-flex h-9 items-center rounded-lg border border-border bg-secondary shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedQty((q) => Math.max(1, q - 1))}
+                      disabled={remainingForSize <= 0 || safeQty <= 1}
+                      aria-label={t("cart.decrease")}
+                      className="flex h-full w-9 items-center justify-center text-foreground hover:bg-background/60 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed rounded-s-lg"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span
+                      dir="ltr"
+                      className="w-9 text-center text-xs font-extrabold tabular-nums text-foreground"
+                    >
+                      {safeQty}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedQty((q) => Math.min(remainingForSize, q + 1))
+                      }
+                      disabled={remainingForSize <= 0 || safeQty >= remainingForSize}
+                      aria-label={t("cart.increase")}
+                      className="flex h-full w-9 items-center justify-center text-foreground hover:bg-background/60 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed rounded-e-lg"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {remainingForSize === 0 && (
+                  <p className="text-[11px] font-medium text-destructive">
+                    {t("product.allInCart", {
+                      count: formatNumber(selectedStock),
+                      size: formatSize(selectedSize),
+                    })}
+                  </p>
+                )}
+              </div>
+            ) : (
               <p className="text-[11px] text-muted-foreground pt-0.5">
-                {locale === "ku"
-                  ? "قەبارەیەک هەڵبژێرە بۆ زیادکردن بۆ سەبەتە"
-                  : locale === "ar"
-                    ? "اختر مقاساً لإضافته إلى السلة"
-                    : "Pick a size to add it to your cart"}
+                {availableCount === 0
+                  ? t("product.outOfStock")
+                  : t("product.pickSizeHint")}
               </p>
             )}
           </div>
 
           {/* CTA: Add to Cart */}
-          <div className="space-y-3 pt-4">
+          <div className="space-y-3 pt-2">
             <button
+              type="button"
               onClick={handleAddToCart}
               disabled={!canAddMore}
               aria-disabled={!canAddMore}
-              className={`w-full h-13 rounded-full font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all shadow-lg ${
+              className={cn(
+                "w-full h-13 rounded-full font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all shadow-lg px-5",
                 canAddMore
                   ? "bg-primary text-primary-foreground hover:opacity-90 active:scale-[0.98] hover:shadow-xl cursor-pointer"
-                  : "bg-secondary text-muted-foreground shadow-none cursor-not-allowed"
-              }`}
+                  : "bg-secondary text-muted-foreground shadow-none cursor-not-allowed",
+              )}
             >
-              <ShoppingBag className="w-5 h-5" />
-              <span>
-                {locale === "ku"
-                  ? "خستنە سەبەتە"
-                  : locale === "ar"
-                    ? "إضافة إلى السلة"
-                    : "Add to Cart"}
+              <ShoppingBag className="w-5 h-5 shrink-0" />
+              <span className="truncate">
+                {t("product.addToCart")}
+                {canAddMore && selectedSize !== null && (
+                  <span className="font-semibold opacity-90 tabular-nums" dir="ltr">
+                    {" · "}EU {formatSize(selectedSize)} × {safeQty}
+                  </span>
+                )}
+                {canAddMore && product.price > 0 && safeQty > 1 && (
+                  <span className="font-extrabold tabular-nums">
+                    {" — "}
+                    {formatPrice(product.price * safeQty, currency)}
+                  </span>
+                )}
               </span>
             </button>
           </div>
@@ -472,10 +805,18 @@ export function ProductDetailClient({
               <ShieldCheck className="w-4 h-4 text-[#E01B24] shrink-0" />
               <div>
                 <p className="font-bold text-foreground">
-                  {locale === "ku" ? "100% ڕەسەن" : "100% Authentic"}
+                  {locale === "ku"
+                    ? "100% ڕەسەن"
+                    : locale === "ar"
+                      ? "100% أصلي"
+                      : "100% Authentic"}
                 </p>
                 <p className="text-[10px] text-muted-foreground">
-                  {locale === "ku" ? "ڕاستەوخۆ لە ڕەفەوە" : "Direct from shelves"}
+                  {locale === "ku"
+                    ? "ڕاستەوخۆ لە ڕەفەوە"
+                    : locale === "ar"
+                      ? "مباشرة من الرف"
+                      : "Direct from shelves"}
                 </p>
               </div>
             </div>
@@ -484,7 +825,11 @@ export function ProductDetailClient({
               <Truck className="w-4 h-4 text-[#E01B24] shrink-0" />
               <div>
                 <p className="font-bold text-foreground">
-                  {locale === "ku" ? "گەیاندنی خێرا" : "Fast Delivery"}
+                  {locale === "ku"
+                    ? "گەیاندنی خێرا"
+                    : locale === "ar"
+                      ? "توصيل سريع"
+                      : "Fast Delivery"}
                 </p>
                 <p className="text-[10px] text-muted-foreground">
                   {locale === "ku"
@@ -514,7 +859,7 @@ export function ProductDetailClient({
               href={href("/shop")}
               className="text-xs text-muted-foreground hover:text-foreground font-semibold"
             >
-              {locale === "ku" ? "هەموو ببینە" : "View all"}
+              {t("home.viewAll")}
             </Link>
           </div>
 
@@ -533,23 +878,26 @@ export function ProductDetailClient({
                     sizes="(max-width: 640px) 50vw, 25vw"
                     placeholder={getBlur(item.slug) ? "blur" : "empty"}
                     blurDataURL={getBlur(item.slug)}
-                    className={`${
+                    className={cn(
                       isLifestylePhoto(item)
                         ? "object-cover object-center"
-                        : "object-contain p-2.5 sm:p-3"
-                    } transition-transform duration-300 group-hover:scale-105`}
+                        : "object-contain p-2.5 sm:p-3",
+                      "transition-transform duration-300 group-hover:scale-105",
+                    )}
                   />
                 </div>
                 <div>
                   <div className="text-xs font-bold text-foreground line-clamp-1 group-hover:underline">
                     {item.name}
                   </div>
-                  <div className="text-xs font-extrabold text-foreground mt-1">
+                  <div className="text-xs font-extrabold text-foreground mt-1 tabular-nums">
                     {item.price > 0
                       ? formatPrice(item.price, currency)
                       : locale === "ku"
                         ? "داوای نرخ"
-                        : "Ask price"}
+                        : locale === "ar"
+                          ? "طلب السعر"
+                          : "Ask price"}
                   </div>
                 </div>
               </Link>
@@ -558,11 +906,109 @@ export function ProductDetailClient({
         </div>
       )}
 
+      {/* Lightbox Image Dialog (browse all 5 images zoomed in) */}
+      <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
+        <DialogContent
+          onKeyDown={handleGalleryKeyDown}
+          className="sm:max-w-2xl p-0 gap-0 overflow-hidden"
+        >
+          <DialogHeader className="border-b border-border px-4 py-3 pe-12">
+            <DialogTitle className="text-sm font-bold flex items-center gap-2 flex-wrap">
+              <span className="truncate">{product.name}</span>
+              <span
+                className={cn(
+                  "text-[10px] font-bold px-2 py-0.5 rounded-full",
+                  activeItem.isMain
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-foreground border border-border",
+                )}
+              >
+                {activeCaption}
+              </span>
+              <span
+                className="text-xs font-semibold text-muted-foreground tabular-nums ms-auto"
+                dir="ltr"
+              >
+                {safeIdx + 1} / {PRODUCT_GALLERY_SIZE}
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+
+          <div
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            className="relative aspect-square max-h-[68vh] w-full overflow-hidden bg-white dark:bg-secondary/25"
+          >
+            <Image
+              src={activeItem.src}
+              alt={`${product.name} — ${activeCaption}`}
+              fill
+              sizes="(max-width: 768px) 100vw, 720px"
+              className={stageImageClass(activeItem, false)}
+            />
+            <button
+              type="button"
+              onClick={() => showImage(safeIdx - 1)}
+              aria-label={t("product.prevPhoto")}
+              className="absolute start-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-background/90 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background shadow-md cursor-pointer"
+            >
+              <ChevronLeft className="w-5 h-5 rtl:rotate-180" />
+            </button>
+            <button
+              type="button"
+              onClick={() => showImage(safeIdx + 1)}
+              aria-label={t("product.nextPhoto")}
+              className="absolute end-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-background/90 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background shadow-md cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5 rtl:rotate-180" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-5 gap-2 border-t border-border bg-card p-3">
+            {gallery.map((item) => {
+              const isActive = safeIdx === item.index;
+              return (
+                <button
+                  key={item.index}
+                  type="button"
+                  onClick={() => setActiveImageIdx(item.index)}
+                  aria-label={item.label}
+                  aria-current={isActive ? "true" : undefined}
+                  className={cn(
+                    "relative aspect-square overflow-hidden rounded-lg border-2 bg-white dark:bg-secondary/30 transition-all cursor-pointer",
+                    isActive
+                      ? "border-primary ring-2 ring-primary/25 opacity-100"
+                      : "border-border opacity-70 hover:opacity-100",
+                  )}
+                >
+                  <Image
+                    src={item.src}
+                    alt=""
+                    fill
+                    sizes="96px"
+                    className={thumbImageClass(item)}
+                  />
+                  {item.isMain ? (
+                    <span className="absolute inset-x-0 bottom-0 bg-primary/95 py-px text-center text-[8px] font-bold uppercase text-primary-foreground">
+                      {t("product.mainBadge")}
+                    </span>
+                  ) : (
+                    <span
+                      dir="ltr"
+                      className="absolute bottom-1 end-1 min-w-3.5 h-3.5 px-1 rounded-full bg-background/85 text-foreground text-[8px] font-bold flex items-center justify-center tabular-nums border border-border/70"
+                    >
+                      {item.childNumber}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Size Guide Modal */}
-      <SizeGuideDialog
-        open={sizeGuideOpen}
-        onOpenChange={setSizeGuideOpen}
-      />
+      <SizeGuideDialog open={sizeGuideOpen} onOpenChange={setSizeGuideOpen} />
     </div>
   );
 }

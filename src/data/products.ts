@@ -33,6 +33,8 @@ export type Product = {
   description: Localized;
   sizes: number[]; // EU sizes, e.g. [36, 37, 38, 39, 40, 41, 42, 43, 44, 45]
   soldOutSizes?: number[]; // Sizes that are out of stock (crossed out)
+  /** Optional explicit starting quantity per EU size (overrides deterministic default; admin stock edits take priority). */
+  sizeStock?: Partial<Record<number, number>>;
   stock: number;
   rating: number; // 0-5
   reviews: number;
@@ -40,9 +42,9 @@ export type Product = {
   popularity: number; // for "popular" sorting
   featured?: boolean;
   videoUrl?: string; // Optional video clip link
-  /** Main photo: catalogue basename in /public/products, public path, URL, or data URL. */
+  /** Main photo (slot 1 of 5): catalogue basename in /public/products, public path, URL, or data URL. */
   image?: string;
-  /** Up to 4 optional gallery images (same format as `image`). */
+  /** Four child gallery images (slots 2–5, same format as `image`). */
   images?: string[];
   photoType?: "lifestyle" | "studio";
 };
@@ -826,14 +828,46 @@ export function productImage(product: Pick<Product, "slug" | "image">): string {
   return resolveProductImageSrc(product.image ?? product.slug);
 }
 
-/** All photos of a product: main photo first, followed by up to 4 optional gallery photos (max 5). */
-export function productImages(product: Pick<Product, "slug" | "image" | "images">): string[] {
+/** Number of child gallery photos after the main image (1 main + 4 child = 5 total). */
+export const PRODUCT_CHILD_IMAGES = 4;
+export const PRODUCT_GALLERY_SIZE = 1 + PRODUCT_CHILD_IMAGES;
+
+export type ProductGallerySlot = {
+  /** 0 = main image, 1..4 = child images. */
+  index: number;
+  /** 1..4 for child images, null for the main image. */
+  childNumber: number | null;
+  isMain: boolean;
+  /** Resolved image src, or null if no dedicated child image has been added yet. */
+  src: string | null;
+};
+
+/** Fixed 5-slot gallery for a product: 1 main image followed by 4 child image slots. */
+export function productGallerySlots(
+  product: Pick<Product, "slug" | "image" | "images">,
+): ProductGallerySlot[] {
   const main = productImage(product);
   const extras = (product.images ?? [])
     .filter((img): img is string => Boolean(img && img.trim()))
-    .slice(0, 4)
+    .slice(0, PRODUCT_CHILD_IMAGES)
     .map(resolveProductImageSrc);
-  return [main, ...extras];
+
+  return [
+    { index: 0, childNumber: null, isMain: true, src: main },
+    ...Array.from({ length: PRODUCT_CHILD_IMAGES }, (_, i) => ({
+      index: i + 1,
+      childNumber: i + 1,
+      isMain: false,
+      src: extras[i] ?? null,
+    })),
+  ];
+}
+
+/** All populated photos of a product: main photo first, followed by up to 4 child photos (max 5). */
+export function productImages(product: Pick<Product, "slug" | "image" | "images">): string[] {
+  return productGallerySlots(product)
+    .map((slot) => slot.src)
+    .filter((src): src is string => src !== null);
 }
 
 export function getBlur(slug: string): string | undefined {

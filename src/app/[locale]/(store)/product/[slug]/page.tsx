@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { allProducts, getProduct, productImage } from "@/data/products";
+import { allProducts, getProduct, productImages } from "@/data/products";
 import { isLocale, locales, type Locale } from "@/lib/i18n/config";
 
 import { ProductDetailClient } from "./product-detail-client";
@@ -39,14 +39,12 @@ export async function generateMetadata({
     openGraph: {
       title,
       description,
-      images: [
-        {
-          url: productImage(product),
-          width: 800,
-          height: 800,
-          alt: product.name,
-        },
-      ],
+      images: productImages(product).map((url, idx) => ({
+        url,
+        width: 800,
+        height: 800,
+        alt: idx === 0 ? product.name : `${product.name} (${idx + 1})`,
+      })),
     },
   };
 }
@@ -63,5 +61,5 @@ export default async function ProductDetailPage({
   const product = getProduct(slug);
   if (!product) notFound();
 
-  return <ProductDetailClient product={product} locale={locale} />;
+  return <ProductDetailClient key={product.slug} product={product} locale={locale} />;
 }
