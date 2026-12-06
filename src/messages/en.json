@@ -51,7 +51,7 @@
     "why4Body": "Wide size range in stock, and we'll tell you honestly if a model runs small.",
     "visitTitle": "Come and see them in person",
     "visitLead": "The full wall is in the store. Message us and we'll hold your size for 24 hours.",
-    "visitCta": "Message on WhatsApp",
+    "visitCta": "Contact us",
     "visitDirections": "Get directions"
   },
   "shop": {
@@ -174,7 +174,7 @@
   },
   "contact": {
     "title": "Contact",
-    "lead": "Fastest answer is WhatsApp. We reply during opening hours.",
+    "lead": "Call, email or visit the store. We reply during opening hours.",
     "whatsapp": "WhatsApp",
     "whatsappBody": "Ask about a size, hold a pair, or send an order.",
     "phone": "Phone",
@@ -188,12 +188,12 @@
     "hours": "Opening hours",
     "directions": "Get directions",
     "formTitle": "Send a message",
-    "formLead": "This opens WhatsApp with your message ready to send.",
+    "formLead": "This opens your email app with your message ready to send.",
     "name": "Your name",
     "namePlaceholder": "Ahmed",
     "message": "Message",
     "messagePlaceholder": "Do you have the Bondi 8 in 43?",
-    "send": "Send on WhatsApp",
+    "send": "Send by email",
     "nameRequired": "Please enter your name",
     "messageRequired": "Please write a message"
   },

@@ -1,42 +1,51 @@
 "use client";
 
-import { Flame, Home, Info, Sparkles } from "lucide-react";
+import { Home, Info, Mail, ShoppingBag, Store } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useI18n } from "@/lib/i18n/provider";
+import { useCart } from "@/lib/store/cart";
 
 export function BottomNav() {
   const { href, locale } = useI18n();
   const pathname = usePathname();
+  const { count, hydrated } = useCart();
 
   const navItems = [
     {
-      id: "store",
-      label: locale === "ku" ? "فرۆشگا" : locale === "ar" ? "المتجر" : "Store",
+      id: "home",
+      label: locale === "ku" ? "سەرەکی" : locale === "ar" ? "الرئيسية" : "Home",
       path: "/",
       icon: Home,
       exact: true,
     },
     {
-      id: "new",
-      label:
-        locale === "ku" ? "نوێهاتووەکان" : locale === "ar" ? "وصل حديثاً" : "New",
-      path: "/new-arrivals/",
+      id: "shop",
+      label: locale === "ku" ? "فرۆشگا" : locale === "ar" ? "المتجر" : "Shop",
+      path: "/shop/",
+      icon: Store,
       exact: false,
     },
     {
-      id: "sale",
-      label:
-        locale === "ku" ? "داشکاندن" : locale === "ar" ? "تخفيضات" : "Sale",
-      path: "/shop/?sale=true",
+      id: "cart",
+      label: locale === "ku" ? "سەبەتە" : locale === "ar" ? "السلة" : "Cart",
+      path: "/cart/",
+      icon: ShoppingBag,
       exact: false,
     },
     {
-      id: "info",
-      label:
-        locale === "ku" ? "زانیاری" : locale === "ar" ? "معلومات" : "Info",
-      path: "/info/",
+      id: "about",
+      label: locale === "ku" ? "دەربارە" : locale === "ar" ? "من نحن" : "About",
+      path: "/about/",
+      icon: Info,
+      exact: false,
+    },
+    {
+      id: "contact",
+      label: locale === "ku" ? "پەیوەندی" : locale === "ar" ? "اتصل بنا" : "Contact",
+      path: "/contact/",
+      icon: Mail,
       exact: false,
     },
   ];
@@ -50,11 +59,6 @@ export function BottomNav() {
       return cleanPath === cleanTarget;
     }
 
-    if (itemPath.includes("sale=true")) {
-      const isBrowser = typeof window !== "undefined";
-      return pathname.includes("/shop") && isBrowser && window.location?.search?.includes("sale");
-    }
-
     return exact ? cleanPath === cleanTarget : cleanPath.startsWith(cleanTarget);
   };
 
@@ -64,7 +68,7 @@ export function BottomNav() {
       className="fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur-lg border-t border-border text-card-foreground sm:hidden h-[62px] px-2 flex items-center justify-around safe-area-bottom transition-colors"
     >
       {navItems.map((item) => {
-        const Icon = item.icon || (item.id === "new" ? Sparkles : item.id === "sale" ? Flame : Info);
+        const Icon = item.icon;
         const active = isCurrentActive(item.path, item.exact);
 
         return (
@@ -75,7 +79,14 @@ export function BottomNav() {
               active ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Icon className={`w-[18px] h-[18px] ${active ? "stroke-[2.2]" : "stroke-[1.6]"}`} />
+            <span className="relative">
+              <Icon className={`w-[18px] h-[18px] ${active ? "stroke-[2.2]" : "stroke-[1.6]"}`} />
+              {item.id === "cart" && hydrated && count > 0 && (
+                <span className="absolute -top-1.5 -end-2 min-w-4 h-4 px-1 bg-[#E01B24] text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                  {count}
+                </span>
+              )}
+            </span>
             <span className="text-[10px] tracking-tight">{item.label}</span>
           </Link>
         );

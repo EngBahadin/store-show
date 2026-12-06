@@ -1,6 +1,7 @@
 "use client";
 
-import { Heart, Search } from "lucide-react";
+import { Heart, Search, ShoppingBag, User } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -8,19 +9,23 @@ import { Logo } from "@/components/brand/logo";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useI18n } from "@/lib/i18n/provider";
-// Cart is hidden for now — every product page already has a direct "Order
-// on WhatsApp" button, so the multi-item cart isn't needed yet. To bring it
-// back: restore this import and the "Cart Button" block below.
-// import { useCart } from "@/lib/store/cart";
+import { useAuth } from "@/lib/auth/google";
+import { useCart } from "@/lib/store/cart";
 import { useWishlist } from "@/lib/store/wishlist";
 
 export function SiteHeader() {
   const { href, locale } = useI18n();
   const pathname = usePathname();
-  // const { count: cartCount, setIsOpen, hydrated: cartHydrated } = useCart();
+  const { count: cartCount, hydrated: cartHydrated } = useCart();
+  const { user, hydrated: authHydrated } = useAuth();
   const { count: wishlistCount, hydrated: wishlistHydrated } = useWishlist();
 
   const navLinks = [
+    {
+      href: "/",
+      label: locale === "ku" ? "سەرەکی" : locale === "ar" ? "الرئيسية" : "Home",
+      exact: true,
+    },
     {
       href: "/shop",
       label: locale === "ku" ? "فرۆشگا" : locale === "ar" ? "المتجر" : "Shop",
@@ -35,21 +40,21 @@ export function SiteHeader() {
             : "New Drops",
     },
     {
-      href: "/shop?sale=true",
-      label:
-        locale === "ku" ? "داشکاندن" : locale === "ar" ? "تخفيضات" : "Sale",
-      highlight: true,
+      href: "/about",
+      label: locale === "ku" ? "دەربارە" : locale === "ar" ? "من نحن" : "About",
     },
     {
-      href: "/info",
+      href: "/contact",
       label:
-        locale === "ku"
-          ? "زانیاری فرۆشگا"
-          : locale === "ar"
-            ? "معلومات المتجر"
-            : "Store Info",
+        locale === "ku" ? "پەیوەندی" : locale === "ar" ? "اتصل بنا" : "Contact",
     },
   ];
+
+  const isActive = (link: (typeof navLinks)[number]) => {
+    const target = href(link.href.split("?")[0]).replace(/\/$/, "");
+    const current = pathname.replace(/\/$/, "");
+    return "exact" in link && link.exact ? current === target : current.startsWith(target);
+  };
 
   return (
     <header className="sticky top-0 z-40 w-full bg-background/95 backdrop-blur-md border-b border-border text-foreground">
@@ -61,15 +66,13 @@ export function SiteHeader() {
           {/* Desktop Navigation Links (hidden on mobile, visible on desktop) */}
           <nav className="hidden md:flex items-center gap-6 text-sm font-semibold">
             {navLinks.map((link) => {
-              const active = pathname.includes(link.href.split("?")[0]);
+              const active = isActive(link);
               return (
                 <Link
                   key={link.href}
                   href={href(link.href)}
                   className={`transition-colors hover:text-foreground flex items-center leading-none ${
-                    link.highlight
-                      ? "text-[#E01B24] font-bold"
-                      : active
+                    active
                         ? "text-foreground font-bold"
                         : "text-muted-foreground"
                   }`}
@@ -106,10 +109,10 @@ export function SiteHeader() {
             )}
           </Link>
 
-          {/* Cart Button — hidden for now, see note near the useCart import above.
-          <button
-            onClick={() => setIsOpen(true)}
-            aria-label="Open Cart"
+          {/* Cart */}
+          <Link
+            href={href("/cart")}
+            aria-label="Cart"
             className="relative w-9 h-9 rounded-full flex items-center justify-center hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
           >
             <ShoppingBag className="w-[18px] h-[18px]" />
@@ -118,8 +121,32 @@ export function SiteHeader() {
                 {cartCount}
               </span>
             )}
-          </button>
-          */}
+          </Link>
+
+          {/* Account (Google sign-in) */}
+          <Link
+            href={href(user ? "/profile" : "/login")}
+            aria-label={user ? user.email : "Sign in"}
+            title={user ? user.email : undefined}
+            className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors overflow-hidden"
+          >
+            {authHydrated && user?.picture ? (
+              <Image
+                src={user.picture}
+                alt=""
+                width={28}
+                height={28}
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded-full"
+              />
+            ) : authHydrated && user ? (
+              <span className="w-7 h-7 rounded-full bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center">
+                {user.name.charAt(0).toUpperCase()}
+              </span>
+            ) : (
+              <User className="w-[18px] h-[18px]" />
+            )}
+          </Link>
 
           <div className="h-5 w-px bg-border mx-0.5 hidden sm:block" />
 

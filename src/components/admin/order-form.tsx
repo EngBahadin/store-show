@@ -55,7 +55,7 @@ import { site } from "@/lib/site";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
 
-const channels: Channel[] = ["whatsapp", "instagram", "store"];
+const channels: Channel[] = ["whatsapp", "instagram", "store", "website"];
 
 type Line = {
   key: string;

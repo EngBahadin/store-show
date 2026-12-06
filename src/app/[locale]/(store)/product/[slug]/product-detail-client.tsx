@@ -2,10 +2,13 @@
 
 import {
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   Play,
   Share2,
   ShieldCheck,
+  ShoppingBag,
   Truck,
 } from "lucide-react";
 import Image from "next/image";
@@ -14,9 +17,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { WhatsAppIcon } from "@/components/common/floating-whatsapp";
 import { SizeGuideDialog } from "@/components/commerce/size-guide-dialog";
-import { SizePicker } from "@/components/commerce/size-picker";
+import { LOW_STOCK_PAIRS, SizePicker } from "@/components/commerce/size-picker";
 import {
   brands,
   getBlur,
@@ -28,14 +30,14 @@ import {
 } from "@/data/products";
 import { discountPercent, formatPrice, formatRelativeTime } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
+import { useStock } from "@/lib/admin/stores";
 import { useI18n } from "@/lib/i18n/provider";
-// Cart is hidden for now, see the note near handleAddToCart below.
-// import { useCart } from "@/lib/store/cart";
+import { useAuth } from "@/lib/auth/google";
+import { useCart } from "@/lib/store/cart";
 import { useMountTime } from "@/lib/store/persisted";
 import { useRecentlyViewed } from "@/lib/store/recently-viewed";
 import { useSeller } from "@/lib/store/seller-store";
 import { useWishlist } from "@/lib/store/wishlist";
-import { buildProductWhatsAppUrl } from "@/lib/whatsapp";
 
 interface ProductDetailClientProps {
   product: Product;
@@ -48,7 +50,9 @@ export function ProductDetailClient({
 }: ProductDetailClientProps) {
   const router = useRouter();
   const { href } = useI18n();
-  // const { add } = useCart();
+  const { add, items: cartItems } = useCart();
+  const { qtyOf } = useStock();
+  const { user } = useAuth();
   const { products: sellerProducts } = useSeller();
   const product =
     sellerProducts.find((p) => p.slug === initialProduct.slug) ?? initialProduct;
@@ -60,10 +64,8 @@ export function ProductDetailClient({
   const safeIdx = activeImageIdx < gallery.length ? activeImageIdx : 0;
   const activeImageSrc = gallery[safeIdx] ?? productImage(product);
 
-  // No size is pre-selected. The seller's whole point is a WhatsApp message
-  // that leaves nothing left to ask — so the order button stays visibly
-  // inactive until the buyer has actually made a choice, and turning it on
-  // is the moment that proves the mechanic works.
+  // No size is pre-selected: the add-to-cart button stays visibly inactive
+  // until the buyer has actually chosen one.
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
 
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
@@ -86,8 +88,17 @@ export function ProductDetailClient({
   const currency = locale === "en" ? "IQD" : "د.ع";
   const isFavorited = has(product.slug);
 
-  const availableCount =
-    product.sizes.length - (product.soldOutSizes?.length || 0);
+  // Pairs on hand per size, kept by the admin stock page (0 = sold out).
+  const stockOf = (size: number) => qtyOf(product, size);
+  const availableCount = product.sizes.filter((s) => stockOf(s) > 0).length;
+  const selectedStock = selectedSize ? stockOf(selectedSize) : 0;
+  const inCartForSize = selectedSize
+    ? (cartItems.find((i) => i.slug === product.slug && i.size === selectedSize)?.qty ?? 0)
+    : 0;
+  const canAddMore = selectedSize !== null && inCartForSize < selectedStock;
+
+  const showImage = (idx: number) =>
+    setActiveImageIdx((idx + gallery.length) % gallery.length);
 
   const similarItems = useMemo(
     () => relatedTo(product, 4),
@@ -99,28 +110,40 @@ export function ProductDetailClient({
       ? discountPercent(product.compareAt, product.price)
       : null;
 
-  const handleWhatsAppOrder = () => {
+  const handleAddToCart = () => {
     if (!selectedSize) return;
-    const url = buildProductWhatsAppUrl(product, selectedSize, locale);
-    window.open(url, "_blank", "noopener,noreferrer");
+    if (!canAddMore) {
+      toast.error(
+        locale === "ku"
+          ? `تەنها ${selectedStock} جووت لەم قەبارەیە بەردەستە`
+          : locale === "ar"
+            ? `يتوفر ${selectedStock} أزواج فقط من هذا المقاس`
+            : `Only ${selectedStock} pairs of this size in stock`,
+      );
+      return;
+    }
+    // Adding to the cart needs a signed-in (Google) account.
+    if (!user) {
+      toast.info(
+        locale === "ku"
+          ? "تکایە سەرەتا بە جیمەیڵ بچۆ ژوورەوە"
+          : locale === "ar"
+            ? "يرجى تسجيل الدخول بحساب Gmail أولاً"
+            : "Please sign in with Gmail first",
+      );
+      const next = encodeURIComponent(href(`/product/${product.slug}/`));
+      router.push(`${href("/login")}?next=${next}`);
+      return;
+    }
+    add(product.slug, selectedSize, 1);
+    toast.success(
+      locale === "ku"
+        ? `${product.name} خرایە سەبەتەوە`
+        : locale === "ar"
+          ? `تمت إضافة ${product.name} إلى السلة`
+          : `${product.name} added to cart`,
+    );
   };
-
-  // Cart is hidden for now — the primary "Order on WhatsApp" button above
-  // already handles a single item/size end to end, so the secondary "Add to
-  // Cart" button (and this handler) are commented out rather than deleted.
-  // To bring the cart back: restore the useCart import/hook above, this
-  // handler, and the button block below.
-  // const handleAddToCart = () => {
-  //   if (!selectedSize) return;
-  //   add(product.slug, selectedSize, 1);
-  //   toast.success(
-  //     locale === "ku"
-  //       ? `${product.name} خرایە سەبەتەوە`
-  //       : locale === "ar"
-  //         ? `تمت إضافة ${product.name} إلى السلة`
-  //         : `${product.name} added to cart`,
-  //   );
-  // };
 
   const handleShare = async () => {
     if (navigator.share) {
@@ -215,9 +238,36 @@ export function ProductDetailClient({
             {/* In stock badge */}
             <div className="absolute top-4 start-4">
               <span className="bg-background/80 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-3 py-1 rounded-full shadow-sm">
-                {locale === "ku" ? "بەردەستە لە سلێمانی" : locale === "ar" ? "متوفر في السليمانية" : "In Stock Sulaymaniyah"}
+                {availableCount === 0
+                  ? locale === "ku" ? "نەماوە" : locale === "ar" ? "نفدت الكمية" : "Sold out"
+                  : locale === "ku" ? "بەردەستە لە سلێمانی" : locale === "ar" ? "متوفر في السليمانية" : "In Stock Sulaymaniyah"}
               </span>
             </div>
+
+            {/* Gallery arrows + counter (main photo + up to 4 optional) */}
+            {gallery.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => showImage(safeIdx - 1)}
+                  aria-label={locale === "ku" ? "وێنەی پێشوو" : locale === "ar" ? "الصورة السابقة" : "Previous photo"}
+                  className="absolute start-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-background/80 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background transition-colors shadow-sm cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => showImage(safeIdx + 1)}
+                  aria-label={locale === "ku" ? "وێنەی دواتر" : locale === "ar" ? "الصورة التالية" : "Next photo"}
+                  className="absolute end-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-background/80 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background transition-colors shadow-sm cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4 rtl:rotate-180" />
+                </button>
+                <span className="absolute bottom-4 end-4 bg-background/80 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-2.5 py-1 rounded-full tabular-nums shadow-sm" dir="ltr">
+                  {safeIdx + 1} / {gallery.length}
+                </span>
+              </>
+            )}
 
             {/* Video preview badge */}
             {product.videoUrl && (
@@ -356,62 +406,56 @@ export function ProductDetailClient({
               soldOutSizes={product.soldOutSizes}
               selectedSize={selectedSize}
               onSelectSize={setSelectedSize}
+              stockOf={stockOf}
             />
+
+            {/* Stock of the chosen size */}
+            {selectedSize !== null && (
+              <p
+                className={`text-[11px] font-semibold pt-0.5 ${
+                  selectedStock <= LOW_STOCK_PAIRS ? "text-[#E01B24]" : "text-green-600 dark:text-green-400"
+                }`}
+              >
+                {locale === "ku"
+                  ? `قەبارەی ${selectedSize}: ${selectedStock} جووت بەردەستە`
+                  : locale === "ar"
+                    ? `المقاس ${selectedSize}: ${selectedStock} أزواج متوفرة`
+                    : `Size ${selectedSize}: ${selectedStock} ${selectedStock === 1 ? "pair" : "pairs"} in stock`}
+                {inCartForSize > 0 &&
+                  (locale === "ku"
+                    ? ` · ${inCartForSize} لە سەبەتەکەتدایە`
+                    : locale === "ar"
+                      ? ` · ${inCartForSize} في سلتك`
+                      : ` · ${inCartForSize} in your cart`)}
+              </p>
+            )}
 
             {/* Self-explaining hint — replaces needing anyone to say why the
                 button below is greyed out */}
             {!selectedSize && (
               <p className="text-[11px] text-muted-foreground pt-0.5">
                 {locale === "ku"
-                  ? "قەبارەیەک هەڵبژێرە بۆ ئەوەی پەیامی واتسئاپ ئامادە بێت"
+                  ? "قەبارەیەک هەڵبژێرە بۆ زیادکردن بۆ سەبەتە"
                   : locale === "ar"
-                    ? "اختر مقاساً لتجهيز رسالة واتساب"
-                    : "Pick a size to prepare your WhatsApp message"}
+                    ? "اختر مقاساً لإضافته إلى السلة"
+                    : "Pick a size to add it to your cart"}
               </p>
             )}
           </div>
 
-          {/* CTA Buttons: Primary WhatsApp Checkout & Add to Cart */}
+          {/* CTA: Add to Cart */}
           <div className="space-y-3 pt-4">
-            {/* Primary WhatsApp Order CTA with official branding — visibly
-                inactive until a size is chosen, so tapping a size is what
-                "unlocks" it and the mechanic proves itself without a word
-                of explanation. */}
             <button
-              onClick={handleWhatsAppOrder}
-              disabled={!selectedSize}
-              aria-disabled={!selectedSize}
+              onClick={handleAddToCart}
+              disabled={!canAddMore}
+              aria-disabled={!canAddMore}
               className={`w-full h-13 rounded-full font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all shadow-lg ${
-                selectedSize
-                  ? "bg-[#25D366] hover:bg-[#20bd5a] text-white active:scale-[0.98] hover:shadow-xl cursor-pointer"
+                canAddMore
+                  ? "bg-primary text-primary-foreground hover:opacity-90 active:scale-[0.98] hover:shadow-xl cursor-pointer"
                   : "bg-secondary text-muted-foreground shadow-none cursor-not-allowed"
               }`}
             >
-              <WhatsAppIcon
-                className={`w-5 h-5 ${selectedSize ? "fill-white" : "fill-muted-foreground"}`}
-              />
-              <span>
-                {locale === "ku"
-                  ? "داوای بکە لە واتسئاپ"
-                  : locale === "ar"
-                    ? "اطلب عبر واتساب"
-                    : "Order on WhatsApp"}
-              </span>
-            </button>
-
-            {/* Add to Cart secondary button — hidden for now, see the note
-            near handleAddToCart above.
-            <button
-              onClick={handleAddToCart}
-              disabled={!selectedSize}
-              aria-disabled={!selectedSize}
-              className={`w-full h-12 border rounded-full font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors ${
-                selectedSize
-                  ? "border-border bg-secondary text-foreground hover:bg-secondary/80 cursor-pointer"
-                  : "border-border/50 bg-secondary/40 text-muted-foreground/60 cursor-not-allowed"
-              }`}
-            >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-5 h-5" />
               <span>
                 {locale === "ku"
                   ? "خستنە سەبەتە"
@@ -420,7 +464,6 @@ export function ProductDetailClient({
                     : "Add to Cart"}
               </span>
             </button>
-            */}
           </div>
 
           {/* Store Guarantees Card */}

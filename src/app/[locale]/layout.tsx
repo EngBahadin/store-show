@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 
 import { DirLangUpdater } from "@/components/layout/dir-lang-updater";
 import { ThemeProvider } from "@/components/layout/theme-provider";
+import { AuthProvider } from "@/lib/auth/google";
 import { isLocale, locales } from "@/lib/i18n/config";
 import { I18nProvider } from "@/lib/i18n/provider";
 import { site } from "@/lib/site";
@@ -84,6 +85,7 @@ export default async function LocaleLayout({
       disableTransitionOnChange
     >
       <I18nProvider locale={locale}>
+        <AuthProvider>
         <CartProvider>
           <WishlistProvider>
             <RecentlyViewedProvider>
@@ -97,6 +99,7 @@ export default async function LocaleLayout({
             </RecentlyViewedProvider>
           </WishlistProvider>
         </CartProvider>
+        </AuthProvider>
       </I18nProvider>
     </ThemeProvider>
   );

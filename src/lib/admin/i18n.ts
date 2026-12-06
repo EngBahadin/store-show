@@ -306,7 +306,7 @@ const en = {
     chooseCustomer: "Choose a customer",
     items: "Items",
     channel: "Channel",
-    channels: { whatsapp: "WhatsApp", instagram: "Instagram", store: "In store" },
+    channels: { whatsapp: "WhatsApp", instagram: "Instagram", store: "In store", website: "Website" },
     statuses: {
       pending: "Pending",
       confirmed: "Confirmed",
@@ -802,7 +802,7 @@ const ku: AdminDict = {
     chooseCustomer: "کڕیارێک هەڵبژێرە",
     items: "کاڵاکان",
     channel: "سەرچاوە",
-    channels: { whatsapp: "واتسئاپ", instagram: "ئینستاگرام", store: "ناو فرۆشگا" },
+    channels: { whatsapp: "واتسئاپ", instagram: "ئینستاگرام", store: "ناو فرۆشگا", website: "ماڵپەڕ" },
     statuses: {
       pending: "چاوەڕوان",
       confirmed: "پشتڕاستکراوە",
@@ -1296,7 +1296,7 @@ const ar: AdminDict = {
     chooseCustomer: "اختر عميلاً",
     items: "المنتجات",
     channel: "المصدر",
-    channels: { whatsapp: "واتساب", instagram: "إنستغرام", store: "في المتجر" },
+    channels: { whatsapp: "واتساب", instagram: "إنستغرام", store: "في المتجر", website: "الموقع" },
     statuses: {
       pending: "قيد الانتظار",
       confirmed: "مؤكد",

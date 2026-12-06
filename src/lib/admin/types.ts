@@ -11,7 +11,8 @@ export type OrderStatus =
   | "delivered"
   | "cancelled";
 
-export type Channel = "whatsapp" | "instagram" | "store";
+/** `website` orders are placed by shoppers through the storefront checkout. */
+export type Channel = "whatsapp" | "instagram" | "store" | "website";
 
 export type OrderItem = {
   slug: string;
@@ -45,6 +46,8 @@ export type Order = {
   note: string;
   /** Delivery or pickup coordinates shown on the order map. */
   location?: OrderLocation;
+  /** Google account email of the shopper who placed it on the website, if any. */
+  accountEmail?: string;
   createdAt: string;
 };
 

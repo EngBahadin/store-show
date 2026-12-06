@@ -33,7 +33,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const BUILD_NOW = Date.UTC(2026, 11, 3);
 
 const statuses: OrderStatus[] = ["pending", "confirmed", "shipped", "delivered", "cancelled"];
-const channels: Channel[] = ["whatsapp", "instagram", "store"];
+const channels: Channel[] = ["whatsapp", "instagram", "store", "website"];
 
 const dayKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const pctChange = (now: number, before: number) => (before === 0 ? null : ((now - before) / before) * 100);

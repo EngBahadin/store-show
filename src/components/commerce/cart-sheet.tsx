@@ -4,7 +4,6 @@ import { Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { WhatsAppIcon } from "@/components/common/floating-whatsapp";
 import {
   Sheet,
   SheetContent,
@@ -16,7 +15,6 @@ import { formatPrice, formatSize } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { site } from "@/lib/site";
 import { useCart } from "@/lib/store/cart";
-import { buildCartWhatsAppUrl } from "@/lib/whatsapp";
 
 export function CartSheet() {
   const { href, locale, t } = useI18n();
@@ -30,8 +28,6 @@ export function CartSheet() {
     subtotal,
     deliveryFee,
     total,
-    note,
-    setNote,
   } = useCart();
 
   const currency = locale === "en" ? "IQD" : "د.ع";
@@ -39,19 +35,6 @@ export function CartSheet() {
     100,
     Math.round((subtotal / site.freeDeliveryFrom) * 100),
   );
-
-  const handleCheckout = () => {
-    if (items.length === 0) return;
-    const url = buildCartWhatsAppUrl(
-      items,
-      subtotal,
-      deliveryFee,
-      total,
-      note,
-      locale,
-    );
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
 
   return (
     <Sheet open={isOpen} onOpenChange={setIsOpen}>
@@ -229,26 +212,9 @@ export function CartSheet() {
           )}
         </div>
 
-        {/* Footer with checkout */}
+        {/* Footer: totals + link to the cart page */}
         {items.length > 0 && (
           <div className="p-5 border-t border-border bg-card space-y-3">
-            {/* Customer note */}
-            <div>
-              <input
-                type="text"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder={
-                  locale === "ku"
-                    ? "تێبینی بۆ داواکاری (شار، گەڕەک، کاتی گەیاندن...)"
-                    : locale === "ar"
-                      ? "ملاحظات إضافية (المدينة، الحي...)"
-                      : "Order notes (address, delivery time...)"
-                }
-                className="w-full bg-secondary border border-border rounded-lg px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground transition-colors"
-              />
-            </div>
-
             {/* Totals */}
             <div className="space-y-1.5 text-xs text-muted-foreground">
               <div className="flex justify-between">
@@ -275,19 +241,27 @@ export function CartSheet() {
               </div>
             </div>
 
-            {/* WhatsApp Checkout Button */}
-            <button
-              onClick={handleCheckout}
-              className="w-full h-12 bg-[#25D366] hover:bg-[#20bd5a] text-white rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-transform active:scale-[0.98] shadow-md"
+            <Link
+              href={href("/checkout")}
+              onClick={() => setIsOpen(false)}
+              className="w-full h-12 bg-primary text-primary-foreground rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-transform active:scale-[0.98] shadow-md hover:opacity-90"
             >
-              <WhatsAppIcon className="w-5 h-5 fill-white" />
-              <span>
-                {locale === "ku"
-                  ? "داواکردن لە واتسئاپ"
-                  : locale === "ar"
-                    ? "إتمام الطلب عبر واتساب"
-                    : "Checkout on WhatsApp"}
-              </span>
+              <span>{locale === "ku" ? "پارەدان" : locale === "ar" ? "إتمام الطلب" : "Checkout"}</span>
+            </Link>
+            <Link
+              href={href("/cart")}
+              onClick={() => setIsOpen(false)}
+              className="w-full h-11 border border-border bg-secondary text-foreground rounded-full font-semibold text-sm flex items-center justify-center gap-2 hover:bg-secondary/80 transition-colors"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>{t("cart.viewCart")}</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              className="w-full h-9 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            >
+              {t("cart.continue")}
             </button>
           </div>
         )}
