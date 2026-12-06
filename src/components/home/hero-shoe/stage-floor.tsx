@@ -11,18 +11,20 @@ const VERTEX = /* glsl */ `
   }
 `;
 
-/** Soft studio light pool on the floor: paper-white core, faint red rim. */
+/** Soft studio light pool on the floor: core highlight + brand-red rim ring. */
 const GLOW_FRAGMENT = /* glsl */ `
   uniform vec3 uCore;
   uniform vec3 uRim;
   uniform float uStrength;
+  uniform float uCoreWeight;
+  uniform float uRimWeight;
   varying vec2 vUv;
   void main() {
     float r = length(vUv - 0.5) * 2.0;
     float core = pow(1.0 - smoothstep(0.0, 0.9, r), 2.2);
-    float ring = smoothstep(0.25, 0.6, r) * (1.0 - smoothstep(0.6, 1.0, r));
-    float wc = core * 0.16;
-    float wr = ring * 0.10;
+    float ring = smoothstep(0.24, 0.58, r) * (1.0 - smoothstep(0.58, 1.0, r));
+    float wc = core * uCoreWeight;
+    float wr = ring * uRimWeight;
     float a = (wc + wr) * uStrength;
     vec3 col = (uCore * wc + uRim * wr) / max(wc + wr, 1e-5);
     gl_FragColor = vec4(col, a);
@@ -43,8 +45,8 @@ const SHADOW_FRAGMENT = /* glsl */ `
 `;
 
 export interface StageFloorHandle {
-  /** Turn the shadow with the shoe and soften it as the shoe floats higher. */
-  update(yaw: number, lift: number): void;
+  /** Rotate shadow with the shoe, soften with lift, and scale with shot floorStrength & scroll energy. */
+  update(yaw: number, lift: number, strength: number, energy: number): void;
 }
 
 interface StageFloorProps {
@@ -52,11 +54,13 @@ interface StageFloorProps {
   y: number;
   core: string;
   rim: string;
+  isDark: boolean;
 }
 
 const FLAT: [number, number, number] = [-Math.PI / 2, 0, 0];
 
-export function StageFloor({ ref, y, core, rim }: StageFloorProps) {
+export function StageFloor({ ref, y, core, rim, isDark }: StageFloorProps) {
+  const rootGroup = useRef<Group>(null);
   const shadowGroup = useRef<Group>(null);
 
   const materials = useMemo(() => {
@@ -67,6 +71,8 @@ export function StageFloor({ ref, y, core, rim }: StageFloorProps) {
         uCore: { value: new Color(core) },
         uRim: { value: new Color(rim) },
         uStrength: { value: 1 },
+        uCoreWeight: { value: isDark ? 0.16 : 0.05 },
+        uRimWeight: { value: isDark ? 0.11 : 0.11 },
       },
       transparent: true,
       depthWrite: false,
@@ -80,7 +86,7 @@ export function StageFloor({ ref, y, core, rim }: StageFloorProps) {
         depthWrite: false,
       });
     return { glow, contact: shadow(1.6), penumbra: shadow(2.4) };
-  }, [core, rim]);
+  }, [core, rim, isDark]);
 
   useEffect(
     () => () => {
@@ -94,23 +100,32 @@ export function StageFloor({ ref, y, core, rim }: StageFloorProps) {
   useImperativeHandle(
     ref,
     () => ({
-      update(yaw, lift) {
+      update(yaw, lift, strength, energy) {
+        const root = rootGroup.current;
         const group = shadowGroup.current;
-        if (!group) return;
+        if (!root || !group) return;
+        const s = Math.max(0, Math.min(1, strength));
+        root.visible = s > 0.01;
+        if (!root.visible) return;
+
         group.rotation.y = yaw;
-        // lift ≈ -0.25 (intro, low) … +0.1 (fast scroll, high)
-        const h = Math.min(1, Math.max(0, (lift + 0.08) / 0.2));
-        group.scale.setScalar(1 + h * 0.18);
-        materials.contact.uniforms.uOpacity.value = 0.62 - h * 0.28;
-        materials.penumbra.uniforms.uOpacity.value = 0.32 - h * 0.1;
+        const h = Math.min(1, Math.max(0, (lift + 0.08) / 0.22));
+        group.scale.setScalar(1 + h * 0.22);
+
+        const baseContact = isDark ? 0.62 : 0.34;
+        const basePenumbra = isDark ? 0.32 : 0.19;
+        materials.contact.uniforms.uOpacity.value = (baseContact - h * baseContact * 0.48) * s;
+        materials.penumbra.uniforms.uOpacity.value = (basePenumbra - h * basePenumbra * 0.36) * s;
+        materials.glow.uniforms.uStrength.value = s * (1 + energy * 0.45);
+        materials.glow.uniforms.uRimWeight.value = (isDark ? 0.11 : 0.1) + energy * 0.12;
       },
     }),
-    [materials],
+    [materials, isDark],
   );
 
   return (
-    <group position-y={y}>
-      <mesh rotation={FLAT} scale={[2.8, 2.8, 1]} material={materials.glow} renderOrder={1}>
+    <group ref={rootGroup} position-y={y}>
+      <mesh rotation={FLAT} scale={[2.9, 2.9, 1]} material={materials.glow} renderOrder={1}>
         <planeGeometry />
       </mesh>
       <group ref={shadowGroup} position-y={0.002}>

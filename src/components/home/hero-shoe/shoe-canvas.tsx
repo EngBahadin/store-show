@@ -2,36 +2,49 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { NeutralToneMapping, PerspectiveCamera, type Group } from "three";
+import {
+  NeutralToneMapping,
+  PerspectiveCamera,
+  type DirectionalLight,
+  type Group,
+} from "three";
 
+import { clamp, lerp } from "@/lib/hero-shoe/math";
 import type { BrandPalette } from "@/lib/hero-shoe/palette";
 import { QUALITY, type QualityTier } from "@/lib/hero-shoe/quality";
 import { ScrollVelocityTracker } from "@/lib/hero-shoe/scroll-velocity";
 import { ShoeMotion } from "@/lib/hero-shoe/shoe-motion";
-import { heroScrollProgress, type StageMetrics } from "@/lib/hero-shoe/stage-metrics";
+import {
+  heroExitProgress,
+  pageScrollProgress,
+  type StageMetrics,
+} from "@/lib/hero-shoe/stage-metrics";
 
+import { OrbitalRings, VelocityParticles, type AtmosphereHandle } from "./atmosphere";
 import { useSneaker } from "./sneaker";
 import { StageFloor, type StageFloorHandle } from "./stage-floor";
 import { StudioEnvironment } from "./studio-environment";
 
-/** Long-lens product photography: little perspective distortion. */
-const FOV = 26;
+const BASE_FOV = 26;
 const CAMERA_DISTANCE = 10;
 /** Floor height in model units (shoe normalised to length 1, centred). */
 const FLOOR_Y = -0.5;
-/**
- * The area the composition needs, in model units, fitted into the CSS stage:
- * shoe plus float headroom, floor pool and reflection.
- */
-const STAGE_FIT = { width: 1.3, height: 1.02, centerY: -0.12 };
+/** Composition footprint inside the opening hero stage box (model units). */
+const STAGE_FIT = { width: 1.28, height: 1.0, centerY: -0.1 };
 const MAX_DT = 1 / 20;
 
 export interface ShoeCanvasProps {
   metrics: RefObject<StageMetrics>;
-  /** Mirrors the composition for right-to-left layouts. */
+  /** Optional ambient radial glow element tracked behind the shoe (zero React re-renders). */
+  spotlightRef: RefObject<HTMLDivElement | null>;
+  /** Optional 2px cinema scroll-video timeline bar updated per frame. */
+  progressBarRef: RefObject<HTMLDivElement | null>;
+  /** Mirrors lateral choreography for right-to-left layouts (ku / ar). */
   dir: "ltr" | "rtl";
+  /** True when `.dark` theme is active on `<html>`. */
+  isDark: boolean;
   reducedMotion: boolean;
-  /** False while the hero is off screen: the loop is paused entirely. */
+  /** False while the browser tab is hidden: pauses the loop completely. */
   active: boolean;
   tier: QualityTier;
   palette: BrandPalette;
@@ -41,15 +54,35 @@ export interface ShoeCanvasProps {
 
 interface ExperienceProps {
   metrics: RefObject<StageMetrics>;
+  spotlightRef: RefObject<HTMLDivElement | null>;
+  progressBarRef: RefObject<HTMLDivElement | null>;
   mirror: 1 | -1;
+  isDark: boolean;
   reducedMotion: boolean;
+  active: boolean;
   reflection: boolean;
+  particleCount: number;
+  rings: boolean;
   palette: BrandPalette;
   onReady: () => void;
   onSlow: () => void;
 }
 
-function Experience({ metrics, mirror, reducedMotion, reflection, palette, onReady, onSlow }: ExperienceProps) {
+function Experience({
+  metrics,
+  spotlightRef,
+  progressBarRef,
+  mirror,
+  isDark,
+  reducedMotion,
+  active,
+  reflection,
+  particleCount,
+  rings,
+  palette,
+  onReady,
+  onSlow,
+}: ExperienceProps) {
   const sneaker = useSneaker(reflection);
   const get = useThree((s) => s.get);
   const invalidate = useThree((s) => s.invalidate);
@@ -63,11 +96,27 @@ function Experience({ metrics, mirror, reducedMotion, reflection, palette, onRea
   const reflectionFloat = useRef<Group>(null);
   const reflectionPivot = useRef<Group>(null);
   const floor = useRef<StageFloorHandle>(null);
+  const particlesRef = useRef<AtmosphereHandle>(null);
+  const ringsRef = useRef<AtmosphereHandle>(null);
+  const keyLight = useRef<DirectionalLight>(null);
+  const rimLight = useRef<DirectionalLight>(null);
+
   const ready = useRef(false);
   const perf = useRef({ time: 0, frames: 0, warmup: 2 });
 
-  // Compile every shader before the first visible frame (asynchronously where
-  // KHR_parallel_shader_compile exists), then fade in: no hitch on reveal.
+  // Snap to the current scroll offset on mount so reloading mid-page starts on frame.
+  useEffect(() => {
+    const m = metrics.current;
+    const sy = window.scrollY;
+    motion.snapProgress(pageScrollProgress(m, sy), heroExitProgress(m, sy));
+  }, [metrics, motion]);
+
+  // Reset velocity tracking whenever the tab resumes so pause gaps aren't treated as flicks.
+  useEffect(() => {
+    if (active) tracker.reset();
+  }, [active, tracker]);
+
+  // Compile all shaders before reveal to prevent a first-frame hitch.
   useEffect(() => {
     let cancelled = false;
     const { gl, scene, camera } = get();
@@ -84,40 +133,58 @@ function Experience({ metrics, mirror, reducedMotion, reflection, palette, onRea
     };
   }, [get, invalidate, onReady]);
 
-  // On-demand mode (reduced motion) only draws when asked: redraw on re-layout.
+  // Redraw on layout changes (and passive scroll when reduced motion uses on-demand mode).
   useEffect(() => {
     const listeners = metrics.current.listeners;
     const redraw = () => invalidate();
     listeners.add(redraw);
+    if (reducedMotion) {
+      window.addEventListener("scroll", redraw, { passive: true });
+    }
     return () => {
       listeners.delete(redraw);
+      if (reducedMotion) {
+        window.removeEventListener("scroll", redraw);
+      }
     };
-  }, [metrics, invalidate]);
+  }, [metrics, invalidate, reducedMotion]);
+
+  // Re-trigger one frame if theme changes in reduced-motion on-demand mode.
+  useEffect(() => {
+    invalidate();
+  }, [isDark, mirror, invalidate]);
 
   useFrame((state, delta) => {
     const m = metrics.current;
     if (m.width === 0 || m.height === 0) return;
-    const camera = state.camera as PerspectiveCamera;
-    const dt = Math.min(delta, MAX_DT);
 
-    // ---- Motion -----------------------------------------------------------
+    const camera = state.camera as PerspectiveCamera;
+    const dt = Math.min(Math.max(delta, 1 / 240), MAX_DT);
+
+    // ---- Scroll sampling (top ↔ bottom, slow vs fast) ---------------------
     const scrollY = window.scrollY;
-    const velocity = tracker.sample(scrollY, delta);
+    const vel = tracker.sample(scrollY, delta);
+    const rawProgress = pageScrollProgress(m, scrollY);
+    const rawHeroExit = heroExitProgress(m, scrollY);
+
     const pose = ready.current
       ? motion.update({
           dt,
-          velocity,
-          progress: heroScrollProgress(m, scrollY),
+          velocity: vel.velocity,
+          sustainedVelocity: vel.sustained,
+          acceleration: vel.acceleration,
+          progress: rawProgress,
+          heroExit: rawHeroExit,
           reducedMotion,
         })
-      : motion.pose;
+      : motion.rest(rawProgress, rawHeroExit);
 
-    // ---- Shoe + reflection ------------------------------------------------
-    // Right-to-left layouts get the mirror image of the LTR pose. It is made
-    // by rotation (yaw → π − yaw, roll → −roll) rather than a negative scale,
-    // so lettering on the sole and tongue never reads backwards.
+    // ---- Sneaker + mirrored floor reflection ------------------------------
+    // RTL mirrors by rotation (yaw → π − yaw, roll → −roll) rather than a
+    // negative X scale so sole/tongue marks never flip backwards.
     const yaw = mirror === 1 ? pose.yaw : Math.PI - pose.yaw;
     const roll = pose.roll * mirror;
+
     for (const [float, turn] of [
       [floatGroup.current, pivot.current],
       [reflectionFloat.current, reflectionPivot.current],
@@ -125,45 +192,135 @@ function Experience({ metrics, mirror, reducedMotion, reflection, palette, onRea
       if (!float || !turn) continue;
       float.position.y = pose.lift;
       turn.rotation.set(roll, yaw, pose.pitch);
-      turn.scale.setScalar(pose.scale);
     }
-    floor.current?.update(yaw, pose.lift);
 
-    // ---- Placement: fit the composition into the CSS stage ----------------
-    // px per world unit at the shoe's distance, then model units → px.
-    const pxPerUnit = m.height / (2 * CAMERA_DISTANCE * Math.tan((FOV * Math.PI) / 360));
-    const pxPerModel = Math.min(m.stageWidth / STAGE_FIT.width, m.stageHeight / STAGE_FIT.height);
-    const stageScale = pxPerModel / pxPerUnit;
+    floor.current?.update(yaw, pose.lift, pose.floorStrength, pose.energy);
+
+    // ---- Dynamic studio lighting ------------------------------------------
+    if (rimLight.current) {
+      rimLight.current.intensity = pose.rimIntensity * (isDark ? 1 : 0.85);
+      rimLight.current.position.set(
+        4 + Math.sin(pose.progress * Math.PI * 2) * 1.4,
+        2.4 + pose.sweep * 1.2,
+        -5,
+      );
+    }
+    if (keyLight.current) {
+      keyLight.current.intensity = (isDark ? 1.85 : 2.35) + pose.energy * 0.3;
+      keyLight.current.position.set(
+        -3 + Math.cos(pose.progress * Math.PI) * 1.1,
+        5.0,
+        4.2,
+      );
+    }
+
+    // ---- Placement: anchor to Hero at top, glide full-viewport below ------
+    const isCompact = m.width < 1024;
+    const latScale = isCompact ? 0.36 : 1.0;
+
+    const bgBasePx = isCompact
+      ? Math.min(m.width * 0.68, m.height * 0.44)
+      : Math.min(m.width * 0.48, m.height * 0.54);
+    const bgOriginX = m.width * (0.5 + pose.screenX * mirror * latScale);
+    const bgOriginY = m.height * (0.5 + pose.screenY);
+
+    let originX = bgOriginX;
+    let originY = bgOriginY;
+    let pxPerModel = bgBasePx * pose.scale;
+
+    if (m.hasHeroStage) {
+      const heroBasePx = Math.min(
+        m.heroStageWidth / STAGE_FIT.width,
+        m.heroStageHeight / STAGE_FIT.height,
+        m.width * 0.56,
+        m.height * 0.64,
+      );
+      const heroOriginX = m.heroStageX;
+      const heroOriginY = clamp(
+        m.heroStageDocY - scrollY + STAGE_FIT.centerY * heroBasePx,
+        m.height * 0.18,
+        m.height * 0.86,
+      );
+      const b = pose.heroBlend;
+      originX = lerp(heroOriginX, bgOriginX, b);
+      originY = lerp(heroOriginY, bgOriginY, b);
+      pxPerModel = lerp(heroBasePx, bgBasePx, b) * pose.scale;
+    }
+
+    const pxPerUnit =
+      m.height / (2 * CAMERA_DISTANCE * Math.tan((pose.fov * Math.PI) / 360));
+    const stageScale = Math.max(0.01, pxPerModel / pxPerUnit);
     rig.current?.scale.setScalar(stageScale);
 
     sneaker.setReflectionFloor(FLOOR_Y * stageScale, 0.28 * stageScale);
+    sneaker.setReflectionOpacity((isDark ? 0.2 : 0.085) * pose.floorStrength);
 
-    // Lens shift puts the shoe's centre on the stage element; scroll progress
-    // drifts it gently toward the middle of the hero and lets it lag behind
-    // the page (parallax), all in screen space so the orbit stays centred.
-    const towardCenter = Math.sign(m.width / 2 - m.stageX);
-    const originX = m.stageX + towardCenter * pose.progress * 0.07 * m.stageWidth;
-    const originY = m.stageY + STAGE_FIT.centerY * pxPerModel + pose.progress * 0.12 * m.stageHeight;
-    camera.setViewOffset(m.width, m.height, m.width / 2 - originX, m.height / 2 - originY, m.width, m.height);
+    // Update FOV + screen-space lens shift in a single projection matrix rebuild.
+    camera.fov = pose.fov;
+    camera.setViewOffset(
+      m.width,
+      m.height,
+      m.width / 2 - originX,
+      m.height / 2 - originY,
+      m.width,
+      m.height,
+    );
 
-    // ---- Camera orbit -------------------------------------------------------
+    // ---- Camera orbit -----------------------------------------------------
     const r = CAMERA_DISTANCE * pose.camDistance;
     const az = pose.camAzimuth * mirror;
     const el = pose.camElevation;
-    camera.position.set(r * Math.cos(el) * Math.sin(az), r * Math.sin(el), r * Math.cos(el) * Math.cos(az));
+    camera.position.set(
+      r * Math.cos(el) * Math.sin(az),
+      r * Math.sin(el),
+      r * Math.cos(el) * Math.cos(az),
+    );
     camera.lookAt(0, 0, 0);
 
-    // ---- Adaptive quality: step down if frames are consistently slow ------
+    // ---- Secondary 3D atmosphere (rings + velocity streaks) ---------------
+    if (!reducedMotion) {
+      const atmo = {
+        dt,
+        time: pose.time,
+        velocity: vel.sustained,
+        energy: pose.energy,
+        sweep: pose.sweep,
+        spinRate: pose.spinRate,
+        progress: pose.progress,
+        mirror,
+      };
+      particlesRef.current?.update(atmo);
+      ringsRef.current?.update(atmo);
+    }
+
+    // ---- Synced CSS studio spotlight & cinema progress bar ----------------
+    const spot = spotlightRef.current;
+    if (spot) {
+      const spotScale = (isCompact ? 0.82 : 1.0) * (1 + pose.energy * 0.34);
+      spot.style.transform = `translate3d(${originX.toFixed(1)}px, ${originY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${spotScale.toFixed(3)})`;
+      spot.style.opacity = (
+        (isDark ? 0.42 : 0.24) +
+        pose.energy * (isDark ? 0.36 : 0.22)
+      ).toFixed(3);
+    }
+
+    const bar = progressBarRef.current;
+    if (bar) {
+      bar.style.transform = `scaleX(${pose.progress.toFixed(4)})`;
+      bar.style.opacity = (0.45 + pose.energy * 0.55).toFixed(3);
+    }
+
+    // ---- Adaptive frame-rate governor -------------------------------------
     if (!ready.current || reducedMotion || delta > 0.2) return;
     const p = perf.current;
     p.time += delta;
     p.frames++;
-    if (p.time >= 2) {
+    if (p.time >= 2.2) {
       const fps = p.frames / p.time;
       p.time = 0;
       p.frames = 0;
       if (p.warmup > 0) p.warmup--;
-      else if (fps < 45) {
+      else if (fps < 42) {
         p.warmup = 1;
         onSlow();
       }
@@ -172,15 +329,65 @@ function Experience({ metrics, mirror, reducedMotion, reflection, palette, onRea
 
   return (
     <>
-      <StudioEnvironment accent={palette.red} ink={palette.ink} />
+      <StudioEnvironment
+        accent={palette.red}
+        ink={palette.ink}
+        paper={palette.paper}
+        isDark={isDark}
+      />
+
+      {!reducedMotion && particleCount > 0 && (
+        <VelocityParticles
+          ref={particlesRef}
+          count={particleCount}
+          accent={palette.red}
+          ink={palette.ink}
+          paper={palette.paper}
+          isDark={isDark}
+        />
+      )}
+
       <group ref={rig}>
-        {/* Key from the reading side, red rim from behind the shoe toward the
-            hero's existing red glow; the light rig mirrors with the layout. */}
+        {/* Directional studio lights mirror with LTR/RTL layout. */}
         <group scale-x={mirror}>
-          <directionalLight position={[-3, 5, 4]} intensity={1.8} color={palette.paper} />
-          <directionalLight position={[4, 2.5, -5]} intensity={2.5} color={palette.red} />
+          <directionalLight
+            ref={keyLight}
+            position={[-3, 5, 4.2]}
+            intensity={isDark ? 1.85 : 2.35}
+            color={palette.paper}
+          />
+          <directionalLight
+            ref={rimLight}
+            position={[4, 2.4, -5]}
+            intensity={isDark ? 2.6 : 2.2}
+            color={palette.red}
+          />
+          {!isDark && (
+            <directionalLight
+              position={[3.5, -2.5, 3.5]}
+              intensity={0.75}
+              color="#ffffff"
+            />
+          )}
         </group>
-        <hemisphereLight args={[palette.paper, palette.ink, 0.35]} />
+
+        <hemisphereLight
+          args={[
+            palette.paper,
+            isDark ? palette.ink : "#d9d6cf",
+            isDark ? 0.38 : 0.82,
+          ]}
+        />
+
+        {!reducedMotion && rings && (
+          <OrbitalRings
+            ref={ringsRef}
+            accent={palette.red}
+            ink={palette.ink}
+            paper={palette.paper}
+            isDark={isDark}
+          />
+        )}
 
         <group ref={floatGroup}>
           <group ref={pivot} rotation-order="YZX">
@@ -189,7 +396,6 @@ function Experience({ metrics, mirror, reducedMotion, reflection, palette, onRea
         </group>
 
         {sneaker.reflection && (
-          // Mirror image about the floor plane.
           <group position-y={FLOOR_Y * 2} scale-y={-1}>
             <group ref={reflectionFloat}>
               <group ref={reflectionPivot} rotation-order="YZX">
@@ -199,16 +405,25 @@ function Experience({ metrics, mirror, reducedMotion, reflection, palette, onRea
           </group>
         )}
 
-        <StageFloor ref={floor} y={FLOOR_Y} core={palette.paper} rim={palette.red} />
+        <StageFloor
+          ref={floor}
+          y={FLOOR_Y}
+          core={palette.paper}
+          rim={palette.red}
+          isDark={isDark}
+        />
       </group>
     </>
   );
 }
 
-/** Default export so the page can `next/dynamic` it: three.js loads lazily. */
+/** Default export so `HomeShoeBackdrop` can `next/dynamic` it off the SSR bundle. */
 export default function ShoeCanvas({
   metrics,
+  spotlightRef,
+  progressBarRef,
   dir,
+  isDark,
   reducedMotion,
   active,
   tier,
@@ -217,18 +432,26 @@ export default function ShoeCanvas({
   onError,
 }: ShoeCanvasProps) {
   const settings = QUALITY[tier];
-  const [quality, setQuality] = useState({ maxDpr: settings.dpr[1], reflection: settings.reflection });
+  const [quality, setQuality] = useState({
+    maxDpr: settings.dpr[1],
+    particles: settings.particles,
+    rings: settings.rings,
+    reflection: settings.reflection,
+  });
 
-  // Called by the frame-rate governor: lower the resolution first, then drop
-  // the reflection; past that there is nothing left worth cutting.
+  // Step down cost gradually if real-world FPS stays below 42.
   const onSlow = useCallback(
     () =>
       setQuality((q) =>
         q.maxDpr > 1
           ? { ...q, maxDpr: Math.max(1, q.maxDpr - 0.25) }
-          : q.reflection
-            ? { ...q, reflection: false }
-            : q,
+          : q.particles > 0
+            ? { ...q, particles: 0 }
+            : q.rings
+              ? { ...q, rings: false }
+              : q.reflection
+                ? { ...q, reflection: false }
+                : q,
       ),
     [],
   );
@@ -237,17 +460,15 @@ export default function ShoeCanvas({
     <Canvas
       aria-hidden
       dpr={[settings.dpr[0], quality.maxDpr]}
-      frameloop={reducedMotion ? "demand" : active ? "always" : "never"}
-      camera={{ fov: FOV, near: 0.1, far: 60, position: [0, 1.5, CAMERA_DISTANCE] }}
+      frameloop={!active ? "never" : reducedMotion ? "demand" : "always"}
+      camera={{ fov: BASE_FOV, near: 0.1, far: 60, position: [0, 1.5, CAMERA_DISTANCE] }}
       gl={{
         alpha: true,
         antialias: settings.antialias,
-        powerPreference: "default",
+        powerPreference: "high-performance",
         toneMapping: NeutralToneMapping,
-        toneMappingExposure: 1.05,
+        toneMappingExposure: isDark ? 1.08 : 1.12,
       }}
-      // No pointer interaction in this scene: skip R3F's scroll-time
-      // re-measuring and let clicks fall through to the hero content.
       resize={{ scroll: false }}
       style={{ pointerEvents: "none" }}
       onCreated={({ gl }) => {
@@ -260,9 +481,15 @@ export default function ShoeCanvas({
       <Suspense fallback={null}>
         <Experience
           metrics={metrics}
+          spotlightRef={spotlightRef}
+          progressBarRef={progressBarRef}
           mirror={dir === "rtl" ? -1 : 1}
+          isDark={isDark}
           reducedMotion={reducedMotion}
+          active={active}
           reflection={quality.reflection}
+          particleCount={quality.particles}
+          rings={quality.rings}
           palette={palette}
           onReady={onReady}
           onSlow={onSlow}

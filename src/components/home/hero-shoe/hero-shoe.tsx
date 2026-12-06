@@ -8,6 +8,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -16,17 +17,17 @@ import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { preloadSneakerModel } from "@/lib/hero-shoe/assets";
 import { readBrandPalette, type BrandPalette } from "@/lib/hero-shoe/palette";
 import {
-  canUseWebGL,
   detectQualityTier,
   prefersSaveData,
+  probeWebGL,
   type QualityTier,
 } from "@/lib/hero-shoe/quality";
 import { createStageMetrics, measureStage } from "@/lib/hero-shoe/stage-metrics";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
-// three.js + react-three-fiber live in their own chunk, fetched only on the
-// client, after hydration, once the browser is idle.
+// three.js + react-three-fiber live in their own lazy client chunk so SSR and
+// initial HTML paint stay instant.
 const ShoeCanvas = dynamic(() => import("./shoe-canvas"), { ssr: false });
 
 /** A failed model load or WebGL error must never take the homepage down. */
@@ -49,62 +50,120 @@ class SceneBoundary extends Component<
   }
 }
 
+function subscribeDarkClass(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+  return () => observer.disconnect();
+}
+
+/** Tracks `next-themes`'s `.dark` class without hydration mismatch. */
+function useIsDarkTheme(): boolean {
+  return useSyncExternalStore(
+    subscribeDarkClass,
+    () => document.documentElement.classList.contains("dark"),
+    () => false,
+  );
+}
+
+function subscribeVisibility(onChange: () => void) {
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+}
+
+function useTabVisible(): boolean {
+  return useSyncExternalStore(
+    subscribeVisibility,
+    () => !document.hidden,
+    () => true,
+  );
+}
+
 type Status = "pending" | "loading" | "ready" | "unavailable";
 
-interface HeroShoeProps {
-  /** The hero section: the canvas covers it, scroll progress is measured on it. */
+export interface HomeShoeBackdropProps {
+  /** Wrapper holding all homepage sections, used to compute 0 → 1 scroll progress. */
+  pageRef: RefObject<HTMLElement | null>;
+  /** Opening hero section, used to blend out of the hero stage on scroll. */
   heroRef: RefObject<HTMLElement | null>;
+  /** Empty responsive slot inside the hero where the sneaker starts at scrollY = 0. */
+  heroStageRef: RefObject<HTMLDivElement | null>;
 }
 
 /**
- * The homepage hero's 3D sneaker. Renders two layers into the hero:
- *  - a canvas covering the whole hero, behind the copy (z-1 < z-10), and
- *  - an empty "stage" box that CSS positions: beside the copy from `lg` up
- *    (logical `end-0`, so it mirrors in Kurdish/Arabic), below it on smaller
- *    screens. The scene lens-shifts its camera so the shoe stands there.
- * Without WebGL, with Save-Data, or on any error the hero simply keeps its
- * original look.
+ * Full-page, scroll-choreographed 3D sneaker video backdrop (`fixed inset-0 z-0`).
+ *
+ * Plays continuously behind every section of the homepage:
+ *  - Anchors cleanly in the hero stage at `scrollY = 0` (mirrored in ku/ar RTL).
+ *  - Scrubs forward (top → bottom) and backward (bottom → top) across 8 camera shots.
+ *  - Separates slow careful scrolling (silky frame scrubbing) from fast flicks
+ *    (signed flywheel spin, aerodynamic bank, FOV speed-zoom, red rim flare,
+ *    and directional velocity streaks).
+ *  - Adapts lighting, floor reflection & studio ambience to light and dark modes.
+ *  - Respects `prefers-reduced-motion`, `Save-Data`, hidden tabs, and low-end GPUs.
  */
-export const HeroShoe = memo(function HeroShoe({ heroRef }: HeroShoeProps) {
+export const HomeShoeBackdrop = memo(function HomeShoeBackdrop({
+  pageRef,
+  heroRef,
+  heroStageRef,
+}: HomeShoeBackdropProps) {
   const { dir } = useI18n();
   const reducedMotion = usePrefersReducedMotion();
-  const stageRef = useRef<HTMLDivElement>(null);
+  const isDark = useIsDarkTheme();
+  const tabVisible = useTabVisible();
+
   const metrics = useRef(createStageMetrics());
+  const spotlightRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+
   const [status, setStatus] = useState<Status>("pending");
-  const [device, setDevice] = useState<{ tier: QualityTier; palette: BrandPalette } | null>(null);
-  const [inView, setInView] = useState(true);
+  const [device, setDevice] = useState<{ tier: QualityTier; palette: BrandPalette } | null>(
+    null,
+  );
 
   // Capability check + lazy start, off the critical path.
   useEffect(() => {
     const start = () => {
-      if (prefersSaveData() || !canUseWebGL()) {
+      if (prefersSaveData()) {
+        setStatus("unavailable");
+        return;
+      }
+      const probe = probeWebGL();
+      if (!probe.supported) {
         setStatus("unavailable");
         return;
       }
       preloadSneakerModel();
-      setDevice({ tier: detectQualityTier(), palette: readBrandPalette() });
+      setDevice({
+        tier: detectQualityTier(probe.hardware),
+        palette: readBrandPalette(),
+      });
       setStatus("loading");
     };
-    // Safari has no requestIdleCallback; a short timeout is the fallback.
+
     if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(start, { timeout: 1200 });
+      const id = window.requestIdleCallback(start, { timeout: 900 });
       return () => window.cancelIdleCallback(id);
     }
-    const id = setTimeout(start, 200);
+    const id = setTimeout(start, 120);
     return () => clearTimeout(id);
   }, []);
 
-  // Layout → stage metrics, kept outside React state (read every frame).
+  // Measure viewport, hero anchor slot, and full-page scroll span without re-rendering React.
   useEffect(() => {
-    const hero = heroRef.current;
-    const stage = stageRef.current;
-    if (!hero || !stage) return;
     const m = metrics.current;
-    const measure = () => measureStage(m, hero, stage);
+    const measure = () =>
+      measureStage(m, pageRef.current, heroRef.current, heroStageRef.current);
+
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(hero);
-    observer.observe(stage);
+    if (pageRef.current) observer.observe(pageRef.current);
+    if (heroRef.current) observer.observe(heroRef.current);
+    if (heroStageRef.current) observer.observe(heroStageRef.current);
+    observer.observe(document.documentElement);
+
     window.addEventListener("resize", measure);
     let alive = true;
     document.fonts?.ready.then(() => alive && measure());
@@ -113,18 +172,7 @@ export const HeroShoe = memo(function HeroShoe({ heroRef }: HeroShoeProps) {
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [heroRef]);
-
-  // Pause rendering entirely while the hero is off screen.
-  useEffect(() => {
-    const hero = heroRef.current;
-    if (!hero) return;
-    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), {
-      rootMargin: "80px 0px",
-    });
-    observer.observe(hero);
-    return () => observer.disconnect();
-  }, [heroRef]);
+  }, [pageRef, heroRef, heroStageRef]);
 
   const onReady = useCallback(() => setStatus("ready"), []);
   const onError = useCallback(() => setStatus("unavailable"), []);
@@ -134,48 +182,83 @@ export const HeroShoe = memo(function HeroShoe({ heroRef }: HeroShoeProps) {
 
   return (
     <>
+      {/* Fixed full-viewport 3D studio stage sitting behind all homepage sections */}
       <div
-        ref={stageRef}
-        aria-hidden
-        className={cn(
-          "pointer-events-none relative z-0 mt-8 h-64 sm:h-80 md:h-88",
-          "lg:absolute lg:inset-y-0 lg:inset-e-4 lg:mt-0 lg:h-auto lg:w-[42%] xl:w-[44%]",
-          status === "unavailable" && "hidden",
-        )}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none transition-colors duration-500 bg-[#F3F2EE] dark:bg-[#060608]"
       >
-        {/* Brand-red halo the shoe floats in front of. */}
-        <div className="absolute inset-[16%] rounded-full bg-raven-red/15 blur-3xl" />
-        {/* Loading: a quiet pulse where the shoe will appear. */}
+        {/* Subtle studio cove gradient vignette */}
         <div
           className={cn(
-            "absolute inset-0 grid place-items-center transition-opacity duration-700",
-            ready ? "opacity-0" : "opacity-100",
+            "absolute inset-0 transition-opacity duration-500",
+            "bg-[radial-gradient(ellipse_90%_75%_at_50%_40%,rgba(255,255,255,0.85)_0%,rgba(232,229,223,0.45)_62%,rgba(214,210,203,0.55)_100%)]",
+            "dark:bg-[radial-gradient(ellipse_90%_75%_at_50%_40%,rgba(24,24,27,0.55)_0%,rgba(6,6,8,0.92)_68%,rgba(0,0,0,1)_100%)]",
           )}
-        >
-          <div className="h-14 w-14 rounded-full border border-white/20 animate-rvpulse motion-reduce:animate-none" />
-        </div>
+        />
+
+        {/* Subtle architectural studio grid for depth parallax */}
+        <div
+          className="absolute inset-0 opacity-[0.032] dark:opacity-[0.045]"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, currentColor 1px, transparent 1px), linear-gradient(to bottom, currentColor 1px, transparent 1px)",
+            backgroundSize: "72px 72px",
+          }}
+        />
+
+        {/* Volumetric brand-red spotlight tracking the sneaker's live screen position */}
+        <div
+          ref={spotlightRef}
+          className="absolute top-0 left-0 h-[34rem] w-[34rem] sm:h-[44rem] sm:w-[44rem] rounded-full will-change-transform blur-3xl"
+          style={{
+            transform: "translate3d(72vw, 46vh, 0) translate(-50%, -50%)",
+            opacity: isDark ? 0.36 : 0.2,
+            background:
+              "radial-gradient(circle, rgba(224,27,36,0.42) 0%, rgba(224,27,36,0.14) 38%, rgba(224,27,36,0) 72%)",
+          }}
+        />
+
+        {/* Quiet ambient secondary glow anchoring the opposite corner */}
+        <div className="absolute -bottom-32 -start-24 h-80 w-80 rounded-full bg-[#E01B24]/8 dark:bg-[#E01B24]/14 blur-3xl" />
+
+        {/* Live 3D sneaker WebGL canvas */}
+        {mounted && (
+          <div
+            className={cn(
+              "absolute inset-0 transition-opacity duration-1000 ease-out",
+              ready ? "opacity-100" : "opacity-0",
+            )}
+          >
+            <SceneBoundary onError={onError}>
+              <ShoeCanvas
+                metrics={metrics}
+                spotlightRef={spotlightRef}
+                progressBarRef={progressBarRef}
+                dir={dir}
+                isDark={isDark}
+                reducedMotion={reducedMotion}
+                active={tabVisible}
+                tier={device.tier}
+                palette={device.palette}
+                onReady={onReady}
+                onError={onError}
+              />
+            </SceneBoundary>
+          </div>
+        )}
       </div>
 
-      {mounted && (
+      {/* Razor-thin cinema scroll-video timeline indicator right under the sticky header */}
+      {ready && (
         <div
-          aria-hidden
-          className={cn(
-            "pointer-events-none absolute inset-0 z-1 transition-opacity duration-1000 ease-out",
-            ready ? "opacity-100" : "opacity-0",
-          )}
+          aria-hidden="true"
+          className="pointer-events-none fixed top-16 inset-x-0 z-30 h-[2px] bg-foreground/[0.06] dark:bg-white/[0.06]"
         >
-          <SceneBoundary onError={onError}>
-            <ShoeCanvas
-              metrics={metrics}
-              dir={dir}
-              reducedMotion={reducedMotion}
-              active={inView}
-              tier={device.tier}
-              palette={device.palette}
-              onReady={onReady}
-              onError={onError}
-            />
-          </SceneBoundary>
+          <div
+            ref={progressBarRef}
+            className="h-full w-full bg-[#E01B24] will-change-transform ltr:origin-left rtl:origin-right shadow-[0_0_10px_rgba(224,27,36,0.65)]"
+            style={{ transform: "scaleX(0)", opacity: 0.45 }}
+          />
         </div>
       )}
     </>

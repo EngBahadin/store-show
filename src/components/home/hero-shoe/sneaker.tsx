@@ -27,6 +27,8 @@ export interface SneakerModel {
   reflection: Object3D | null;
   /** World-space floor height and the distance over which the reflection fades. */
   setReflectionFloor(floorY: number, fadeDistance: number): void;
+  /** Modulates reflection opacity during aerial shots and theme switches. */
+  setReflectionOpacity(opacity: number): void;
 }
 
 /** Normalisation is computed once per loaded asset and reused on remounts. */
@@ -75,6 +77,7 @@ function buildSneaker(gltf: GLTF, maxAnisotropy: number, withReflection: boolean
     uFloorY: { value: 0 },
     uFadeDistance: { value: 1 },
   };
+  const reflectionMaterials: MeshStandardMaterial[] = [];
 
   let reflection: Object3D | null = null;
   if (withReflection) {
@@ -112,6 +115,7 @@ function buildSneaker(gltf: GLTF, maxAnisotropy: number, withReflection: boolean
       mesh.material = material;
       mesh.renderOrder = 2;
       owned.push(material);
+      reflectionMaterials.push(material);
     });
   }
 
@@ -121,6 +125,12 @@ function buildSneaker(gltf: GLTF, maxAnisotropy: number, withReflection: boolean
     setReflectionFloor(floorY, fadeDistance) {
       reflectionUniforms.uFloorY.value = floorY;
       reflectionUniforms.uFadeDistance.value = fadeDistance;
+    },
+    setReflectionOpacity(opacity) {
+      for (let i = 0; i < reflectionMaterials.length; i++) {
+        reflectionMaterials[i].opacity = opacity;
+      }
+      if (reflection) reflection.visible = opacity > 0.004;
     },
   };
   return { model, owned };
