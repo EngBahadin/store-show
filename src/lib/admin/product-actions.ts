@@ -4,22 +4,16 @@ import { useCallback } from "react";
 
 import type { BrandId, CategoryId, Gender, Product } from "@/data/products";
 import type { Locale } from "@/lib/i18n/config";
-import { site } from "@/lib/site";
 import { useSeller } from "@/lib/store/seller-store";
 
 import { logActivity, useStock, type StockChange } from "./stores";
 
-/** One EU size and how many pairs of it each branch holds. */
-export type SizeRow = { size: number; pairs: Record<string, number> };
+/** One EU size and how many pairs of it are on hand. */
+export type SizeRow = { size: number; pairs: number };
 
 export const SIZE_CHOICES = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48];
 
-export function emptyPairs(fill = 0): Record<string, number> {
-  return Object.fromEntries(site.branches.map((b) => [b.id, fill]));
-}
-
-export const rowTotal = (row: SizeRow) =>
-  site.branches.reduce((sum, b) => sum + (row.pairs[b.id] ?? 0), 0);
+export const rowTotal = (row: SizeRow) => row.pairs;
 
 /** Everything the product forms collect, apart from stock. */
 export type ProductInput = {
@@ -67,26 +61,21 @@ function localized(text: string, fallback: Record<Locale, string>): Record<Local
 const sortedRows = (rows: SizeRow[]) => [...rows].sort((x, y) => x.size - y.size);
 
 /**
- * Creating and saving products together with their per-size, per-branch pair
+ * Creating and saving products together with their per-size pair
  * counts. Stock changes are applied first and the product fields last, so the
  * form's size list is what ends up on the product.
  */
 export function useProductActions() {
   const { products, addProduct, updateProduct } = useSeller();
-  const { applyStock, qtyOfBranch } = useStock();
+  const { applyStock, qtyOf } = useStock();
 
   /** The current pairs of every size of a product, ready for the size editor. */
   const rowsOf = useCallback(
     (product: Product): SizeRow[] =>
       sortedRows(
-        product.sizes.map((size) => ({
-          size,
-          pairs: Object.fromEntries(
-            site.branches.map((b) => [b.id, qtyOfBranch(product, size, b.id)]),
-          ),
-        })),
+        product.sizes.map((size) => ({ size, pairs: qtyOf(product, size) })),
       ),
-    [qtyOfBranch],
+    [qtyOf],
   );
 
   const createProduct = (input: ProductInput, rows: SizeRow[]): Product => {
@@ -131,17 +120,14 @@ export function useProductActions() {
     // Every size starts from zero, so each count is logged as received stock.
     const blank = { ...product, soldOutSizes: [...sizes] };
     applyStock(
-      ordered.flatMap((row) =>
-        site.branches.map(
-          (b): StockChange => ({
-            product: blank,
-            size: row.size,
-            branchId: b.id,
-            qty: row.pairs[b.id] ?? 0,
-            reason: "restock",
-            note: product.code,
-          }),
-        ),
+      ordered.map(
+        (row): StockChange => ({
+          product: blank,
+          size: row.size,
+          qty: row.pairs,
+          reason: "restock",
+          note: product.code,
+        }),
       ),
     );
     logActivity({ module: "products", action: "create", target: product.name, targetId: slug });
@@ -162,29 +148,23 @@ export function useProductActions() {
     // Every cell is sent as an absolute count; applyStock only logs real changes.
     // Removed sizes are emptied first so they don't reappear if added back later.
     applyStock([
-      ...removed.flatMap((size) =>
-        site.branches.map(
-          (b): StockChange => ({
-            product: original,
-            size,
-            branchId: b.id,
-            qty: 0,
-            reason: "correction",
-            note: input.code,
-          }),
-        ),
+      ...removed.map(
+        (size): StockChange => ({
+          product: original,
+          size,
+          qty: 0,
+          reason: "correction",
+          note: input.code,
+        }),
       ),
-      ...ordered.flatMap((row) =>
-        site.branches.map(
-          (b): StockChange => ({
-            product: original,
-            size: row.size,
-            branchId: b.id,
-            qty: row.pairs[b.id] ?? 0,
-            reason: "correction",
-            note: input.code,
-          }),
-        ),
+      ...ordered.map(
+        (row): StockChange => ({
+          product: original,
+          size: row.size,
+          qty: row.pairs,
+          reason: "correction",
+          note: input.code,
+        }),
       ),
     ]);
 

@@ -13,7 +13,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   UserCog,
-  Users,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -81,7 +80,6 @@ const groups: { label: keyof AdminDict["nav"] | null; items: NavItem[] }[] = [
       { key: "sale", path: "/admin/sale/", icon: ReceiptText, module: "sale" },
       { key: "orders", path: "/admin/orders/", icon: ShoppingBag, module: "orders" },
       { key: "returns", path: "/admin/returns/", icon: ArrowLeftRight, module: "returns" },
-      { key: "customers", path: "/admin/customers/", icon: Users, module: "customers" },
     ],
   },
   {

@@ -1,12 +1,11 @@
 "use client";
 
-import { Info, MapPin, PackagePlus } from "lucide-react";
+import { Info, PackagePlus } from "lucide-react";
 import Image from "next/image";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { DataTable, type Column } from "@/components/admin/data-table";
-import { branchLabel } from "@/components/admin/sale-history";
 import {
   ConfirmDialog,
   EmptyRows,
@@ -25,19 +24,10 @@ import {
   Toolbar,
 } from "@/components/admin/ui";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { productImage, type Product } from "@/data/products";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import {
-  DEFAULT_BRANCH_ID,
   LOW_STOCK,
   logActivity,
   useSession,
@@ -46,7 +36,6 @@ import {
 import { createLocalSource } from "@/lib/admin/table-query";
 import type { StockMovement, StockReason } from "@/lib/admin/types";
 import { useServerTable } from "@/lib/admin/use-server-table";
-import { site } from "@/lib/site";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +44,6 @@ type Draft = {
   mode: "receive" | "adjust";
   slug: string;
   size: number | null;
-  branchId: string;
 };
 
 const ALL_SIZES = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48];
@@ -72,7 +60,7 @@ export default function StockPage() {
   const { can } = useSession();
   const { products } = useSeller();
   const stock = useStock();
-  const { qtyOf, qtyOfBranch, totalOf, totalOfBranch } = stock;
+  const { qtyOf, totalOf } = stock;
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState<{
@@ -81,31 +69,20 @@ export default function StockPage() {
   } | null>(null);
   const [clearing, setClearing] = useState(false);
 
-  const [branchFilter, setBranchFilter] = useState<string>("all");
-
-  const getSizeQty = (p: Product, s: number) =>
-    branchFilter === "all" ? qtyOf(p, s) : qtyOfBranch(p, s, branchFilter);
-
-  const getProductTotal = (p: Product) =>
-    branchFilter === "all" ? totalOf(p) : totalOfBranch(p, branchFilter);
-
   const summary = useMemo(() => {
     let pairs = 0;
     let low = 0;
     let out = 0;
     for (const p of products) {
       for (const s of p.sizes) {
-        const q =
-          branchFilter === "all"
-            ? qtyOf(p, s)
-            : qtyOfBranch(p, s, branchFilter);
+        const q = qtyOf(p, s);
         pairs += q;
         if (q === 0) out++;
         else if (q <= LOW_STOCK) low++;
       }
     }
     return { pairs, low, out };
-  }, [products, branchFilter, qtyOf, qtyOfBranch]);
+  }, [products, qtyOf]);
 
   const source = useMemo(
     () =>
@@ -113,10 +90,7 @@ export default function StockPage() {
         searchText: (p) => `${p.name} ${p.code}`,
         filters: {
           level: (p, value) => {
-            const read = (s: number) =>
-              branchFilter === "all"
-                ? qtyOf(p, s)
-                : qtyOfBranch(p, s, branchFilter);
+            const read = (s: number) => qtyOf(p, s);
             return value === "low"
               ? p.sizes.some((s) => read(s) > 0 && read(s) <= LOW_STOCK)
               : value === "out"
@@ -126,13 +100,10 @@ export default function StockPage() {
         },
         sorters: {
           product: (p) => p.name,
-          total: (p) =>
-            branchFilter === "all"
-              ? totalOf(p)
-              : totalOfBranch(p, branchFilter),
+          total: (p) => totalOf(p),
         },
       }),
-    [products, branchFilter, qtyOf, qtyOfBranch, totalOf, totalOfBranch],
+    [products, qtyOf, totalOf],
   );
   const table = useServerTable({ source, filterKeys: ["level"] });
   const filter = (table.query.filters.level ?? "all") as Filter;
@@ -141,33 +112,18 @@ export default function StockPage() {
     () => new Map(products.map((p) => [p.slug, p])),
     [products],
   );
-  const visibleMovements = useMemo(
-    () =>
-      branchFilter === "all"
-        ? stock.movements
-        : stock.movements.filter(
-            (m) => (m.branchId ?? DEFAULT_BRANCH_ID) === branchFilter,
-          ),
-    [stock.movements, branchFilter],
-  );
   const logSource = useMemo(
     () =>
-      createLocalSource(visibleMovements, {
+      createLocalSource(stock.movements, {
         sorters: {
           date: (m) => m.createdAt,
           product: (m) => productBySlug.get(m.slug)?.name ?? m.slug,
-          branch: (m) =>
-            branchLabel(
-              m.branchId ?? DEFAULT_BRANCH_ID,
-              m.branchId ?? "",
-              locale,
-            ),
           size: (m) => m.size,
           delta: (m) => m.delta,
           reason: (m) => a.stock.reasons[m.reason],
         },
       }),
-    [visibleMovements, productBySlug, locale, a],
+    [stock.movements, productBySlug, a],
   );
   const log = useServerTable({
     source: logSource,
@@ -180,8 +136,6 @@ export default function StockPage() {
 
   const canAdjust = can("stock", "edit");
   const bySlug = new Map(products.map((p) => [p.slug, p]));
-  const activeBranchForDraft =
-    branchFilter === "all" ? DEFAULT_BRANCH_ID : branchFilter;
 
   const columns: Column<Product>[] = [
     {
@@ -215,7 +169,7 @@ export default function StockPage() {
       cell: (p) => (
         <div className="flex flex-wrap gap-1.5 min-w-[220px]">
           {p.sizes.map((s) => {
-            const q = getSizeQty(p, s);
+            const q = qtyOf(p, s);
             const state = q === 0 ? "out" : q <= LOW_STOCK ? "low" : "ok";
             return (
               <Button
@@ -228,7 +182,6 @@ export default function StockPage() {
                     mode: "adjust",
                     slug: p.slug,
                     size: s,
-                    branchId: activeBranchForDraft,
                   })
                 }
                 title={
@@ -270,7 +223,7 @@ export default function StockPage() {
       sortable: true,
       cell: (p) => (
         <span className="font-extrabold tabular-nums">
-          {getProductTotal(p)}
+          {totalOf(p)}
         </span>
       ),
     },
@@ -288,7 +241,6 @@ export default function StockPage() {
                   mode: "receive",
                   slug: p.slug,
                   size: null,
-                  branchId: activeBranchForDraft,
                 })
               }
             >
@@ -322,26 +274,6 @@ export default function StockPage() {
         <span className="font-semibold">
           {bySlug.get(m.slug)?.name ?? m.slug}
         </span>
-      ),
-    },
-    {
-      key: "branch",
-      header: a.stock.branch,
-      label: a.stock.branch,
-      sortable: true,
-      hideBelow: "sm",
-      cell: (m) => (
-        <Badge
-          variant="outline"
-          className="gap-1 font-normal whitespace-nowrap"
-        >
-          <MapPin className="size-3 text-muted-foreground" />
-          {branchLabel(
-            m.branchId ?? DEFAULT_BRANCH_ID,
-            m.branchId ?? "",
-            locale,
-          )}
-        </Badge>
       ),
     },
     {
@@ -410,7 +342,6 @@ export default function StockPage() {
                   mode: "receive",
                   slug: products[0].slug,
                   size: null,
-                  branchId: activeBranchForDraft,
                 })
               }
             >
@@ -422,15 +353,7 @@ export default function StockPage() {
       />
 
       <div className="grid grid-cols-3 gap-3">
-        <StatCard
-          label={a.stock.totalPairs}
-          value={summary.pairs}
-          hint={
-            branchFilter === "all"
-              ? a.stock.allBranches
-              : branchLabel(branchFilter, branchFilter, locale)
-          }
-        />
+        <StatCard label={a.stock.totalPairs} value={summary.pairs} />
         <StatCard
           label={a.stock.lowSizes}
           value={summary.low}
@@ -449,39 +372,7 @@ export default function StockPage() {
             { id: "out", label: a.stock.out },
           ]}
         />
-        <div className="flex flex-wrap flex-row-reverse justify-between gap-2 w-full  ">
-          <Select
-            items={[
-              {
-                value: "all",
-                label: `${a.stock.branch}: ${a.stock.allBranches}`,
-              },
-              ...site.branches.map((b) => ({
-                value: b.id,
-                label: b.name[locale],
-              })),
-            ]}
-            value={branchFilter}
-            onValueChange={(v) => v && setBranchFilter(v)}
-          >
-            <SelectTrigger
-              aria-label={a.stock.branch}
-              className="min-w-44 bg-card"
-            >
-              <MapPin className="size-3.5 text-muted-foreground" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                {a.stock.branch}: {a.stock.allBranches}
-              </SelectItem>
-              {site.branches.map((b) => (
-                <SelectItem key={b.id} value={b.id}>
-                  {b.name[locale]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex flex-wrap justify-end gap-2 w-full">
           <SearchInput value={table.query.search} onChange={table.setSearch} />
         </div>
       </div>
@@ -575,17 +466,16 @@ function StockForm({
   onClose: () => void;
   onRemoveSize?: (slug: string, size: number) => void;
 }) {
-  const { a, locale, size: fmtSize } = useAdminI18n();
-  const { qtyOfBranch, setQty } = useStock();
+  const { a, size: fmtSize } = useAdminI18n();
+  const { qtyOf, setQty } = useStock();
 
   const [slug, setSlug] = useState(draft.slug);
-  const [branchId, setBranchId] = useState(draft.branchId);
   const product = products.find((p) => p.slug === slug) ?? products[0];
   const [size, setSize] = useState<number>(
     draft.size ?? product.sizes[0] ?? 42,
   );
   const current = product.sizes.includes(size)
-    ? qtyOfBranch(product, size, branchId)
+    ? qtyOf(product, size)
     : 0;
   const [qty, setQtyValue] = useState(draft.mode === "receive" ? 1 : current);
   const [reason, setReason] = useState<StockReason>(
@@ -597,14 +487,13 @@ function StockForm({
   const next = draft.mode === "receive" ? current + qty : qty;
 
   const submit = () => {
-    setQty(product, size, next, reason, note.trim(), branchId);
+    setQty(product, size, next, reason, note.trim());
     if (next !== current) {
       logActivity({
         module: "stock",
         action: "stock",
         target: product.name,
         targetId: product.slug,
-        branchId,
         from: String(current),
         to: String(next),
         note: `EU ${fmtSize(size)}`,
@@ -639,7 +528,7 @@ function StockForm({
         <div className="min-w-0 flex-1">
           <div className="text-xs font-bold truncate">{product.name}</div>
           <div className="text-[11px] text-muted-foreground">
-            {branchLabel(branchId, branchId, locale)} · {a.stock.onHand}:{" "}
+            {a.stock.onHand}:{" "}
             <span className="font-bold text-foreground tabular-nums">
               {current}
             </span>
@@ -650,21 +539,6 @@ function StockForm({
           </div>
         </div>
       </div>
-
-      <SelectInput
-        label={a.stock.branch}
-        value={branchId}
-        onChange={(nextBranch) => {
-          setBranchId(nextBranch);
-          if (draft.mode === "adjust") {
-            setQtyValue(qtyOfBranch(product, size, nextBranch));
-          }
-        }}
-        options={site.branches.map((b) => ({
-          value: b.id,
-          label: b.name[locale],
-        }))}
-      />
 
       {draft.mode === "receive" && (
         <SelectInput
@@ -685,7 +559,7 @@ function StockForm({
           onChange={(v) => {
             setSize(v);
             if (draft.mode === "adjust")
-              setQtyValue(qtyOfBranch(product, v, branchId));
+              setQtyValue(qtyOf(product, v));
           }}
           options={sizeOptions.map((s) => ({
             value: s,

@@ -70,7 +70,6 @@ import {
 } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import {
-  emptyPairs,
   nextProductCode,
   rowTotal,
   useProductActions,
@@ -144,11 +143,11 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
   const [compareAt, setCompareAt] = useState(
     productToEdit?.compareAt ? String(productToEdit.compareAt) : "",
   );
-  // Each size with its own pair count per branch.
+  // Each size with its own pair count.
   const [sizeRows, setSizeRows] = useState<SizeRow[]>(() =>
     productToEdit
       ? rowsOf(productToEdit)
-      : DEFAULT_SIZES.map((size) => ({ size, pairs: emptyPairs(1) })),
+      : DEFAULT_SIZES.map((size) => ({ size, pairs: 1 })),
   );
   const [gender, setGender] = useState<Gender>(productToEdit?.gender ?? "men");
   const [category, setCategory] = useState<CategoryId>(
@@ -615,7 +614,7 @@ export function ProductForm({ productToEdit }: { productToEdit?: Product | null 
             </CardContent>
           </Card>
 
-          {/* Sizes, each with its own pair count per branch */}
+          {/* Sizes, each with its own pair count */}
           <Card>
             <CardHeader className="border-b pb-4">
               <div className="flex items-start justify-between gap-2">

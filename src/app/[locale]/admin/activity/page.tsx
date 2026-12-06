@@ -146,7 +146,7 @@ export default function ActivityPage() {
       label: a.activity.details,
       hideBelow: "lg",
       cell: (e) => {
-        const detail = describeActivity(e, a, locale);
+        const detail = describeActivity(e, a);
         if (!detail) return <span className="text-muted-foreground">—</span>;
         return typeof detail === "string" ? (
           <span className="text-muted-foreground">{detail}</span>

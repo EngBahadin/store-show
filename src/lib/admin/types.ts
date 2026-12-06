@@ -90,7 +90,6 @@ export const modules = [
   "sale",
   "orders",
   "analytics",
-  "customers",
   "returns",
   "staff",
   "permissions",
@@ -135,8 +134,6 @@ export type ActivityEntry = {
   /** Status changes: the raw status keys, translated when displayed. Stock: old and new pairs. */
   from?: string;
   to?: string;
-  /** Stock changes: the branch the pairs moved in. */
-  branchId?: string;
   note?: string;
 };
 
@@ -155,7 +152,6 @@ export type Staff = {
   phone: string;
   email: string;
   roleId: string;
-  branch: string;
   active: boolean;
   joinedAt: string;
 };
@@ -171,8 +167,6 @@ export type StockMovement = {
   id: string;
   slug: string;
   size: number;
-  /** Branch id (e.g. "ashti", "bazaar") when scoped to a branch. */
-  branchId?: string;
   /** Signed change in pairs: +6 restock, -1 sale. */
   delta: number;
   reason: StockReason;
@@ -200,8 +194,6 @@ export type Sale = {
   id: string;
   /** Sequential human-facing sale number, shown as #S-1001. */
   number: number;
-  branchId: string;
-  branchName: string;
   staffId: string;
   staffName: string;
   customerId?: string;

@@ -1,7 +1,6 @@
 import { products } from "@/data/products";
-import { site } from "@/lib/site";
 
-import { locationForCustomer, locationForStoreBranch } from "./locations";
+import { locationForCustomer, locationForStore } from "./locations";
 
 import type {
   ActivityEntry,
@@ -91,7 +90,7 @@ export const seedOrders: Order[] = Array.from({ length: 42 }, (_, i) => {
   const channel = pick(channels);
   const location =
     channel === "store"
-      ? locationForStoreBranch(id)
+      ? locationForStore()
       : locationForCustomer(customer, id);
 
   return {
@@ -148,7 +147,6 @@ export const seedRoles: Role[] = [
       sale: [...all],
       orders: [...all],
       analytics: ["view"],
-      customers: [...all],
       returns: [...all],
       staff: [...all],
       permissions: [...all],
@@ -165,7 +163,6 @@ export const seedRoles: Role[] = [
       sale: [...all],
       orders: [...all],
       analytics: ["view"],
-      customers: [...all],
       returns: [...all],
       staff: ["view"],
       activity: ["view"],
@@ -180,24 +177,22 @@ export const seedRoles: Role[] = [
       stock: ["view", "edit"],
       sale: ["view", "create", "edit"],
       orders: ["view", "create", "edit"],
-      customers: ["view", "create", "edit"],
       returns: ["view", "create"],
     },
   },
 ];
 
 export const seedStaff: Staff[] = [
-  ["Raven Owner", "0750 000 0000", "owner@raven.iq", "role-owner", "Ashti (Hanarakay Ashti)"],
-  ["Hemin Sardar", "0770 111 2222", "hemin@raven.iq", "role-manager", "Ashti (Hanarakay Ashti)"],
-  ["Shadan Karim", "0751 333 4444", "shadan@raven.iq", "role-sales", "Ashti (Hanarakay Ashti)"],
-  ["Rebaz Othman", "0772 555 6666", "rebaz@raven.iq", "role-sales", "Bazaar (Portaqalakay Bazar)"],
-].map(([name, phone, email, roleId, branch], i) => ({
+  ["Raven Owner", "0750 000 0000", "owner@raven.iq", "role-owner"],
+  ["Hemin Sardar", "0770 111 2222", "hemin@raven.iq", "role-manager"],
+  ["Shadan Karim", "0751 333 4444", "shadan@raven.iq", "role-sales"],
+  ["Rebaz Othman", "0772 555 6666", "rebaz@raven.iq", "role-sales"],
+].map(([name, phone, email, roleId], i) => ({
   id: `stf-${String(i + 1).padStart(3, "0")}`,
   name,
   phone,
   email,
   roleId,
-  branch,
   active: true,
   joinedAt: new Date(SEED_END - (400 - i * 70) * DAY).toISOString(),
 }));
@@ -206,7 +201,6 @@ const paymentMethods: PaymentMethod[] = ["cash", "cash", "cash", "card", "transf
 
 export const seedSales: Sale[] = Array.from({ length: 14 }, (_, i) => {
   const daysAgo = Math.floor((13 - i) * 1.4);
-  const branch = site.branches[i % site.branches.length];
   const cashier = seedStaff[i % seedStaff.length];
   const customer = i % 3 === 0 ? pick(seedCustomers) : null;
   const lineCount = i % 4 === 0 ? 2 : 1;
@@ -231,8 +225,6 @@ export const seedSales: Sale[] = Array.from({ length: 14 }, (_, i) => {
   return {
     id: `sale-${1001 + i}`,
     number: 1001 + i,
-    branchId: branch.id,
-    branchName: branch.name.en,
     staffId: cashier.id,
     staffName: cashier.name,
     customerId: customer?.id,

@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, Minus, Plus, X } from "lucide-react";
+import { Minus, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 
 import { StatusBadge } from "@/components/admin/ui";
@@ -18,20 +18,18 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import {
-  emptyPairs,
   rowTotal,
   SIZE_CHOICES,
   type SizeRow,
 } from "@/lib/admin/product-actions";
 import { formatNumber, toLatinDigits } from "@/lib/format";
-import { site } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const pressed =
   "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground";
 
 /**
- * Sizes for a product, each with its own pair count per branch. Picking a size
+ * Sizes for a product, each with its own pair count. Picking a size
  * adds a row; every row can be stepped or typed into, and removed again.
  */
 export function SizeStockEditor({
@@ -41,7 +39,7 @@ export function SizeStockEditor({
   rows: SizeRow[];
   onChange: (rows: SizeRow[]) => void;
 }) {
-  const { a, locale, size: fmtSize } = useAdminI18n();
+  const { a, size: fmtSize } = useAdminI18n();
   const fillId = useId();
   const [fill, setFill] = useState("1");
 
@@ -50,25 +48,19 @@ export function SizeStockEditor({
     onChange(
       [...sizes]
         .sort((x, y) => x - y)
-        .map((size) => bySize.get(size) ?? { size, pairs: emptyPairs() }),
+        .map((size) => bySize.get(size) ?? { size, pairs: 0 }),
     );
   };
 
-  const setCell = (size: number, branchId: string, qty: number) =>
-    onChange(
-      rows.map((r) =>
-        r.size === size ? { ...r, pairs: { ...r.pairs, [branchId]: Math.max(0, qty) } } : r,
-      ),
-    );
+  const setCell = (size: number, qty: number) =>
+    onChange(rows.map((r) => (r.size === size ? { ...r, pairs: Math.max(0, qty) } : r)));
 
   const fillAll = () => {
     const n = parseInt(fill, 10);
     if (!Number.isFinite(n)) return;
-    onChange(rows.map((r) => ({ ...r, pairs: emptyPairs(Math.max(0, n)) })));
+    onChange(rows.map((r) => ({ ...r, pairs: Math.max(0, n) })));
   };
 
-  const branchTotal = (branchId: string) =>
-    rows.reduce((sum, r) => sum + (r.pairs[branchId] ?? 0), 0);
   const grandTotal = rows.reduce((sum, r) => sum + rowTotal(r), 0);
 
   return (
@@ -122,18 +114,10 @@ export function SizeStockEditor({
               <TableHeader className="bg-muted/40">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="px-3 font-semibold">{a.products.euSize}</TableHead>
-                  {site.branches.map((b) => (
-                    <TableHead key={b.id} className="px-3 text-center font-semibold">
-                      <span
-                        className="inline-flex max-w-40 items-center gap-1 truncate"
-                        title={b.name[locale]}
-                      >
-                        <MapPin className="size-3 shrink-0 text-muted-foreground" />
-                        <span className="truncate">{b.name[locale]}</span>
-                      </span>
-                    </TableHead>
-                  ))}
-                  <TableHead className="px-3 text-center font-semibold">{a.common.total}</TableHead>
+                  <TableHead className="px-3 text-center font-semibold">{a.stock.onHand}</TableHead>
+                  <TableHead className="px-3 text-center font-semibold">
+                    <span className="sr-only">{a.products.soldOut}</span>
+                  </TableHead>
                   <TableHead className="w-10 px-2">
                     <span className="sr-only">{a.common.actions}</span>
                   </TableHead>
@@ -147,24 +131,18 @@ export function SizeStockEditor({
                       <TableCell className="px-3 font-bold tabular-nums whitespace-nowrap">
                         EU {fmtSize(row.size)}
                       </TableCell>
-                      {site.branches.map((b) => (
-                        <TableCell key={b.id} className="px-3">
-                          <div className="flex justify-center">
-                            <PairStepper
-                              value={row.pairs[b.id] ?? 0}
-                              onChange={(qty) => setCell(row.size, b.id, qty)}
-                              label={`EU ${fmtSize(row.size)} · ${b.name[locale]}`}
-                            />
-                          </div>
-                        </TableCell>
-                      ))}
+                      <TableCell className="px-3">
+                        <div className="flex justify-center">
+                          <PairStepper
+                            value={row.pairs}
+                            onChange={(qty) => setCell(row.size, qty)}
+                            label={`EU ${fmtSize(row.size)}`}
+                          />
+                        </div>
+                      </TableCell>
                       <TableCell className="px-3 text-center">
-                        {total === 0 ? (
+                        {total === 0 && (
                           <StatusBadge tone="neutral">{a.products.soldOut}</StatusBadge>
-                        ) : (
-                          <span className="font-extrabold tabular-nums">
-                            {formatNumber(total)}
-                          </span>
                         )}
                       </TableCell>
                       <TableCell className="px-2">
@@ -186,14 +164,10 @@ export function SizeStockEditor({
               <TableFooter>
                 <TableRow>
                   <TableCell className="px-3 font-bold">{a.common.total}</TableCell>
-                  {site.branches.map((b) => (
-                    <TableCell key={b.id} className="px-3 text-center font-bold tabular-nums">
-                      {formatNumber(branchTotal(b.id))}
-                    </TableCell>
-                  ))}
                   <TableCell className="px-3 text-center font-extrabold tabular-nums">
                     {formatNumber(grandTotal)}
                   </TableCell>
+                  <TableCell />
                   <TableCell />
                 </TableRow>
               </TableFooter>

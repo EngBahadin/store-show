@@ -7,7 +7,7 @@ import { PageHeader, StatCard } from "@/components/admin/ui";
 import { DiscountCampaignModal } from "@/components/seller/discount-campaign";
 import { SellerDashboard } from "@/components/seller/seller-dashboard";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { useCustomers, useOrders, useReturns, useSession } from "@/lib/admin/stores";
+import { useOrders, useReturns, useSession } from "@/lib/admin/stores";
 import type { OrderStatus, ReturnStatus } from "@/lib/admin/types";
 import { site } from "@/lib/site";
 
@@ -19,7 +19,6 @@ export default function AdminOverviewPage() {
 
   const { items: orders } = useOrders();
   const { items: returns } = useReturns();
-  const { items: customers } = useCustomers();
 
   const orderCount = (status: OrderStatus) => orders.filter((o) => o.status === status).length;
   const returnCount = (status: ReturnStatus) => returns.filter((r) => r.status === status).length;
@@ -35,7 +34,7 @@ export default function AdminOverviewPage() {
         subtitle={`${site.name} · ${site.address[locale]}`}
       />
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard
           href={can("orders") ? orderLink("pending") : undefined}
           label={`${a.nav.orders} · ${a.orders.statuses.pending}`}
@@ -55,11 +54,6 @@ export default function AdminOverviewPage() {
           href={can("returns") ? returnLink("approved") : undefined}
           label={`${a.nav.returns} · ${a.returns.statuses.approved}`}
           value={returnCount("approved")}
-        />
-        <StatCard
-          href={can("customers") ? href("/admin/customers/") : undefined}
-          label={a.nav.customers}
-          value={customers.length}
         />
       </div>
 

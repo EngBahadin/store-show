@@ -62,7 +62,7 @@ export function QuickCustomerDialog({
       createdAt: new Date().toISOString(),
     };
     customers.create(customer);
-    logActivity({ module: "customers", action: "create", target: customer.name, targetId: customer.id });
+    logActivity({ module: "orders", action: "create", target: customer.name, targetId: customer.id });
     toast.success(a.common.created);
     onCreated(customer);
     onClose();

@@ -2,7 +2,6 @@
 
 import {
   CheckCircle2,
-  MapPin,
   Minus,
   Plus,
   RotateCcw,
@@ -16,7 +15,7 @@ import Image from "next/image";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { SaleReceiptDialog, branchLabel } from "@/components/admin/sale-history";
+import { SaleReceiptDialog } from "@/components/admin/sale-history";
 import { ChoicePills, NumberInput } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +45,6 @@ import { Separator } from "@/components/ui/separator";
 import { brands, productImage, type Product } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import {
-  DEFAULT_BRANCH_ID,
   LOW_STOCK,
   logActivity,
   useCustomers,
@@ -64,7 +62,6 @@ import {
   type SaleItem,
 } from "@/lib/admin/types";
 import { toLatinDigits } from "@/lib/format";
-import { site } from "@/lib/site";
 import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
@@ -78,20 +75,6 @@ function onlyDigits(input: string) {
   return toLatinDigits(input).replace(/\D/g, "");
 }
 
-function defaultBranchForStaff(staffBranch?: string): string {
-  if (!staffBranch) return DEFAULT_BRANCH_ID;
-  const lower = staffBranch.toLowerCase();
-  const match = site.branches.find(
-    (b) =>
-      b.id === lower ||
-      b.name.en.toLowerCase().includes(lower) ||
-      lower.includes(b.id) ||
-      b.name.ku.includes(staffBranch) ||
-      b.name.ar.includes(staffBranch),
-  );
-  return match?.id ?? DEFAULT_BRANCH_ID;
-}
-
 export function SalePos({
   onSaleCompleted,
 }: {
@@ -103,11 +86,8 @@ export function SalePos({
   const { categories, labelOf } = useCategories();
   const { items: customers } = useCustomers();
   const sales = useSales();
-  const { qtyOfBranch, totalOfBranch, applyStock } = useStock();
+  const { qtyOf, totalOf, applyStock } = useStock();
 
-  const [branchId, setBranchId] = useState<string>(() =>
-    defaultBranchForStaff(me?.branch),
-  );
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [inStockOnly, setInStockOnly] = useState(false);
@@ -139,7 +119,7 @@ export function SalePos({
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
       if (categoryFilter !== "all" && p.category !== categoryFilter) return false;
-      if (inStockOnly && totalOfBranch(p, branchId) <= 0) return false;
+      if (inStockOnly && totalOf(p) <= 0) return false;
       if (!q) return true;
       const brandName = brands.find((b) => b.id === p.brand)?.name ?? p.brand;
       const catLabel = labelOf(p.category, locale);
@@ -150,34 +130,10 @@ export function SalePos({
         catLabel.toLowerCase().includes(q)
       );
     });
-  }, [products, categoryFilter, inStockOnly, branchId, totalOfBranch, search, labelOf, locale]);
-
-  const handleBranchChange = (nextBranch: string) => {
-    setBranchId(nextBranch);
-    if (cart.length === 0) return;
-
-    let adjusted = false;
-    const nextCart: CartLine[] = [];
-    for (const line of cart) {
-      const p = productBySlug.get(line.slug);
-      const avail = p ? qtyOfBranch(p, line.size, nextBranch) : 0;
-      if (avail <= 0) {
-        adjusted = true;
-        continue;
-      }
-      if (line.qty > avail) {
-        adjusted = true;
-        nextCart.push({ ...line, qty: avail });
-      } else {
-        nextCart.push(line);
-      }
-    }
-    setCart(nextCart);
-    if (adjusted) toast.info(a.sale.branchChangedWarning);
-  };
+  }, [products, categoryFilter, inStockOnly, totalOf, search, labelOf, locale]);
 
   const addToCart = (product: Product, size: number) => {
-    const avail = qtyOfBranch(product, size, branchId);
+    const avail = qtyOf(product, size);
     if (avail <= 0) {
       toast.error(a.sale.outOfStockError);
       return;
@@ -224,7 +180,7 @@ export function SalePos({
     const exact = products.find((p) => p.code.toLowerCase() === q);
     if (!exact) return;
     e.preventDefault();
-    const firstAvailableSize = exact.sizes.find((s) => qtyOfBranch(exact, s, branchId) > 0);
+    const firstAvailableSize = exact.sizes.find((s) => qtyOf(exact, s) > 0);
     if (firstAvailableSize != null) {
       addToCart(exact, firstAvailableSize);
       toast.success(`${exact.name} · EU ${fmtSize(firstAvailableSize)}`);
@@ -234,12 +190,12 @@ export function SalePos({
     }
   };
 
-  /** Sets a line's quantity, capped at the branch's stock — with a warning when the cap is hit. */
+  /** Sets a line's quantity, capped at the stock on hand — with a warning when the cap is hit. */
   const updateLineQty = (key: string, nextQty: number) => {
     const line = cart.find((l) => l.key === key);
     if (!line) return;
     const p = productBySlug.get(line.slug);
-    const max = p ? qtyOfBranch(p, line.size, branchId) : line.qty;
+    const max = p ? qtyOf(p, line.size) : line.qty;
     if (nextQty > max) {
       toast.warning(a.sale.maxStockWarning.replace("{count}", String(max)), {
         id: `max-${key}`,
@@ -256,13 +212,13 @@ export function SalePos({
       const target = prev.find((l) => l.key === key);
       if (!target || target.size === nextSize) return prev;
       const p = productBySlug.get(target.slug);
-      const max = p ? qtyOfBranch(p, nextSize, branchId) : 0;
+      const max = p ? qtyOf(p, nextSize) : 0;
       if (max <= 0) {
         toast.error(a.sale.outOfStockError);
         return prev;
       }
 
-      // If another cart line already has (slug, nextSize), merge quantities up to max branch stock
+      // If another cart line already has (slug, nextSize), merge quantities up to max stock
       const duplicate = prev.find(
         (l) => l.key !== key && l.slug === target.slug && l.size === nextSize,
       );
@@ -306,10 +262,10 @@ export function SalePos({
       return;
     }
 
-    // Re-validate branch stock for every line item
+    // Re-validate stock for every line item
     for (const line of cart) {
       const p = productBySlug.get(line.slug);
-      const avail = p ? qtyOfBranch(p, line.size, branchId) : 0;
+      const avail = p ? qtyOf(p, line.size) : 0;
       if (!p || line.qty > avail) {
         toast.error(`${a.sale.outOfStockError}: ${line.name} (EU ${fmtSize(line.size)})`);
         return;
@@ -319,7 +275,6 @@ export function SalePos({
     const number = Math.max(1000, ...sales.items.map((s) => s.number)) + 1;
     const selectedCustomer =
       customerId !== WALK_IN ? customers.find((c) => c.id === customerId) : undefined;
-    const branchObj = site.branches.find((b) => b.id === branchId);
 
     const items: SaleItem[] = cart.map((l) => ({
       slug: l.slug,
@@ -335,8 +290,6 @@ export function SalePos({
     const sale: Sale = {
       id: newId("sale"),
       number,
-      branchId,
-      branchName: branchObj?.name.en ?? branchId,
       staffId: me?.id ?? "stf-001",
       staffName: me?.name ?? "Admin",
       customerId: selectedCustomer?.id,
@@ -353,7 +306,7 @@ export function SalePos({
     sales.create(sale);
     logActivity({ module: "sale", action: "create", target: `#S-${number}`, targetId: sale.id });
 
-    // Deduct sold quantities from the selected branch's stock & log movements
+    // Deduct sold quantities from stock & log movements
     applyStock(
       items.flatMap((item) => {
         const product = productBySlug.get(item.slug);
@@ -362,7 +315,6 @@ export function SalePos({
               {
                 product,
                 size: item.size,
-                branchId,
                 delta: -item.qty,
                 reason: "sale" as const,
                 note: `#S-${number}`,
@@ -387,39 +339,12 @@ export function SalePos({
     <>
       {/* Two panes, each with its own vertical scroll: the catalogue and the cart. */}
       <div className="grid grid-cols-1 gap-6 xl:h-[calc(100dvh-16.5rem)] xl:min-h-[34rem] xl:grid-cols-12">
-        {/* Left: Branch + Search + Product Catalog Picker */}
+        {/* Left: Search + Product Catalog Picker */}
         <div className="flex min-h-0 flex-col gap-4 xl:col-span-7">
-          {/* Branch & Search Bar */}
+          {/* Search Bar */}
           <Card className="shrink-0 py-4">
             <CardContent className="space-y-3">
               <div className="flex flex-col sm:flex-row gap-2.5">
-                {/* Branch Selector */}
-                <div className="sm:w-56 shrink-0">
-                  <Select
-                    items={site.branches.map((b) => ({
-                      value: b.id,
-                      label: b.name[locale],
-                    }))}
-                    value={branchId}
-                    onValueChange={(v) => v && handleBranchChange(v)}
-                  >
-                    <SelectTrigger
-                      aria-label={a.sale.branch}
-                      className="h-9 w-full bg-background font-semibold"
-                    >
-                      <MapPin className="size-4 text-primary shrink-0" />
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {site.branches.map((b) => (
-                        <SelectItem key={b.id} value={b.id}>
-                          {b.name[locale]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
                 {/* Fast Search by Code & Name */}
                 <div className="flex-1 min-w-0">
                   <InputGroup className="h-9 bg-background">
@@ -506,7 +431,7 @@ export function SalePos({
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {filteredProducts.map((p) => {
-                const branchPairs = totalOfBranch(p, branchId);
+                const pairsOnHand = totalOf(p);
                 return (
                   <Card key={p.slug} size="sm" className="gap-3 py-3.5">
                     <CardContent className="space-y-3">
@@ -532,16 +457,16 @@ export function SalePos({
                             <span
                               className={cn(
                                 "text-[10px] font-semibold tabular-nums",
-                                branchPairs === 0
+                                pairsOnHand === 0
                                   ? "text-destructive"
-                                  : branchPairs <= LOW_STOCK * 2
+                                  : pairsOnHand <= LOW_STOCK * 2
                                     ? "text-amber-700 dark:text-amber-400"
                                     : "text-success",
                               )}
                             >
-                              {branchPairs > 0
-                                ? `${branchPairs} ${a.sale.branchStock}`
-                                : a.sale.outInBranch}
+                              {pairsOnHand > 0
+                                ? `${pairsOnHand} ${a.sale.inStockLabel}`
+                                : a.sale.outOfStock}
                             </span>
                           </div>
                           <div className="text-xs font-bold leading-snug truncate">
@@ -558,18 +483,18 @@ export function SalePos({
                         </div>
                       </div>
 
-                      {/* Size & Branch Stock Quick-Add Pills */}
+                      {/* Size & Stock Quick-Add Pills */}
                       <div className="space-y-1.5 border-t pt-2.5">
                         <div className="text-[10px] text-muted-foreground">
                           {a.sale.selectSizeHint}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {p.sizes.map((s) => {
-                            const branchQty = qtyOfBranch(p, s, branchId);
+                            const sizeQty = qtyOf(p, s);
                             const inCartQty = cartQtyMap.get(`${p.slug}:${s}`) ?? 0;
-                            const remaining = Math.max(0, branchQty - inCartQty);
-                            const disabled = branchQty === 0;
-                            const maxed = branchQty > 0 && remaining === 0;
+                            const remaining = Math.max(0, sizeQty - inCartQty);
+                            const disabled = sizeQty === 0;
+                            const maxed = sizeQty > 0 && remaining === 0;
 
                             return (
                               <Button
@@ -585,7 +510,7 @@ export function SalePos({
                                     "slash-soldout opacity-45 bg-muted/40 text-muted-foreground",
                                   !disabled &&
                                     inCartQty === 0 &&
-                                    branchQty <= LOW_STOCK &&
+                                    sizeQty <= LOW_STOCK &&
                                     "border-amber-500/50 bg-amber-500/5",
                                   maxed && "opacity-85",
                                 )}
@@ -635,10 +560,6 @@ export function SalePos({
                   </Button>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <MapPin className="size-3" />
-                <span>{branchLabel(branchId, branchId, locale)}</span>
-              </div>
             </CardHeader>
 
             <CardContent
@@ -663,12 +584,12 @@ export function SalePos({
                     {cart.map((line) => {
                       const product = productBySlug.get(line.slug);
                       const maxStock = product
-                        ? qtyOfBranch(product, line.size, branchId)
+                        ? qtyOf(product, line.size)
                         : line.qty;
                       const isCustom = line.unitPrice !== line.catalogPrice;
                       const unitDiff = line.unitPrice - line.catalogPrice;
                       const sizeOptions = (product?.sizes ?? [line.size]).map((s) => {
-                        const avail = product ? qtyOfBranch(product, s, branchId) : 0;
+                        const avail = product ? qtyOf(product, s) : 0;
                         return {
                           value: s,
                           label: `EU ${fmtSize(s)} (${avail})`,

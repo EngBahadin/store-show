@@ -38,7 +38,7 @@ import { useAdminI18n } from "@/lib/admin/i18n";
 import {
   DEFAULT_MAP_CENTER,
   locationForCustomer,
-  locationForStoreBranch,
+  locationForStore,
   resolveOrderLocation,
 } from "@/lib/admin/locations";
 import { logActivity, useCustomers, useOrders, useSession, useStock } from "@/lib/admin/stores";
@@ -173,7 +173,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
     setChannel(next);
     if (!order && !pinTouched) {
       if (next === "store") {
-        setLocation(locationForStoreBranch("new-store-order"));
+        setLocation(locationForStore());
         setDeliveryFee(0);
       } else {
         setDeliveryFee(site.deliveryFee);
@@ -329,7 +329,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
                   options={customerOptions}
                   placeholder={a.orders.searchCustomer}
                   emptyText={a.orders.noCustomerMatch}
-                  onCreate={can("customers", "create") ? setCustomerQuery : undefined}
+                  onCreate={can("orders", "create") ? setCustomerQuery : undefined}
                   createLabel={a.customers.add}
                   invalid={triedSubmit && !customerId}
                   aria-label={a.orders.customer}

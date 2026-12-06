@@ -10,7 +10,6 @@ import {
   ExternalLink,
   Eye,
   ImagePlus,
-  MapPin,
   Pencil,
   Play,
   ReceiptText,
@@ -26,7 +25,6 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { branchLabel } from "@/components/admin/sale-history";
 import {
   ConfirmDialog,
   PageHeader,
@@ -70,7 +68,6 @@ import {
 } from "@/data/products";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import {
-  DEFAULT_BRANCH_ID,
   LOW_STOCK,
   logActivity,
   useCustomers,
@@ -83,7 +80,6 @@ import {
 import { orderStatusTone, returnStatusTone, saleStatusTone } from "@/lib/admin/tones";
 import { discountPercent, formatNumber } from "@/lib/format";
 import { localeMeta, locales, type Locale } from "@/lib/i18n/config";
-import { site } from "@/lib/site";
 import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
@@ -97,7 +93,7 @@ export function ProductDetailView({ product }: { product: Product }) {
   const { can } = useSession();
   const { deleteProduct } = useSeller();
   const { labelOf } = useCategories();
-  const { qtyOf, qtyOfBranch, totalOf, totalOfBranch, movements } = useStock();
+  const { qtyOf, totalOf, movements } = useStock();
   const { items: orders } = useOrders();
   const { items: sales } = useSales();
   const { items: customers } = useCustomers();
@@ -140,10 +136,6 @@ export function ProductDetailView({ product }: { product: Product }) {
   const availableSizes = product.sizes.filter((s) => qtyOf(product, s) > 0);
   const soldOutSizesCount = product.sizes.length - availableSizes.length;
   const stockValue = product.price > 0 ? totalPairs * product.price : 0;
-
-  const branchSummary = site.branches
-    .map((b) => `${b.name[locale]}: ${formatNumber(totalOfBranch(product, b.id))}`)
-    .join(" · ");
 
   const customerById = useMemo(
     () => new Map(customers.map((c) => [c.id, c])),
@@ -338,7 +330,6 @@ export function ProductDetailView({ product }: { product: Product }) {
               <span className="text-xs font-medium text-muted-foreground">{a.common.pairs}</span>
             </span>
           }
-          hint={branchSummary}
         />
         <StatCard
           label={a.products.availableSizes}
@@ -643,10 +634,9 @@ export function ProductDetailView({ product }: { product: Product }) {
         </div>
       </div>
 
-      {/* Stock Matrix by Size & Branch */}
+      {/* Stock by Size */}
       <Panel
-        title={a.products.stockByBranch}
-        description={branchSummary}
+        title={a.products.stockBySize}
         action={
           canViewStock && (
             <Button
@@ -665,15 +655,7 @@ export function ProductDetailView({ product }: { product: Product }) {
           <TableHeader className="bg-muted/40">
             <TableRow className="hover:bg-transparent">
               <TableHead className="px-4 font-semibold">{a.products.sizes}</TableHead>
-              {site.branches.map((branch) => (
-                <TableHead key={branch.id} className="px-4 font-semibold">
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="size-3 text-muted-foreground" />
-                    {branch.name[locale]}
-                  </span>
-                </TableHead>
-              ))}
-              <TableHead className="px-4 font-semibold">{a.common.total}</TableHead>
+              <TableHead className="px-4 font-semibold">{a.stock.onHand}</TableHead>
               <TableHead className="px-4 font-semibold">{a.common.status}</TableHead>
             </TableRow>
           </TableHeader>
@@ -686,25 +668,6 @@ export function ProductDetailView({ product }: { product: Product }) {
                   <TableCell className="px-4 font-bold tabular-nums">
                     EU {fmtSize(size)}
                   </TableCell>
-                  {site.branches.map((branch) => {
-                    const q = qtyOfBranch(product, size, branch.id);
-                    return (
-                      <TableCell key={branch.id} className="px-4 tabular-nums">
-                        <span
-                          className={cn(
-                            "font-semibold",
-                            q === 0
-                              ? "text-muted-foreground/50"
-                              : q <= LOW_STOCK
-                                ? "text-amber-700 dark:text-amber-400"
-                                : "text-foreground",
-                          )}
-                        >
-                          {formatNumber(q)}
-                        </span>
-                      </TableCell>
-                    );
-                  })}
                   <TableCell className="px-4 font-extrabold tabular-nums">
                     {formatNumber(total)}
                   </TableCell>
@@ -724,11 +687,6 @@ export function ProductDetailView({ product }: { product: Product }) {
           <TableFooter>
             <TableRow>
               <TableCell className="px-4 font-bold">{a.common.total}</TableCell>
-              {site.branches.map((branch) => (
-                <TableCell key={branch.id} className="px-4 font-bold tabular-nums">
-                  {formatNumber(totalOfBranch(product, branch.id))}
-                </TableCell>
-              ))}
               <TableCell className="px-4 font-extrabold tabular-nums">
                 {formatNumber(totalPairs)}
               </TableCell>
@@ -863,7 +821,6 @@ export function ProductDetailView({ product }: { product: Product }) {
                 <TableHeader className="bg-muted/40">
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="px-4">{a.sale.saleNumber}</TableHead>
-                    <TableHead className="px-4">{a.sale.branch}</TableHead>
                     <TableHead className="px-4">{a.sale.size}</TableHead>
                     <TableHead className="px-4">{a.sale.qty}</TableHead>
                     <TableHead className="px-4">{a.sale.unitPrice}</TableHead>
@@ -878,9 +835,6 @@ export function ProductDetailView({ product }: { product: Product }) {
                         <div className="text-[10px] text-muted-foreground">
                           {formatDate(sale.createdAt, locale)}
                         </div>
-                      </TableCell>
-                      <TableCell className="px-4">
-                        {branchLabel(sale.branchId, sale.branchName, locale)}
                       </TableCell>
                       <TableCell className="px-4 tabular-nums">EU {fmtSize(item.size)}</TableCell>
                       <TableCell className="px-4 tabular-nums font-semibold">
@@ -918,7 +872,6 @@ export function ProductDetailView({ product }: { product: Product }) {
                 <TableHeader className="bg-muted/40">
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="px-4">{a.common.date}</TableHead>
-                    <TableHead className="px-4">{a.stock.branch}</TableHead>
                     <TableHead className="px-4">{a.stock.size}</TableHead>
                     <TableHead className="px-4">{a.stock.change}</TableHead>
                     <TableHead className="px-4">{a.stock.reason}</TableHead>
@@ -930,9 +883,6 @@ export function ProductDetailView({ product }: { product: Product }) {
                     <TableRow key={m.id}>
                       <TableCell className="px-4 text-muted-foreground whitespace-nowrap">
                         {formatDate(m.createdAt, locale)}
-                      </TableCell>
-                      <TableCell className="px-4">
-                        {branchLabel(m.branchId ?? DEFAULT_BRANCH_ID, m.branchId ?? "", locale)}
                       </TableCell>
                       <TableCell className="px-4 tabular-nums">EU {fmtSize(m.size)}</TableCell>
                       <TableCell className="px-4">

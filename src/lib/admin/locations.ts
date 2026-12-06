@@ -11,21 +11,11 @@ export type CityPreset = {
   lng: number;
 };
 
-export type BranchCoordinate = {
-  id: (typeof site.branches)[number]["id"];
-  lat: number;
-  lng: number;
-  city: string;
-};
-
 /** Sulaymaniyah center — default map focus for RAVEN. */
 export const DEFAULT_MAP_CENTER = { lat: 35.5613, lng: 45.4309 } as const;
 
-/** Approximate coordinates for RAVEN's two physical Sulaymaniyah branches. */
-export const BRANCH_COORDINATES: readonly BranchCoordinate[] = [
-  { id: "ashti", lat: 35.5656, lng: 45.4329, city: "Sulaymaniyah" },
-  { id: "bazaar", lat: 35.5572, lng: 45.4351, city: "Sulaymaniyah" },
-];
+/** Approximate coordinates of the RAVEN store in Sulaymaniyah. */
+export const STORE_LOCATION = { lat: 35.5656, lng: 45.4329, city: "Sulaymaniyah" } as const;
 
 export const CITY_PRESETS: readonly CityPreset[] = [
   {
@@ -165,17 +155,14 @@ export function locationForCustomer(
   };
 }
 
-/** Picks one of RAVEN's physical branches deterministically for in-store orders. */
-export function locationForStoreBranch(seedKey: string): OrderLocation {
-  const idx = hashString(seedKey) % BRANCH_COORDINATES.length;
-  const branchCoord = BRANCH_COORDINATES[idx];
-  const branch = site.branches.find((b) => b.id === branchCoord.id) ?? site.branches[0];
+/** The store's own location, used for in-store orders. */
+export function locationForStore(): OrderLocation {
   return {
-    lat: branchCoord.lat,
-    lng: branchCoord.lng,
-    city: branchCoord.city,
-    address: branch.name.en,
-    label: branch.name.en,
+    lat: STORE_LOCATION.lat,
+    lng: STORE_LOCATION.lng,
+    city: STORE_LOCATION.city,
+    address: site.address.en,
+    label: site.name,
   };
 }
 
@@ -208,7 +195,7 @@ export function resolveOrderLocation(
   }
 
   if (order.channel === "store") {
-    return { ...locationForStoreBranch(order.id), isPinned: false };
+    return { ...locationForStore(), isPinned: false };
   }
 
   return { ...locationForCustomer(customer, order.id), isPinned: false };
@@ -281,11 +268,7 @@ export function distanceKm(lat1: number, lng1: number, lat2: number, lng2: numbe
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export function nearestBranchDistance(lat: number, lng: number) {
-  let best = { branchId: BRANCH_COORDINATES[0].id, km: Infinity };
-  for (const b of BRANCH_COORDINATES) {
-    const km = distanceKm(lat, lng, b.lat, b.lng);
-    if (km < best.km) best = { branchId: b.id, km };
-  }
-  return best;
+/** Straight-line distance from the store, in km. */
+export function distanceFromStore(lat: number, lng: number) {
+  return { km: distanceKm(lat, lng, STORE_LOCATION.lat, STORE_LOCATION.lng) };
 }

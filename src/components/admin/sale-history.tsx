@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  MapPin,
   Printer,
   ReceiptText,
   RotateCcw,
@@ -64,15 +63,9 @@ import {
 } from "@/lib/admin/types";
 import { useServerTable } from "@/lib/admin/use-server-table";
 import { formatNumber } from "@/lib/format";
-import type { Locale } from "@/lib/i18n/config";
-import { site } from "@/lib/site";
 import { useSeller } from "@/lib/store/seller-store";
 
 const PAYMENT_METHODS: PaymentMethod[] = ["cash", "card", "transfer"];
-
-export function branchLabel(branchId: string, fallback: string, locale: Locale) {
-  return site.branches.find((b) => b.id === branchId)?.name[locale] ?? fallback;
-}
 
 export function SaleHistory() {
   const { a, locale, price } = useAdminI18n();
@@ -102,43 +95,40 @@ export function SaleHistory() {
     () =>
       createLocalSource(sales.items, {
         searchText: (s) =>
-          `#S-${s.number} S-${s.number} ${s.number} ${s.branchName} ${branchLabel(s.branchId, s.branchName, locale)} ${s.customerName} ${s.customerPhone ?? ""} ${s.staffName} ${s.items.map((i) => `${i.code} ${i.name}`).join(" ")}`,
+          `#S-${s.number} S-${s.number} ${s.number} ${s.customerName} ${s.customerPhone ?? ""} ${s.staffName} ${s.items.map((i) => `${i.code} ${i.name}`).join(" ")}`,
         filters: {
           status: (s, value) => s.status === value,
-          branch: (s, value) => s.branchId === value,
           payment: (s, value) => s.paymentMethod === value,
         },
         sorters: {
           number: (s) => s.number,
-          branch: (s) => branchLabel(s.branchId, s.branchName, locale),
           customer: (s) => s.customerName || a.sale.walkIn,
           total: (s) => saleTotal(s),
           payment: (s) => s.paymentMethod,
           status: (s) => (s.status === "completed" ? 0 : 1),
         },
       }),
-    [sales.items, locale, a.sale.walkIn],
+    [sales.items, a.sale.walkIn],
   );
 
   const table = useServerTable({
     source,
     prefix: "h.",
-    filterKeys: ["status", "branch", "payment"],
+    filterKeys: ["status", "payment"],
     defaults: { sort: { id: "number", desc: true } },
   });
 
   const statusFilter = (table.query.filters.status ?? "all") as SaleStatus | "all";
-  const branchFilter = table.query.filters.branch ?? "all";
   const paymentFilter = table.query.filters.payment ?? "all";
   const filtersActive =
-    branchFilter !== "all" || paymentFilter !== "all" || table.query.search.trim() !== "";
+    paymentFilter !== "all" || table.query.search.trim() !== "";
 
   const handleVoidSale = (sale: Sale) => {
     if (sale.status === "voided") return;
     sales.update(sale.id, { status: "voided" });
     logActivity({ module: "sale", action: "void", target: `#S-${sale.number}`, targetId: sale.id });
 
-    // Restore sold quantities back into the branch's stock
+    // Restore sold quantities back into stock
     applyStock(
       sale.items.flatMap((item) => {
         const product = products.find((p) => p.slug === item.slug);
@@ -147,7 +137,6 @@ export function SaleHistory() {
               {
                 product,
                 size: item.size,
-                branchId: sale.branchId,
                 delta: item.qty,
                 reason: "return" as const,
                 note: `Void #S-${sale.number}`,
@@ -177,18 +166,6 @@ export function SaleHistory() {
             {formatDate(s.createdAt, locale)}
           </div>
         </div>
-      ),
-    },
-    {
-      key: "branch",
-      header: a.sale.branch,
-      label: a.sale.branch,
-      sortable: true,
-      cell: (s) => (
-        <Badge variant="outline" className="gap-1 font-medium whitespace-nowrap">
-          <MapPin className="size-3 text-muted-foreground" />
-          {branchLabel(s.branchId, s.branchName, locale)}
-        </Badge>
       ),
     },
     {
@@ -292,7 +269,7 @@ export function SaleHistory() {
         <StatCard label={a.sale.kpiCustom} value={formatNumber(kpis.customCount)} />
       </div>
 
-      {/* Row 1: status tabs. Row 2: branch, payment and search filters. */}
+      {/* Row 1: status tabs. Row 2: payment and search filters. */}
       <div className="space-y-3">
         <FilterTabs
           label={a.common.status}
@@ -315,32 +292,10 @@ export function SaleHistory() {
         <FilterRow
           onClear={
             filtersActive
-              ? () => table.setQuery({ search: "", filters: { branch: "all", payment: "all" } })
+              ? () => table.setQuery({ search: "", filters: { payment: "all" } })
               : undefined
           }
         >
-          <Select
-            items={[
-              { value: "all", label: `${a.sale.branch}: ${a.sale.allBranches}` },
-              ...site.branches.map((b) => ({ value: b.id, label: b.name[locale] })),
-            ]}
-            value={branchFilter}
-            onValueChange={(v) => v && table.setFilter("branch", v)}
-          >
-            <SelectTrigger aria-label={a.sale.branch} className="h-9 w-full bg-card sm:w-auto sm:min-w-48">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                {a.sale.branch}: {a.sale.allBranches}
-              </SelectItem>
-              {site.branches.map((b) => (
-                <SelectItem key={b.id} value={b.id}>
-                  {b.name[locale]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           <Select
             items={[
               { value: "all", label: `${a.sale.paymentMethod}: ${a.common.all}` },
@@ -463,12 +418,6 @@ export function SaleReceiptDialog({
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {/* Metadata Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-lg border bg-muted/30 p-3 text-xs">
-            <div>
-              <div className="text-[10px] text-muted-foreground">{a.sale.branch}</div>
-              <div className="font-semibold mt-0.5">
-                {branchLabel(sale.branchId, sale.branchName, locale)}
-              </div>
-            </div>
             <div>
               <div className="text-[10px] text-muted-foreground">{a.common.date}</div>
               <div className="font-semibold mt-0.5">{formatDate(sale.createdAt, locale)}</div>

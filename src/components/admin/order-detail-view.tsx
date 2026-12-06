@@ -50,7 +50,7 @@ import {
   formatCoords,
   googleMapsDirectionsUrl,
   googleMapsUrl,
-  nearestBranchDistance,
+  distanceFromStore,
   resolveOrderLocation,
 } from "@/lib/admin/locations";
 import { useActivity, useCustomers, useOrders, useReturns, useSession } from "@/lib/admin/stores";
@@ -84,7 +84,7 @@ export function OrderDetailView({ order }: { order: Order }) {
   const canDelete = can("orders", "delete");
   const customer = customers.find((c) => c.id === order.customerId);
   const loc = resolveOrderLocation(order, customer);
-  const nearest = nearestBranchDistance(loc.lat, loc.lng);
+  const nearest = distanceFromStore(loc.lat, loc.lng);
   const productBySlug = useMemo(() => new Map(products.map((p) => [p.slug, p])), [products]);
 
   const customerOrders = orders.filter((o) => o.customerId === order.customerId);
@@ -385,7 +385,7 @@ export function OrderDetailView({ order }: { order: Order }) {
             ) : (
               <ol className="divide-y">
                 {history.map((e) => {
-                  const detail = describeActivity(e, a, locale);
+                  const detail = describeActivity(e, a);
                   return (
                     <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-xs">
                       <StatusBadge tone={activityTone[e.action]}>{a.activity.actions[e.action]}</StatusBadge>

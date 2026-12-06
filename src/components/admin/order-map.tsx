@@ -17,7 +17,6 @@ import {
   Phone,
   RefreshCw,
   Search,
-  Store,
   UserCheck,
 } from "lucide-react";
 import Link from "next/link";
@@ -25,7 +24,6 @@ import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { branchLabel } from "@/components/admin/sale-history";
 import { StatusBadge } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,14 +46,13 @@ import {
 } from "@/components/ui/select";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import {
-  BRANCH_COORDINATES,
   CITY_PRESETS,
   DEFAULT_MAP_CENTER,
   distanceKm,
   formatCoords,
   googleMapsDirectionsUrl,
   googleMapsUrl,
-  nearestBranchDistance,
+  distanceFromStore,
   parseLocationInput,
   resolveOrderLocation,
 } from "@/lib/admin/locations";
@@ -69,7 +66,6 @@ import {
   type OrderStatus,
 } from "@/lib/admin/types";
 import { formatNumber } from "@/lib/format";
-import type { Locale } from "@/lib/i18n/config";
 import { cn } from "@/lib/utils";
 
 type MapLayerStyle = "clean" | "osm" | "satellite";
@@ -91,11 +87,6 @@ const TILE_CONFIGS = {
     },
   },
 } as const;
-
-const BRANCH_SHORT_LABELS: Record<string, Record<Locale, string>> = {
-  ashti: { en: "Ashti", ku: "ئاشتی", ar: "آشتي" },
-  bazaar: { en: "Bazaar", ku: "بازاڕ", ar: "البازار" },
-};
 
 const STATUS_HEX: Record<OrderStatus, string> = {
   pending: "#d97706",
@@ -203,18 +194,6 @@ function buildOrderPinHtml(orderNumber: number, status: OrderStatus, selected: b
   `;
 }
 
-function buildBranchPinHtml(name: string, dir: "ltr" | "rtl") {
-  return `
-    <div dir="${dir}" style="position:absolute;left:0;top:0;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:auto;">
-      <div style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:8px;background:#ffffff;color:#0A0A0A;font-size:10px;font-weight:800;line-height:1.15;white-space:nowrap;border:2px solid #E01B24;box-shadow:0 3px 10px rgba(0,0,0,0.24);">
-        <span style="width:7px;height:7px;border-radius:2px;background:#E01B24;flex-shrink:0;"></span>
-        <span>RAVEN · ${escapeHtml(name)}</span>
-      </div>
-      <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #E01B24;margin-top:-1px;"></div>
-    </div>
-  `;
-}
-
 function buildDraggablePinHtml() {
   return `
     <div style="position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;cursor:grab;filter:drop-shadow(0 4px 10px rgba(0,0,0,0.35));">
@@ -228,12 +207,12 @@ function buildDraggablePinHtml() {
 
 /**
  * Separates co-located order pins (e.g. multiple in-store pickup orders pinned at
- * the exact same store branch) into a tight ring (~40m) for display so every order
+ * the exact same spot) into a tight ring (~40m) for display so every order
  * pin remains visible and clickable without mutating its stored coordinates.
  */
 function computeDisplayPositions<
   T extends { order: Order; loc: { lat: number; lng: number } },
->(entries: T[], branchCoords: readonly { lat: number; lng: number }[]) {
+>(entries: T[]) {
   const buckets = new Map<string, T[]>();
   for (const entry of entries) {
     const key = `${entry.loc.lat.toFixed(4)},${entry.loc.lng.toFixed(4)}`;
@@ -242,15 +221,10 @@ function computeDisplayPositions<
     else buckets.set(key, [entry]);
   }
 
-  const branchKeys = new Set(
-    branchCoords.map((b) => `${b.lat.toFixed(4)},${b.lng.toFixed(4)}`),
-  );
-
   const positions = new Map<string, { lat: number; lng: number }>();
 
-  for (const [key, group] of buckets) {
-    const onBranch = branchKeys.has(key);
-    if (group.length === 1 && !onBranch) {
+  for (const group of buckets.values()) {
+    if (group.length === 1) {
       const only = group[0];
       positions.set(only.order.id, { lat: only.loc.lat, lng: only.loc.lng });
       continue;
@@ -334,7 +308,7 @@ export function OrderLocationMap({
   status: OrderStatus;
   className?: string;
 }) {
-  const { a, dir, locale } = useAdminI18n();
+  const { a } = useAdminI18n();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
 
@@ -367,17 +341,6 @@ export function OrderLocationMap({
         attributionControl: true,
         scrollWheelZoom: false,
       });
-      for (const bc of BRANCH_COORDINATES) {
-        Leaf.marker([bc.lat, bc.lng], {
-          zIndexOffset: 150,
-          icon: Leaf.divIcon({
-            className: "leaflet-div-icon",
-            html: buildBranchPinHtml(BRANCH_SHORT_LABELS[bc.id]?.[locale] ?? bc.id, dir),
-            iconSize: [0, 0],
-            iconAnchor: [0, 0],
-          }),
-        }).addTo(map);
-      }
       markerRef.current = Leaf.marker([start.lat, start.lng], {
         zIndexOffset: 1000,
         icon: Leaf.divIcon({
@@ -408,8 +371,6 @@ export function OrderLocationMap({
       mapRef.current = null;
       markerRef.current = null;
     };
-    // Branch pins are drawn once; the locale can't change without a reload of this page.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -934,12 +895,11 @@ export function OrdersMapView({
   /** Omit when the user may not change order statuses. */
   onChangeStatus?: (order: Order, status: OrderStatus) => void;
 }) {
-  const { a, dir, locale, price } = useAdminI18n();
+  const { a, dir, price } = useAdminI18n();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
 
   const [cityFilter, setCityFilter] = useState<string>("all");
-  const [showBranches, setShowBranches] = useState(true);
   const [layerStyle, setLayerStyle] = useState<MapLayerStyle>("clean");
   const [tileError, setTileError] = useState(false);
   const [tileRetryKey, setTileRetryKey] = useState(0);
@@ -974,12 +934,8 @@ export function OrdersMapView({
   }, [entries, effectiveCityFilter]);
 
   const displayPositions = useMemo(
-    () =>
-      computeDisplayPositions(
-        visibleEntries,
-        showBranches ? BRANCH_COORDINATES : [],
-      ),
-    [visibleEntries, showBranches],
+    () => computeDisplayPositions(visibleEntries),
+    [visibleEntries],
   );
 
   const activeEntry = useMemo(() => {
@@ -997,7 +953,6 @@ export function OrdersMapView({
   const mapRef = useRef<L.Map | null>(null);
   const tileRef = useRef<L.TileLayer | null>(null);
   const orderLayerRef = useRef<L.LayerGroup | null>(null);
-  const branchLayerRef = useRef<L.LayerGroup | null>(null);
   const onSelectRef = useRef(onSelectOrder);
   const lastFlownKeyRef = useRef<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -1030,11 +985,9 @@ export function OrdersMapView({
         attributionControl: true,
       });
 
-      const branchLayer = Leaf.layerGroup().addTo(map);
       const orderLayer = Leaf.layerGroup().addTo(map);
 
       mapRef.current = map;
-      branchLayerRef.current = branchLayer;
       orderLayerRef.current = orderLayer;
 
       const safeInvalidate = () => {
@@ -1067,7 +1020,6 @@ export function OrdersMapView({
         mapRef.current.remove();
         mapRef.current = null;
         orderLayerRef.current = null;
-        branchLayerRef.current = null;
       }
       lastFlownKeyRef.current = null;
     };
@@ -1104,35 +1056,6 @@ export function OrdersMapView({
       if (tileRef.current === layer) tileRef.current = null;
     };
   }, [mapReady, layerStyle, tileRetryKey]);
-
-  // Render RAVEN branch markers
-  useEffect(() => {
-    const Leaf = leafletRef.current;
-    const layer = branchLayerRef.current;
-    if (!mapReady || !Leaf || !layer) return;
-
-    layer.clearLayers();
-    if (!showBranches) return;
-
-    for (const bc of BRANCH_COORDINATES) {
-      const label = branchLabel(bc.id, bc.id, locale);
-      const shortName = BRANCH_SHORT_LABELS[bc.id]?.[locale] ?? bc.id;
-      const marker = Leaf.marker([bc.lat, bc.lng], {
-        zIndexOffset: 150,
-        icon: Leaf.divIcon({
-          className: "leaflet-div-icon",
-          html: buildBranchPinHtml(shortName, dir),
-          iconSize: [0, 0],
-          iconAnchor: [0, 0],
-        }),
-      });
-      marker.bindTooltip(`<div dir="${dir}">${escapeHtml(label)}</div>`, {
-        direction: "top",
-        offset: [0, -34],
-      });
-      marker.addTo(layer);
-    }
-  }, [mapReady, showBranches, locale, dir]);
 
   // Render order pins
   useEffect(() => {
@@ -1208,10 +1131,6 @@ export function OrdersMapView({
       return [pos.lat, pos.lng];
     });
 
-    if (points.length === 0 && showBranches) {
-      BRANCH_COORDINATES.forEach((b) => points.push([b.lat, b.lng]));
-    }
-
     if (points.length === 0) {
       map.setView([DEFAULT_MAP_CENTER.lat, DEFAULT_MAP_CENTER.lng], 12);
       return;
@@ -1276,15 +1195,6 @@ export function OrdersMapView({
           <Button
             type="button"
             size="sm"
-            variant={showBranches ? "secondary" : "outline"}
-            onClick={() => setShowBranches((prev) => !prev)}
-          >
-            <Store data-icon="inline-start" />
-            {a.orders.showBranches}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
             variant="outline"
             onClick={() => setFitVersion((v) => v + 1)}
           >
@@ -1344,10 +1254,6 @@ export function OrdersMapView({
                 <span>{a.orders.statuses[status]}</span>
               </span>
             ))}
-            <span className="inline-flex items-center gap-1.5">
-              <span className="size-2.5 rounded-[2px] bg-raven-red" aria-hidden />
-              <span>{a.orders.storeBranches}</span>
-            </span>
           </div>
         </div>
 
@@ -1454,7 +1360,7 @@ function OrderPinDialog({
 }) {
   const { a, locale, size: fmtSize } = useAdminI18n();
   const loc = resolveOrderLocation(order, customer);
-  const nearest = nearestBranchDistance(loc.lat, loc.lng);
+  const nearest = distanceFromStore(loc.lat, loc.lng);
   const pairs = orderPairs(order);
   const shown = order.items.slice(0, 3);
 

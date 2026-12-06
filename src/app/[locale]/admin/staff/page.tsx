@@ -29,7 +29,6 @@ import { logActivity, setActingStaff, useRoles, useSession, useStaff } from "@/l
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
 import { newId, type Role, type Staff } from "@/lib/admin/types";
-import { site } from "@/lib/site";
 
 /** True when the change would leave no active member on a locked (owner) role. */
 function leavesNoOwner(staff: Staff[], roles: Role[], next: Staff[]) {
@@ -57,7 +56,6 @@ export default function StaffPage() {
         sorters: {
           name: (s) => s.name,
           role: (s) => roleById.get(s.roleId)?.name,
-          branch: (s) => s.branch,
           phone: (s) => s.phone,
           joined: (s) => s.joinedAt,
           status: (s) => (s.active ? 0 : 1),
@@ -112,7 +110,6 @@ export default function StaffPage() {
       sortable: true,
       cell: (s) => <span className="font-semibold">{roleById.get(s.roleId)?.name ?? "—"}</span>,
     },
-    { key: "branch", label: a.staff.branch, sortable: true, header: a.staff.branch, hideBelow: "md", cell: (s) => s.branch || "—" },
     {
       key: "phone",
       header: a.common.phone,
@@ -235,7 +232,7 @@ function StaffForm({
   onClose: () => void;
   onDelete?: () => void;
 }) {
-  const { a, locale } = useAdminI18n();
+  const { a } = useAdminI18n();
   const staff = useStaff();
   const { items: roles } = useRoles();
   const { me } = useSession();
@@ -244,7 +241,6 @@ function StaffForm({
   const [phone, setPhone] = useState(member?.phone ?? "");
   const [email, setEmail] = useState(member?.email ?? "");
   const [roleId, setRoleId] = useState(member?.roleId ?? roles.find((r) => !r.locked)?.id ?? roles[0]?.id ?? "");
-  const [branch, setBranch] = useState(member?.branch ?? "");
   const [active, setActive] = useState(member?.active ?? true);
 
   const submit = () => {
@@ -252,7 +248,7 @@ function StaffForm({
       toast.error(a.common.required);
       return;
     }
-    const data = { name: name.trim(), phone: phone.trim(), email: email.trim(), roleId, branch: branch.trim(), active };
+    const data = { name: name.trim(), phone: phone.trim(), email: email.trim(), roleId, active };
 
     if (member) {
       if (member.id === me?.id && !active) return toast.error(a.staff.cantDeleteSelf);
@@ -270,8 +266,6 @@ function StaffForm({
     onClose();
   };
 
-  const branches = site.branches.map((b) => b.name[locale]);
-
   return (
     <FormDialog
       open
@@ -285,22 +279,13 @@ function StaffForm({
         <TextInput label={a.common.phone} value={phone} onChange={setPhone} type="tel" dir="ltr" />
         <TextInput label={a.common.email} value={email} onChange={setEmail} type="email" dir="ltr" />
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <SelectInput
-          label={a.staff.role}
-          required
-          value={roleId}
-          onChange={setRoleId}
-          options={roles.map((r) => ({ value: r.id, label: r.name }))}
-        />
-        <SelectInput
-          label={a.staff.branch}
-          value={branch}
-          onChange={setBranch}
-          placeholder="—"
-          options={[...new Set([...branches, ...(branch ? [branch] : [])])].map((b) => ({ value: b, label: b }))}
-        />
-      </div>
+      <SelectInput
+        label={a.staff.role}
+        required
+        value={roleId}
+        onChange={setRoleId}
+        options={roles.map((r) => ({ value: r.id, label: r.name }))}
+      />
       <Switch label={active ? a.common.active : a.common.inactive} checked={active} onChange={setActive} />
     </FormDialog>
   );
