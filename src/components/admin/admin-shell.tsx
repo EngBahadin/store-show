@@ -2,9 +2,9 @@
 
 import {
   ArrowLeftRight,
+  BadgePercent,
   BarChart3,
   Boxes,
-  ExternalLink,
   History,
   LayoutDashboard,
   Package,
@@ -12,7 +12,10 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Shapes,
+  Tag,
   UserCog,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -20,7 +23,6 @@ import { usePathname } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
 import { LoadingRows } from "@/components/admin/ui";
-import { Logo } from "@/components/brand/logo";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -72,6 +74,9 @@ const groups: { label: keyof AdminDict["nav"] | null; items: NavItem[] }[] = [
     items: [
       { key: "products", path: "/admin/products/", icon: Package, module: "products" },
       { key: "stock", path: "/admin/stock/", icon: Boxes, module: "stock" },
+      { key: "brands", path: "/admin/brands/", icon: Tag, module: "brands" },
+      { key: "categories", path: "/admin/categories/", icon: Shapes, module: "categories" },
+      { key: "discounts", path: "/admin/discounts/", icon: BadgePercent, module: "discounts" },
     ],
   },
   {
@@ -79,6 +84,7 @@ const groups: { label: keyof AdminDict["nav"] | null; items: NavItem[] }[] = [
     items: [
       { key: "sale", path: "/admin/sale/", icon: ReceiptText, module: "sale" },
       { key: "orders", path: "/admin/orders/", icon: ShoppingBag, module: "orders" },
+      { key: "customers", path: "/admin/customers/", icon: Users, module: "customers" },
       { key: "returns", path: "/admin/returns/", icon: ArrowLeftRight, module: "returns" },
     ],
   },
@@ -117,9 +123,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
     <TooltipProvider>
       <SidebarProvider>
         <AdminSidebar side={dir === "rtl" ? "right" : "left"} dir={dir} />
-        <SidebarInset className="min-w-0">
+        <SidebarInset className="min-w-0" data-admin-shell="">
           <AdminTopBar />
-          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-6 lg:py-8 space-y-6">
+          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-4 pb-6 lg:pt-5 lg:pb-8 space-y-5">
             {/* Pages read their table state from the URL (useSearchParams). */}
             <Suspense fallback={<LoadingRows />}>{children}</Suspense>
           </div>
@@ -151,8 +157,13 @@ function AdminTopBar() {
     "/admin/orders/new/": a.orders.add,
     "/admin/orders/edit/": a.orders.edit,
     "/admin/orders/view/": a.orders.details,
+    "/admin/customers/view/": a.customers.view,
     "/admin/returns/new/": a.returns.add,
     "/admin/returns/edit/": a.returns.edit,
+    "/admin/sale/cart/": a.sale.cartTitle,
+    "/admin/discounts/new/": a.discounts.add,
+    "/admin/discounts/edit/": a.discounts.edit,
+    "/admin/discounts/view/": a.discounts.view,
   };
   const subTitle =
     Object.entries(subPages).find(([path]) => pathname === trim(href(path)))?.[1] ?? null;
@@ -189,7 +200,8 @@ function AdminTopBar() {
           <span className="text-sm font-semibold text-foreground truncate">{subTitle}</span>
         </>
       )}
-      <div className="ms-auto flex items-center gap-1">
+      <div className="ms-auto flex items-center gap-2">
+        <LanguageSwitcher className="h-8" />
         <ThemeToggle />
       </div>
     </header>
@@ -210,11 +222,9 @@ function AdminSidebar({ side, dir }: { side: "left" | "right"; dir: "ltr" | "rtl
 
   return (
     <Sidebar side={side} dir={dir} collapsible="offcanvas">
-      <SidebarHeader className="h-14 flex-row items-center gap-2.5 border-b px-4">
-        <Logo variant="wordmark" href={href("/admin/")} className="[&_img]:h-6!" />
-        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-          {a.panel}
-        </span>
+      {/* Same height as the top bar, so the two borders line up. */}
+      <SidebarHeader className="h-14 flex-row items-center border-b px-4">
+        <span className="text-sm font-bold text-foreground">{a.panel}</span>
       </SidebarHeader>
 
       <SidebarContent>
@@ -291,22 +301,6 @@ function AdminSidebar({ side, dir }: { side: "left" | "right"; dir: "ltr" | "rtl
             </SelectContent>
           </Select>
         </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <LanguageSwitcher className="h-8" />
-        </div>
-
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              variant="outline"
-              render={<Link href={href("/")} onClick={closeOnMobile} />}
-            >
-              <ExternalLink className="rtl:-scale-x-100" />
-              <span>{a.common.viewStorefront}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { ColorDot } from "@/components/admin/color-picker";
 import { ComboboxField, type ComboOption } from "@/components/admin/combobox";
 import {
   ChoicePills,
@@ -22,6 +23,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { productImage } from "@/data/products";
+import { colorName, colorsOf } from "@/lib/colors";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import {
   logActivity,
@@ -44,8 +46,12 @@ import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
 
 export const RETURN_STATUSES: ReturnStatus[] = ["requested", "approved", "completed", "rejected"];
-const reasons: ReturnReason[] = ["size", "defect", "changed-mind", "wrong-item", "other"];
+export const RETURN_REASONS: ReturnReason[] = ["size", "defect", "changed-mind", "wrong-item", "other"];
 const kinds: ReturnKind[] = ["return", "exchange"];
+
+/** Which order line a return is about: product, size and (when it has one) color. */
+const itemKeyOf = (item: { slug: string; size: number; color?: { id: string } }) =>
+  `${item.slug}|${item.size}|${item.color?.id ?? ""}`;
 
 /** Create or edit a return / exchange request on its own page. */
 export function ReturnForm({
@@ -73,12 +79,14 @@ export function ReturnForm({
 
   const [orderId, setOrderId] = useState(startOrderId);
   const [itemKey, setItemKey] = useState(() => {
-    if (request) return `${request.slug}|${request.size}`;
+    if (request) return itemKeyOf(request);
     const first = startOrderId ? firstItemOf(startOrderId) : undefined;
-    return first ? `${first.slug}|${first.size}` : "";
+    return first ? itemKeyOf(first) : "";
   });
   const [type, setType] = useState<ReturnKind>(request?.type ?? "exchange");
   const [newSize, setNewSize] = useState<number | "">(request?.newSize ?? "");
+  /** Exchanges of a product stocked in colors: the replacement's color ("" = same as returned). */
+  const [newColorId, setNewColorId] = useState<string>(request?.newColor?.id ?? "");
   const [reason, setReason] = useState<ReturnReason>(request?.reason ?? "size");
   const [status, setStatus] = useState<ReturnStatus>(request?.status ?? "requested");
   const [refund, setRefund] = useState(() => request?.refund ?? (startOrderId ? (firstItemOf(startOrderId)?.price ?? 0) : 0));
@@ -88,10 +96,15 @@ export function ReturnForm({
 
   const order = orders.find((o) => o.id === orderId);
   const customer = order ? customerById.get(order.customerId) : undefined;
-  const [slug, sizeText] = itemKey.split("|");
-  const size = Number(sizeText);
-  const item = order?.items.find((i) => i.slug === slug && i.size === size);
+  const [slug] = itemKey.split("|");
+  const item = order?.items.find((i) => itemKeyOf(i) === itemKey);
   const product = products.find((p) => p.slug === slug);
+  const productColors = product ? colorsOf(product) : [];
+  // The replacement keeps the returned pair's color unless another is picked.
+  const newColor =
+    productColors.find((c) => c.id === newColorId) ??
+    productColors.find((c) => c.id === item?.color?.id) ??
+    productColors[0];
 
   const orderOptions = useMemo<ComboOption[]>(
     () =>
@@ -113,16 +126,17 @@ export function ReturnForm({
   const pickOrder = (id: string) => {
     setOrderId(id);
     const first = firstItemOf(id);
-    setItemKey(first ? `${first.slug}|${first.size}` : "");
+    setItemKey(first ? itemKeyOf(first) : "");
     setNewSize("");
+    setNewColorId("");
     if (first) setRefund(first.price);
   };
 
   const pickItem = (key: string) => {
     setItemKey(key);
     setNewSize("");
-    const [s, z] = key.split("|");
-    const it = order?.items.find((i) => i.slug === s && i.size === Number(z));
+    setNewColorId("");
+    const it = order?.items.find((i) => itemKeyOf(i) === key);
     if (it) setRefund(it.price);
   };
 
@@ -142,7 +156,9 @@ export function ReturnForm({
       type,
       slug: item.slug,
       size: item.size,
+      color: item.color,
       newSize: type === "exchange" ? (newSize as number) : undefined,
+      newColor: type === "exchange" ? newColor : undefined,
       reason,
       status,
       refund: type === "return" ? refund : 0,
@@ -174,9 +190,9 @@ export function ReturnForm({
     if (status === "completed" && request?.status !== "completed" && product) {
       const stockNote = `#${order.number}`;
       applyStock([
-        { product, size: item.size, delta: 1, reason: "return", note: stockNote },
+        { product, size: item.size, color: item.color?.id, delta: 1, reason: "return", note: stockNote },
         ...(type === "exchange" && typeof newSize === "number"
-          ? [{ product, size: newSize, delta: -1, reason: "sale" as const, note: stockNote }]
+          ? [{ product, size: newSize, color: newColor?.id, delta: -1, reason: "sale" as const, note: stockNote }]
           : []),
       ]);
     }
@@ -257,7 +273,7 @@ export function ReturnForm({
                     </legend>
                     <div className="grid gap-2 sm:grid-cols-2">
                       {order.items.map((it, idx) => {
-                        const key = `${it.slug}|${it.size}`;
+                        const key = itemKeyOf(it);
                         const active = key === itemKey;
                         const p = products.find((x) => x.slug === it.slug);
                         return (
@@ -282,8 +298,12 @@ export function ReturnForm({
                             </span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-xs font-bold">{it.name}</span>
-                              <span className="block text-[11px] text-muted-foreground tabular-nums">
-                                EU {fmtSize(it.size)} × {it.qty} · {price(it.price)}
+                              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                                {it.color && <ColorDot color={it.color} className="size-2.5" />}
+                                <span className="truncate">
+                                  {it.color ? `${colorName(it.color, locale)} · ` : ""}EU {fmtSize(it.size)} × {it.qty} ·{" "}
+                                  {price(it.price)}
+                                </span>
                               </span>
                             </span>
                           </button>
@@ -308,6 +328,18 @@ export function ReturnForm({
                   options={kinds.map((k) => ({ value: k, label: a.returns.types[k] }))}
                 />
                 <div className="grid gap-4 sm:grid-cols-2">
+                  {type === "exchange" && productColors.length > 0 && newColor && (
+                    <SelectInput
+                      label={a.colors.newColor}
+                      required
+                      value={newColor.id}
+                      onChange={setNewColorId}
+                      options={productColors.map((c) => ({
+                        value: c.id,
+                        label: `${colorName(c, locale)} (${qtyOf(product!, typeof newSize === "number" ? newSize : item?.size ?? 0, c.id)} ${a.common.pairs})`,
+                      }))}
+                    />
+                  )}
                   {type === "exchange" ? (
                     <SelectInput
                       label={a.returns.newSize}
@@ -317,7 +349,7 @@ export function ReturnForm({
                       placeholder="—"
                       options={(product?.sizes ?? []).map((s) => ({
                         value: s,
-                        label: `EU ${fmtSize(s)} (${qtyOf(product!, s)} ${a.common.pairs})`,
+                        label: `EU ${fmtSize(s)} (${qtyOf(product!, s, newColor?.id)} ${a.common.pairs})`,
                       }))}
                     />
                   ) : (
@@ -332,7 +364,7 @@ export function ReturnForm({
                     label={a.returns.reason}
                     value={reason}
                     onChange={setReason}
-                    options={reasons.map((r) => ({ value: r, label: a.returns.reasons[r] }))}
+                    options={RETURN_REASONS.map((r) => ({ value: r, label: a.returns.reasons[r] }))}
                   />
                 </div>
                 <TextArea label={`${a.common.notes} (${a.common.optional})`} value={note} onChange={setNote} />

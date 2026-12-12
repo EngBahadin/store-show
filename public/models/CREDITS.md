@@ -1,6 +1,15 @@
 # 3D model credits
 
-## raven-sneaker.glb
+## nike-air-max-tavas-red.glb
+
+Generated from the store product photograph `public/products/nike-air-max-tavas-red.webp`
+using **Stable Fast 3D (SF3D)** (`stabilityai/stable-fast-3d`):
+
+- Horizontally grounded and aligned to the homepage stage axes (`toe +X`, `sole -Y`, `lateral +Z`).
+- Sealed interior sockliner and outsole boundaries into a watertight manifold.
+- Packed with `KHR_mesh_quantization` and `EXT_texture_webp` (2048² baseColor + 1024² normal map, ~1.1 MB).
+
+## raven-sneaker.glb (legacy)
 
 Derived from **"Materials Variants Shoe"** by **Shopify**, from the Khronos
 glTF Sample Assets collection:

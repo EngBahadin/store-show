@@ -70,10 +70,10 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: var(--radius); /* capped: max radius is 8px */
+  --radius-2xl: var(--radius); /* capped: max radius is 8px */
+  --radius-3xl: var(--radius); /* capped: max radius is 8px */
+  --radius-4xl: var(--radius); /* capped: max radius is 8px */
 }
 
 :root {
@@ -265,6 +265,12 @@
   :where([dir="ltr"]) h2,
   :where([dir="ltr"]) .display {
     @apply uppercase tracking-[-0.02em];
+  }
+
+  /* The seller panel keeps titles as written (only the first letter capital).
+     Matched on <html> so portalled dialog/sheet titles are covered too. */
+  :where(html:has([data-admin-shell])) :is(h1, h2) {
+    text-transform: none;
   }
 
   ::selection {

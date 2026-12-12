@@ -31,6 +31,11 @@ export type PersistedStore<T extends object> = {
   getServerSnapshot: () => Persisted<T>;
   /** Replace the value and write it back to localStorage. */
   update: (updater: (prev: T) => T) => void;
+  /**
+   * The current value for code outside React: the stored one even before any
+   * component has subscribed. Never notifies, so it is safe during render.
+   */
+  peek: () => T;
 };
 
 type Options<T extends object> = {
@@ -98,6 +103,7 @@ export function createPersistedStore<T extends object>({
     },
     getSnapshot: () => snapshot,
     getServerSnapshot: () => serverSnapshot,
+    peek: () => (snapshot.hydrated || typeof window === "undefined" ? snapshot.value : read()),
     update(updater) {
       const value = updater(snapshot.value);
       if (value === snapshot.value) return;
@@ -149,6 +155,43 @@ export function useMountTime(serverValue: number): number {
   return useSyncExternalStore(
     noopSubscribe,
     () => (mountTime ??= Date.now()),
+    () => serverValue,
+  );
+}
+
+let clockNow = 0;
+let clockTimer: ReturnType<typeof setInterval> | null = null;
+const clockListeners = new Set<Listener>();
+
+function subscribeClock(listener: Listener) {
+  if (clockListeners.size === 0) {
+    clockTimer = setInterval(() => {
+      clockNow = Date.now();
+      clockListeners.forEach((l) => l());
+    }, 60_000);
+  }
+  clockListeners.add(listener);
+  return () => {
+    clockListeners.delete(listener);
+    if (clockListeners.size === 0 && clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+      // The clock stops while nobody watches it: read it afresh next time.
+      clockNow = 0;
+    }
+  };
+}
+
+/**
+ * The wall clock, re-read once a minute — for dashboards that stay open, where
+ * "today" has to roll over at midnight and a record saved after the page
+ * loaded still has to count as "now". `serverValue` on the server and through
+ * hydration, like `useMountTime`.
+ */
+export function useClock(serverValue: number): number {
+  return useSyncExternalStore(
+    subscribeClock,
+    () => (clockNow ||= Date.now()),
     () => serverValue,
   );
 }

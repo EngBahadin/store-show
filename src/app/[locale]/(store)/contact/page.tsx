@@ -8,10 +8,12 @@ import { InstagramIcon } from "@/components/common/instagram-icon";
 import { useAuth } from "@/lib/auth/google";
 import { useI18n } from "@/lib/i18n/provider";
 import { site } from "@/lib/site";
+import { useStoreSettings } from "@/lib/store/store-settings";
 
 export default function ContactPage() {
   const { t, locale } = useI18n();
   const { user } = useAuth();
+  const { settings, instagramUrl } = useStoreSettings();
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
 
@@ -21,9 +23,9 @@ export default function ContactPage() {
     const sender = name.trim() || user?.name || "";
     if (!sender) return toast.error(t("contact.nameRequired"));
     if (!message.trim()) return toast.error(t("contact.messageRequired"));
-    const subject = `RAVEN — ${sender}`;
+    const subject = `${settings.name} — ${sender}`;
     const body = `${message.trim()}\n\n— ${sender}${user ? ` <${user.email}>` : ""}`;
-    window.location.href = `mailto:${site.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.location.href = `mailto:${settings.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
 
   const channels = [
@@ -31,27 +33,27 @@ export default function ContactPage() {
       icon: Phone,
       title: t("contact.phone"),
       body: t("contact.phoneBody"),
-      value: site.phone,
-      href: `tel:${site.phone.replace(/\s/g, "")}`,
+      value: settings.phone,
+      href: `tel:${settings.phone.replace(/\s/g, "")}`,
     },
     {
       icon: Mail,
       title: t("contact.email"),
       body: t("contact.emailBody"),
-      value: site.email,
-      href: `mailto:${site.email}`,
+      value: settings.email,
+      href: `mailto:${settings.email}`,
     },
     {
       icon: InstagramIcon,
       title: t("contact.instagram"),
       body: t("contact.instagramBody"),
-      value: `@${site.instagram.handle}`,
-      href: site.instagram.url,
+      value: `@${settings.instagram}`,
+      href: instagramUrl,
     },
   ];
 
   const inputClass =
-    "w-full bg-background border border-border rounded-xl px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring";
+    "w-full bg-background border border-border rounded-lg px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring";
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 space-y-10 text-foreground">
@@ -68,7 +70,7 @@ export default function ContactPage() {
             href={href}
             target={href.startsWith("http") ? "_blank" : undefined}
             rel="noopener noreferrer"
-            className="p-5 rounded-2xl border border-border bg-card hover:border-foreground transition-colors space-y-1.5"
+            className="p-5 rounded-lg border border-border bg-card hover:border-foreground transition-colors space-y-1.5"
           >
             <Icon className="w-5 h-5 text-[#E01B24]" />
             <p className="text-sm font-bold">{title}</p>
@@ -84,7 +86,7 @@ export default function ContactPage() {
         {/* Form */}
         <form
           onSubmit={onSubmit}
-          className="md:col-span-7 p-6 rounded-2xl border border-border bg-card space-y-4"
+          className="md:col-span-7 p-6 rounded-lg border border-border bg-card space-y-4"
         >
           <div>
             <h2 className="text-lg font-extrabold">{t("contact.formTitle")}</h2>
@@ -111,7 +113,7 @@ export default function ContactPage() {
           </label>
           <button
             type="submit"
-            className="w-full h-12 rounded-full bg-primary text-primary-foreground font-bold text-sm inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
+            className="w-full h-12 rounded-lg bg-primary text-primary-foreground font-bold text-sm inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
           >
             <Mail className="w-4 h-4" />
             {t("contact.send")}
@@ -121,7 +123,7 @@ export default function ContactPage() {
         {/* Visit */}
         <aside className="md:col-span-5 space-y-3">
           <h2 className="text-lg font-extrabold">{t("contact.visitTitle")}</h2>
-          <div className="rounded-2xl border border-border bg-card divide-y divide-border text-xs">
+          <div className="rounded-lg border border-border bg-card divide-y divide-border text-xs">
             {site.branches.map((b) => (
               <a
                 key={b.id}
@@ -144,14 +146,14 @@ export default function ContactPage() {
               <MapPin className="w-4 h-4 shrink-0 text-muted-foreground" />
               <div>
                 <p className="text-muted-foreground">{t("contact.address")}</p>
-                <p className="font-semibold">{site.address[locale]}</p>
+                <p className="font-semibold">{settings.address[locale]}</p>
               </div>
             </div>
             <div className="p-4 flex items-start gap-2">
               <Clock className="w-4 h-4 shrink-0 text-muted-foreground" />
               <div>
                 <p className="text-muted-foreground">{t("contact.hours")}</p>
-                <p className="font-semibold">{site.hours[locale]}</p>
+                <p className="font-semibold">{settings.hours[locale]}</p>
               </div>
             </div>
           </div>

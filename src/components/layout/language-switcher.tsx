@@ -74,7 +74,7 @@ export function LanguageSwitcher({
           type="button"
           onClick={() => setSheetOpen(true)}
           aria-label="Change language"
-          className={`h-9 px-2.5 rounded-full flex items-center gap-1.5 border border-border text-foreground hover:bg-secondary text-xs font-semibold transition-colors ${className}`}
+          className={`h-9 px-2.5 rounded-lg flex items-center gap-1.5 border border-border text-foreground hover:bg-secondary text-xs font-semibold transition-colors ${className}`}
         >
           {showIcon && <Globe className="w-3.5 h-3.5" />}
           <span>{showIcon ? (locale === "ku" ? "کوردی" : locale === "ar" ? "عربي" : "EN") : code}</span>
@@ -83,7 +83,7 @@ export function LanguageSwitcher({
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
           <SheetContent
             side="bottom"
-            className="rounded-t-2xl border-t border-border bg-card p-0 text-card-foreground max-w-md mx-auto"
+            className="rounded-t-lg border-t border-border bg-card p-0 text-card-foreground max-w-md mx-auto"
           >
             <div className="w-10 h-1 bg-border rounded-full mx-auto mt-3.5 mb-2" />
             <SheetHeader className="px-5 pb-3 text-start">
@@ -123,7 +123,7 @@ export function LanguageSwitcher({
       <div className="hidden sm:block">
         <DropdownMenu>
           <DropdownMenuTrigger
-            className={`h-9 px-3 rounded-full flex items-center gap-1.5 border border-border text-foreground hover:bg-secondary text-xs font-semibold transition-colors focus:outline-none focus:ring-1 focus:ring-ring ${className}`}
+            className={`h-9 px-3 rounded-lg flex items-center gap-1.5 border border-border text-foreground hover:bg-secondary text-xs font-semibold transition-colors focus:outline-none focus:ring-1 focus:ring-ring ${className}`}
             aria-label="Change language"
           >
             {showIcon && <Globe className="w-3.5 h-3.5 text-muted-foreground" />}
@@ -132,7 +132,7 @@ export function LanguageSwitcher({
 
           <DropdownMenuContent
             align="end"
-            className="w-40 bg-popover border border-border text-popover-foreground shadow-xl rounded-xl p-1 z-50"
+            className="w-40 bg-popover border border-border text-popover-foreground shadow-xl rounded-lg p-1 z-50"
           >
             {languages.map((lang) => {
               const isSelected = lang.id === locale;

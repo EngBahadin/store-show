@@ -3,178 +3,241 @@
 import { Minus, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 
-import { StatusBadge } from "@/components/admin/ui";
+import { ColorTag } from "@/components/admin/color-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { ProductColor } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import {
+  cellOf,
   rowTotal,
+  setCell as setColorCell,
   SIZE_CHOICES,
   type SizeRow,
 } from "@/lib/admin/product-actions";
+import { colorName } from "@/lib/colors";
 import { formatNumber, toLatinDigits } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const pressed =
-  "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground";
-
 /**
- * Sizes for a product, each with its own pair count. Picking a size
- * adds a row; every row can be stepped or typed into, and removed again.
+ * Sizes for a product, each with its own pair count, as one grid of size
+ * tiles: tapping an unused size adds it with one pair, an added size shows
+ * its pair stepper in place and an × to take it off again. When the product
+ * is stocked in colors, every size gets one stepper per color instead.
  */
 export function SizeStockEditor({
   rows,
   onChange,
+  hideSummary = false,
+  colors = [],
 }: {
   rows: SizeRow[];
   onChange: (rows: SizeRow[]) => void;
+  /** Show only the size grid, without the totals / "set every size" bar. */
+  hideSummary?: boolean;
+  /** The product's colors; empty counts pairs per size only. */
+  colors?: ProductColor[];
 }) {
-  const { a, size: fmtSize } = useAdminI18n();
+  const { a, locale, size: fmtSize } = useAdminI18n();
   const fillId = useId();
   const [fill, setFill] = useState("1");
 
-  const setSizes = (sizes: number[]) => {
-    const bySize = new Map(rows.map((r) => [r.size, r]));
-    onChange(
-      [...sizes]
-        .sort((x, y) => x - y)
-        .map((size) => bySize.get(size) ?? { size, pairs: 0 }),
-    );
-  };
+  const bySize = new Map(rows.map((r) => [r.size, r]));
+  // Every standard size, plus any odd size the product already carries.
+  const choices = [...new Set([...SIZE_CHOICES, ...rows.map((r) => r.size)])].sort((x, y) => x - y);
 
+  const colored = colors.length > 0;
+  const sorted = (next: SizeRow[]) => [...next].sort((x, y) => x.size - y.size);
+  // A new size starts with one pair (of the first color, when there are colors).
+  const addSize = (size: number) =>
+    onChange(
+      sorted([
+        ...rows,
+        colored
+          ? { size, pairs: 1, colors: Object.fromEntries(colors.map((c, i) => [c.id, i === 0 ? 1 : 0])) }
+          : { size, pairs: 1 },
+      ]),
+    );
+  const removeSize = (size: number) => onChange(rows.filter((r) => r.size !== size));
   const setCell = (size: number, qty: number) =>
     onChange(rows.map((r) => (r.size === size ? { ...r, pairs: Math.max(0, qty) } : r)));
+  const setColor = (size: number, colorId: string, qty: number) =>
+    onChange(rows.map((r) => (r.size === size ? setColorCell(r, colors, colorId, qty) : r)));
 
   const fillAll = () => {
     const n = parseInt(fill, 10);
     if (!Number.isFinite(n)) return;
-    onChange(rows.map((r) => ({ ...r, pairs: Math.max(0, n) })));
+    const pairs = Math.max(0, n);
+    onChange(
+      rows.map((r) =>
+        colored
+          ? { ...r, colors: Object.fromEntries(colors.map((c) => [c.id, pairs])), pairs: pairs * colors.length }
+          : { ...r, pairs },
+      ),
+    );
   };
 
   const grandTotal = rows.reduce((sum, r) => sum + rowTotal(r), 0);
 
-  return (
-    <div className="space-y-4">
-      <ToggleGroup
-        multiple
-        variant="outline"
-        spacing={2}
-        value={rows.map((r) => String(r.size))}
-        onValueChange={(next) => setSizes(next.map(Number))}
-        className="flex-wrap"
-        aria-label={a.products.sizes}
-      >
-        {SIZE_CHOICES.map((size) => (
-          <ToggleGroupItem
-            key={size}
-            value={String(size)}
-            className={cn("size-10 font-semibold tabular-nums", pressed)}
+  const summary =
+    rows.length === 0 ? (
+      <p className="text-center text-xs text-muted-foreground">{a.products.pickSizesHint}</p>
+    ) : hideSummary ? null : (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 px-3 py-2">
+        <span className="me-auto text-xs font-semibold tabular-nums">
+          {rows.length} {a.products.sizes} · {formatNumber(grandTotal)} {a.common.pairs}
+        </span>
+        <label htmlFor={fillId} className="text-xs text-muted-foreground">
+          {a.products.fillAll}
+        </label>
+        <Input
+          id={fillId}
+          inputMode="numeric"
+          dir="ltr"
+          value={fill}
+          onChange={(e) => setFill(toLatinDigits(e.target.value).replace(/\D/g, ""))}
+          className="h-8 w-14 bg-background text-center tabular-nums"
+        />
+        <Button type="button" size="sm" variant="outline" onClick={fillAll} className="h-8">
+          {a.products.applyToAll}
+        </Button>
+      </div>
+    );
+
+  if (colored) {
+    const unused = choices.filter((size) => !bySize.has(size));
+    return (
+      <div className="space-y-3">
+        {unused.length > 0 && (
+          <div role="group" aria-label={a.common.add} className="flex flex-wrap gap-1.5">
+            {unused.map((size) => (
+              <button
+                key={size}
+                type="button"
+                onClick={() => addSize(size)}
+                aria-label={`${a.common.add} EU ${fmtSize(size)}`}
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-dashed bg-muted/20 px-2 text-xs font-bold tabular-nums text-muted-foreground transition-colors hover:border-foreground/40 hover:bg-muted/50 hover:text-foreground"
+              >
+                <Plus className="size-3 opacity-60" />
+                {fmtSize(size)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {rows.length > 0 && (
+          <div
+            role="group"
+            aria-label={a.products.sizes}
+            className="grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-2"
           >
-            {fmtSize(size)}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-
-      {rows.length === 0 ? (
-        <div className="rounded-lg border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">
-          {a.products.pickSizesHint}
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/50 px-3 py-2.5">
-            <label htmlFor={fillId} className="text-xs font-medium text-muted-foreground me-auto">
-              {a.products.fillAll}
-            </label>
-            <Input
-              id={fillId}
-              inputMode="numeric"
-              dir="ltr"
-              value={fill}
-              onChange={(e) => setFill(toLatinDigits(e.target.value).replace(/\D/g, ""))}
-              className="h-8 w-16 bg-background text-center tabular-nums"
-            />
-            <span className="self-center text-xs text-muted-foreground">{a.common.pairs}</span>
-            <Button type="button" size="sm" variant="outline" onClick={fillAll} className="h-8">
-              {a.products.applyToAll}
-            </Button>
+            {rows.map((row) => {
+              const label = `EU ${fmtSize(row.size)}`;
+              const empty = rowTotal(row) === 0;
+              return (
+                <div
+                  key={row.size}
+                  className={cn(
+                    "space-y-1.5 rounded-lg border p-2",
+                    empty ? "border-amber-500/50 bg-amber-500/5" : "border-primary/40 bg-primary/5",
+                  )}
+                >
+                  <div className="flex items-center gap-2 ps-1">
+                    <span className="text-sm font-bold tabular-nums">{fmtSize(row.size)}</span>
+                    <span className="me-auto text-[11px] text-muted-foreground tabular-nums">
+                      {formatNumber(rowTotal(row))} {a.common.pairs}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeSize(row.size)}
+                      aria-label={`${a.stock.removeSize} ${label}`}
+                      title={a.stock.removeSize}
+                      className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                  {colors.map((color) => (
+                    <div key={color.id} className="flex items-center gap-2">
+                      <ColorTag color={color} className="flex-1 ps-1 text-xs" />
+                      <PairStepper
+                        value={cellOf(row, color.id)}
+                        onChange={(qty) => setColor(row.size, color.id, qty)}
+                        label={`${label} · ${colorName(color, locale)}`}
+                        className="h-7 w-[6.5rem] shrink-0"
+                      />
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
           </div>
+        )}
 
-          <div className="overflow-x-auto rounded-lg border">
-            <Table className="text-xs">
-              <TableHeader className="bg-muted/40">
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="px-3 font-semibold">{a.products.euSize}</TableHead>
-                  <TableHead className="px-3 text-center font-semibold">{a.stock.onHand}</TableHead>
-                  <TableHead className="px-3 text-center font-semibold">
-                    <span className="sr-only">{a.products.soldOut}</span>
-                  </TableHead>
-                  <TableHead className="w-10 px-2">
-                    <span className="sr-only">{a.common.actions}</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => {
-                  const total = rowTotal(row);
-                  return (
-                    <TableRow key={row.size}>
-                      <TableCell className="px-3 font-bold tabular-nums whitespace-nowrap">
-                        EU {fmtSize(row.size)}
-                      </TableCell>
-                      <TableCell className="px-3">
-                        <div className="flex justify-center">
-                          <PairStepper
-                            value={row.pairs}
-                            onChange={(qty) => setCell(row.size, qty)}
-                            label={`EU ${fmtSize(row.size)}`}
-                          />
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-3 text-center">
-                        {total === 0 && (
-                          <StatusBadge tone="neutral">{a.products.soldOut}</StatusBadge>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => setSizes(rows.filter((r) => r.size !== row.size).map((r) => r.size))}
-                          aria-label={`${a.stock.removeSize} EU ${fmtSize(row.size)}`}
-                          className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                        >
-                          <X />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell className="px-3 font-bold">{a.common.total}</TableCell>
-                  <TableCell className="px-3 text-center font-extrabold tabular-nums">
-                    {formatNumber(grandTotal)}
-                  </TableCell>
-                  <TableCell />
-                  <TableCell />
-                </TableRow>
-              </TableFooter>
-            </Table>
-          </div>
-        </>
-      )}
+        {summary}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div
+        role="group"
+        aria-label={a.products.sizes}
+        className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2"
+      >
+        {choices.map((size) => {
+          const row = bySize.get(size);
+          const label = `EU ${fmtSize(size)}`;
+
+          if (!row) {
+            return (
+              <button
+                key={size}
+                type="button"
+                onClick={() => addSize(size)}
+                aria-label={`${a.common.add} ${label}`}
+                className="group flex h-[4.75rem] cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed bg-muted/20 text-muted-foreground transition-colors hover:border-foreground/40 hover:bg-muted/50 hover:text-foreground"
+              >
+                <span className="text-sm font-bold tabular-nums">{fmtSize(size)}</span>
+                <Plus className="size-3.5 opacity-60 group-hover:opacity-100" />
+              </button>
+            );
+          }
+
+          const empty = rowTotal(row) === 0;
+          return (
+            <div
+              key={size}
+              className={cn(
+                "flex h-[4.75rem] flex-col justify-between rounded-lg border p-1.5",
+                empty ? "border-amber-500/50 bg-amber-500/5" : "border-primary/40 bg-primary/5",
+              )}
+            >
+              <div className="flex items-center justify-between ps-1">
+                <span className="text-sm font-bold tabular-nums">{fmtSize(size)}</span>
+                <button
+                  type="button"
+                  onClick={() => removeSize(size)}
+                  aria-label={`${a.stock.removeSize} ${label}`}
+                  title={a.stock.removeSize}
+                  className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+              <PairStepper
+                value={row.pairs}
+                onChange={(qty) => setCell(size, qty)}
+                label={label}
+                className="w-full"
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      {summary}
     </div>
   );
 }
@@ -185,14 +248,16 @@ export function PairStepper({
   onChange,
   label,
   max,
+  className,
 }: {
   value: number;
   onChange: (value: number) => void;
   label: string;
   max?: number;
+  className?: string;
 }) {
   return (
-    <div className="inline-flex h-8 items-center rounded-lg border bg-background">
+    <div className={cn("inline-flex h-8 items-center rounded-lg border bg-background", className)}>
       <button
         type="button"
         onClick={() => onChange(Math.max(0, value - 1))}
@@ -213,7 +278,7 @@ export function PairStepper({
           onChange(max != null ? Math.min(max, next) : next);
         }}
         onFocus={(e) => e.target.select()}
-        className="h-full w-10 border-x bg-transparent text-center text-xs font-bold tabular-nums outline-none focus-visible:bg-muted/50"
+        className="h-full w-10 min-w-0 flex-1 border-x bg-transparent text-center text-xs font-bold tabular-nums outline-none focus-visible:bg-muted/50"
       />
       <button
         type="button"

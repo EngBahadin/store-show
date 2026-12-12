@@ -11,6 +11,7 @@ import {
   Share2,
   ShieldCheck,
   ShoppingBag,
+  Tag,
   Truck,
   ZoomIn,
 } from "lucide-react";
@@ -29,7 +30,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  brands,
   getBlur,
   isLifestylePhoto,
   PRODUCT_GALLERY_SIZE,
@@ -39,6 +39,7 @@ import {
   type Product,
 } from "@/data/products";
 import { useStock } from "@/lib/admin/stores";
+import { colorName, colorsOf } from "@/lib/colors";
 import { useAuth } from "@/lib/auth/google";
 import {
   discountPercent,
@@ -50,7 +51,9 @@ import {
 import type { Locale } from "@/lib/i18n/config";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { useI18n } from "@/lib/i18n/provider";
+import { useBrands } from "@/lib/store/brands";
 import { useCart } from "@/lib/store/cart";
+import { useDiscountPricing } from "@/lib/store/discounts";
 import { useMountTime } from "@/lib/store/persisted";
 import { useRecentlyViewed } from "@/lib/store/recently-viewed";
 import { useSeller } from "@/lib/store/seller-store";
@@ -99,8 +102,10 @@ export function ProductDetailClient({
   const { qtyOf, totalOf } = useStock();
   const { user } = useAuth();
   const { products: sellerProducts } = useSeller();
+  const { nameOf: brandName } = useBrands();
   const product =
     sellerProducts.find((p) => p.slug === initialProduct.slug) ?? initialProduct;
+  const { priced, saleOf } = useDiscountPricing();
   const { has, toggle } = useWishlist();
   const { addView } = useRecentlyViewed();
 
@@ -252,9 +257,12 @@ export function ProductDetailClient({
 
   const similarItems = useMemo(() => relatedTo(product, 4), [product]);
 
+  // Price of the chosen size (the lowest one until a size is picked), after any running discount.
+  const shown = priced(product, selectedSize ?? undefined);
+  const sale = saleOf(product);
   const discount =
-    product.compareAt && product.price > 0 && product.compareAt > product.price
-      ? discountPercent(product.price, product.compareAt)
+    shown.compareAt && shown.price > 0 && shown.compareAt > shown.price
+      ? discountPercent(shown.price, shown.compareAt)
       : null;
 
   const handleAddToCart = () => {
@@ -344,7 +352,7 @@ export function ProductDetailClient({
         <button
           type="button"
           onClick={handleShare}
-          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-full border border-border hover:bg-secondary cursor-pointer"
+          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-lg border border-border hover:bg-secondary cursor-pointer"
         >
           <Share2 className="w-3.5 h-3.5" />
           <span>{t("product.share")}</span>
@@ -361,7 +369,7 @@ export function ProductDetailClient({
           <div
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="group relative w-full aspect-square bg-white dark:bg-secondary/25 rounded-2xl overflow-hidden border border-border shadow-sm"
+            className="group relative w-full aspect-square bg-white dark:bg-secondary/25 rounded-lg overflow-hidden border border-border shadow-sm"
           >
             <button
               type="button"
@@ -389,7 +397,7 @@ export function ProductDetailClient({
 
             {/* Top-start: Stock + Active photo role badge */}
             <div className="pointer-events-none absolute top-3.5 start-3.5 flex flex-wrap items-center gap-1.5 max-w-[70%]">
-              <span className="bg-background/85 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-3 py-1 rounded-full shadow-sm tabular-nums">
+              <span className="bg-background/85 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-3 py-1 rounded-lg shadow-sm tabular-nums">
                 {availableCount === 0 || totalPairs === 0
                   ? t("product.outOfStock")
                   : `${t("product.inStock")} · ${t("product.totalPairs", {
@@ -398,7 +406,7 @@ export function ProductDetailClient({
               </span>
               <span
                 className={cn(
-                  "text-[10px] font-bold px-2.5 py-1 rounded-full shadow-sm border",
+                  "text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-sm border",
                   activeItem.isMain
                     ? "bg-primary text-primary-foreground border-primary"
                     : "bg-background/85 backdrop-blur-md text-foreground border-border",
@@ -460,7 +468,7 @@ export function ProductDetailClient({
 
             {/* Bottom-end photo counter (always X / 5) */}
             <span
-              className="pointer-events-none absolute bottom-3.5 end-3.5 bg-background/85 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-2.5 py-1 rounded-full tabular-nums shadow-sm"
+              className="pointer-events-none absolute bottom-3.5 end-3.5 bg-background/85 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-2.5 py-1 rounded-lg tabular-nums shadow-sm"
               dir="ltr"
             >
               {safeIdx + 1} / {PRODUCT_GALLERY_SIZE}
@@ -472,7 +480,7 @@ export function ProductDetailClient({
                 href={product.videoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="absolute bottom-3.5 start-3.5 inline-flex items-center gap-2 bg-background/90 backdrop-blur-md border border-border rounded-full px-3.5 py-1.5 text-xs font-semibold hover:bg-background text-foreground transition-colors shadow-sm"
+                className="absolute bottom-3.5 start-3.5 inline-flex items-center gap-2 bg-background/90 backdrop-blur-md border border-border rounded-lg px-3.5 py-1.5 text-xs font-semibold hover:bg-background text-foreground transition-colors shadow-sm"
               >
                 <Play className="w-3.5 h-3.5 fill-foreground text-foreground" />
                 <span>
@@ -506,7 +514,7 @@ export function ProductDetailClient({
                   aria-current={isActive ? "true" : undefined}
                   title={item.viewHint ? `${item.label} · ${item.viewHint}` : item.label}
                   className={cn(
-                    "relative aspect-square overflow-hidden rounded-xl border-2 bg-white dark:bg-secondary/30 transition-all cursor-pointer",
+                    "relative aspect-square overflow-hidden rounded-lg border-2 bg-white dark:bg-secondary/30 transition-all cursor-pointer",
                     isActive
                       ? "border-primary ring-2 ring-primary/25 opacity-100"
                       : "border-border opacity-75 hover:opacity-100 hover:border-foreground/40",
@@ -554,7 +562,7 @@ export function ProductDetailClient({
           {/* Brand & Item Code */}
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span className="uppercase tracking-wider font-bold text-foreground bg-secondary px-2.5 py-1 rounded-md">
-              {brands.find((b) => b.id === product.brand)?.name ?? product.brand}
+              {brandName(product.brand)}
             </span>
             <span>
               {locale === "ku"
@@ -589,15 +597,15 @@ export function ProductDetailClient({
           ) : (
             <div className="flex items-center gap-3 flex-wrap">
               <span className="text-3xl font-extrabold tracking-tight text-foreground tabular-nums">
-                {formatPrice(product.price, currency)}
+                {formatPrice(shown.price, currency)}
               </span>
-              {product.compareAt && product.compareAt > product.price && (
+              {shown.compareAt && shown.compareAt > shown.price && (
                 <>
                   <span className="text-base text-muted-foreground line-through tabular-nums">
-                    {formatPrice(product.compareAt, "").trim()}
+                    {formatPrice(shown.compareAt, "").trim()}
                   </span>
                   {discount !== null && (
-                    <span className="bg-[#E01B24] text-white text-xs font-bold px-2.5 py-0.5 rounded-full tabular-nums">
+                    <span className="bg-[#E01B24] text-white text-xs font-bold px-2.5 py-0.5 rounded-lg tabular-nums">
                       {`-${discount}%`}
                     </span>
                   )}
@@ -606,13 +614,80 @@ export function ProductDetailClient({
             </div>
           )}
 
+          {/* The running sale, and which sizes it covers when it isn't all of them */}
+          {sale && (
+            <div className="-mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-[#E01B24]/10 px-2 py-0.5 font-bold text-[#E01B24]">
+                <Tag className="size-3" />
+                {sale.discount.name}
+              </span>
+              {!sale.allSizes && (
+                <span className="text-muted-foreground">
+                  {locale === "ku"
+                    ? "نرخی داشکاو بۆ قەبارەکانی"
+                    : locale === "ar"
+                      ? "سعر التخفيض للمقاسات"
+                      : "Sale price on sizes"}{" "}
+                  <span className="font-semibold text-foreground tabular-nums" dir="ltr">
+                    EU {sale.sizes.map(formatSize).join(", ")}
+                  </span>
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Colorway & Short Details */}
-          <div className="p-3.5 rounded-xl bg-secondary/50 border border-border text-xs leading-relaxed space-y-1">
+          <div className="p-3.5 rounded-lg bg-secondary/50 border border-border text-xs leading-relaxed space-y-1">
             <p className="font-bold text-foreground">
               {product.colorway[locale]}
             </p>
             <p className="text-muted-foreground">{product.description[locale]}</p>
           </div>
+
+          {/* Colors this product comes in, with pairs left (of the chosen EU size, once one is picked) */}
+          {colorsOf(product).length > 0 && (
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-foreground">
+                {locale === "ku"
+                  ? "ڕەنگەکان"
+                  : locale === "ar"
+                    ? "الألوان"
+                    : "Colors"}
+                {selectedSize !== null && (
+                  <span className="ms-1.5 font-normal text-muted-foreground">
+                    · EU {formatSize(selectedSize)}
+                  </span>
+                )}
+              </span>
+              <ul className="flex flex-wrap gap-1.5">
+                {colorsOf(product).map((c) => {
+                  const pairs =
+                    selectedSize !== null
+                      ? qtyOf(product, selectedSize, c.id)
+                      : totalOf(product, c.id);
+                  return (
+                    <li
+                      key={c.id}
+                      className={cn(
+                        "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-2.5 text-xs font-medium",
+                        pairs === 0 && "opacity-45 line-through",
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-3.5 rounded-full border border-black/20 dark:border-white/30"
+                        style={{ backgroundColor: c.hex }}
+                      />
+                      {colorName(c, locale)}
+                      <span className="text-[10px] text-muted-foreground tabular-nums">
+                        {formatNumber(pairs)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {/* EU Size & Quantity Per Size Section */}
           <div className="space-y-3 pt-2">
@@ -625,7 +700,7 @@ export function ProductDetailClient({
                       ? "المقاس والكمية المتوفرة (EU)"
                       : "EU Size & Quantity"}
                 </span>
-                <span className="inline-flex items-center rounded-full bg-secondary border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground tabular-nums">
+                <span className="inline-flex items-center rounded-lg bg-secondary border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground tabular-nums">
                   {totalPairs > 0
                     ? `${t("product.totalPairs", {
                         count: formatNumber(totalPairs),
@@ -648,7 +723,7 @@ export function ProductDetailClient({
 
             {/* Scarcity note when only 1–2 EU sizes remain */}
             {availableCount > 0 && availableCount <= 2 && (
-              <div className="inline-flex items-center gap-1.5 bg-[#E01B24]/10 border border-[#E01B24]/30 text-[#E01B24] text-[11px] font-bold px-2.5 py-1 rounded-full">
+              <div className="inline-flex items-center gap-1.5 bg-[#E01B24]/10 border border-[#E01B24]/30 text-[#E01B24] text-[11px] font-bold px-2.5 py-1 rounded-lg">
                 {locale === "ku"
                   ? `تەنها ${availableCount} قەبارە ماوە`
                   : locale === "ar"
@@ -688,7 +763,7 @@ export function ProductDetailClient({
 
             {/* Quantity selector for the selected EU size */}
             {selectedSize !== null ? (
-              <div className="rounded-xl border border-border bg-card p-3.5 space-y-2 shadow-2xs">
+              <div className="rounded-lg border border-border bg-card p-3.5 space-y-2 shadow-2xs">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 space-y-0.5">
                     <div className="text-xs font-bold text-foreground">
@@ -775,7 +850,7 @@ export function ProductDetailClient({
               disabled={!canAddMore}
               aria-disabled={!canAddMore}
               className={cn(
-                "w-full h-13 rounded-full font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all shadow-lg px-5",
+                "w-full h-13 rounded-lg font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all shadow-lg px-5",
                 canAddMore
                   ? "bg-primary text-primary-foreground hover:opacity-90 active:scale-[0.98] hover:shadow-xl cursor-pointer"
                   : "bg-secondary text-muted-foreground shadow-none cursor-not-allowed",
@@ -792,7 +867,7 @@ export function ProductDetailClient({
                 {canAddMore && product.price > 0 && safeQty > 1 && (
                   <span className="font-extrabold tabular-nums">
                     {" — "}
-                    {formatPrice(product.price * safeQty, currency)}
+                    {formatPrice(shown.price * safeQty, currency)}
                   </span>
                 )}
               </span>
@@ -801,7 +876,7 @@ export function ProductDetailClient({
 
           {/* Store Guarantees Card */}
           <div className="grid grid-cols-2 gap-3 pt-3 border-t border-border text-xs">
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-secondary/40 border border-border">
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-secondary/40 border border-border">
               <ShieldCheck className="w-4 h-4 text-[#E01B24] shrink-0" />
               <div>
                 <p className="font-bold text-foreground">
@@ -821,7 +896,7 @@ export function ProductDetailClient({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-secondary/40 border border-border">
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-secondary/40 border border-border">
               <Truck className="w-4 h-4 text-[#E01B24] shrink-0" />
               <div>
                 <p className="font-bold text-foreground">
@@ -868,7 +943,7 @@ export function ProductDetailClient({
               <Link
                 key={item.slug}
                 href={href(`/product/${item.slug}`)}
-                className="group flex flex-col space-y-2 p-2.5 rounded-xl border border-border/80 bg-white dark:bg-card hover:border-foreground/30 transition-all shadow-2xs"
+                className="group flex flex-col space-y-2 p-2.5 rounded-lg border border-border/80 bg-white dark:bg-card hover:border-foreground/30 transition-all shadow-2xs"
               >
                 <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-white dark:bg-secondary/20">
                   <Image
@@ -917,7 +992,7 @@ export function ProductDetailClient({
               <span className="truncate">{product.name}</span>
               <span
                 className={cn(
-                  "text-[10px] font-bold px-2 py-0.5 rounded-full",
+                  "text-[10px] font-bold px-2 py-0.5 rounded-lg",
                   activeItem.isMain
                     ? "bg-primary text-primary-foreground"
                     : "bg-secondary text-foreground border border-border",

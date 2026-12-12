@@ -10,8 +10,10 @@ import {
 } from "react";
 
 import { getProduct } from "@/data/products";
-import { site } from "@/lib/site";
+import { useDiscountPricing, type PriceQuote } from "@/lib/store/discounts";
 import { createPersistedStore, usePersistedStore } from "@/lib/store/persisted";
+import { useCatalogue } from "@/lib/store/seller-store";
+import { deliveryFeeFor, useStoreSettings } from "@/lib/store/store-settings";
 
 export type CartItem = {
   slug: string;
@@ -31,6 +33,8 @@ type CartContextValue = {
   setQty: (slug: string, size: number, qty: number) => void;
   clear: () => void;
   count: number;
+  /** One pair of a cart line: its price after any running discount, and the price it replaces. */
+  priceOf: (slug: string, size: number) => PriceQuote | null;
   subtotal: number;
   deliveryFee: number;
   total: number;
@@ -114,18 +118,27 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [items],
   );
 
-  const subtotal = useMemo(() => {
-    return items.reduce((acc, item) => {
-      const product = getProduct(item.slug);
-      const price = product?.price || 0;
-      return acc + price * item.qty;
-    }, 0);
-  }, [items]);
+  // The seller's live prices (not the catalogue file's), less any discount running on the website.
+  const { products } = useCatalogue();
+  const { quoteOf } = useDiscountPricing("website");
+  const priceOf = useCallback(
+    (slug: string, size: number) => {
+      const product = products.find((p) => p.slug === slug) ?? getProduct(slug);
+      return product ? quoteOf(product, size) : null;
+    },
+    [products, quoteOf],
+  );
 
-  const deliveryFee = useMemo(() => {
-    if (subtotal === 0) return 0;
-    return subtotal >= site.freeDeliveryFrom ? 0 : site.deliveryFee;
-  }, [subtotal]);
+  const subtotal = useMemo(
+    () => items.reduce((acc, item) => acc + (priceOf(item.slug, item.size)?.price ?? 0) * item.qty, 0),
+    [items, priceOf],
+  );
+
+  const { settings } = useStoreSettings();
+  const deliveryFee = useMemo(
+    () => (subtotal === 0 ? 0 : deliveryFeeFor(subtotal, settings)),
+    [subtotal, settings],
+  );
 
   const total = useMemo(() => subtotal + deliveryFee, [subtotal, deliveryFee]);
 
@@ -137,6 +150,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setQty,
       clear,
       count,
+      priceOf,
       subtotal,
       deliveryFee,
       total,
@@ -153,6 +167,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setQty,
       clear,
       count,
+      priceOf,
       subtotal,
       deliveryFee,
       total,

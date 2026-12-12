@@ -31,7 +31,7 @@ export default function NotFound() {
       />
       <Link
         href={href("/")}
-        className="inline-block bg-white text-[#0A0A0A] font-bold text-xs px-6 py-3 rounded-full hover:bg-white/90 transition-colors"
+        className="inline-block bg-white text-[#0A0A0A] font-bold text-xs px-6 py-3 rounded-lg hover:bg-white/90 transition-colors"
       >
         {locale === "ku" ? "گەڕانەوە بۆ سەرەکی" : "Back to Store"}
       </Link>

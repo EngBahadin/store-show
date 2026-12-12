@@ -106,7 +106,7 @@ function CheckoutForm({
 }) {
   const { t, href } = useI18n();
   const router = useRouter();
-  const { items, subtotal, deliveryFee, total, note, setNote, clear } = useCart();
+  const { items, priceOf, subtotal, deliveryFee, total, note, setNote, clear } = useCart();
 
   const [name, setName] = useState(initial.name);
   const [phone, setPhone] = useState(initial.phone);
@@ -160,7 +160,7 @@ function CheckoutForm({
   };
 
   const fieldClass = (bad: boolean) =>
-    `w-full h-11 rounded-xl border bg-background px-3 ps-10 text-sm text-foreground outline-none transition-colors focus:border-foreground ${
+    `w-full h-11 rounded-lg border bg-background px-3 ps-10 text-sm text-foreground outline-none transition-colors focus:border-foreground ${
       tried && bad ? "border-[#E01B24]" : "border-border"
     }`;
 
@@ -177,7 +177,7 @@ function CheckoutForm({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Delivery details */}
         <div className="lg:col-span-7 space-y-6">
-          <section className="border border-border rounded-2xl bg-card p-5 space-y-4 shadow-xs">
+          <section className="border border-border rounded-lg bg-card p-5 space-y-4 shadow-xs">
             <h2 className="text-sm font-bold">
               {tr("زانیاری پەیوەندی", "معلومات الاتصال", "Contact details")}
             </h2>
@@ -251,7 +251,7 @@ function CheckoutForm({
             )}
           </section>
 
-          <section className="border border-border rounded-2xl bg-card p-5 space-y-1.5 shadow-xs">
+          <section className="border border-border rounded-lg bg-card p-5 space-y-1.5 shadow-xs">
             <label htmlFor="co-note" className="text-xs font-semibold text-muted-foreground">
               {tr("تێبینی (ئارەزوومەندانە)", "ملاحظة (اختياري)", "Note (optional)")}
             </label>
@@ -260,13 +260,13 @@ function CheckoutForm({
               rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background p-3 text-sm outline-none focus:border-foreground resize-none"
+              className="w-full rounded-lg border border-border bg-background p-3 text-sm outline-none focus:border-foreground resize-none"
             />
           </section>
         </div>
 
         {/* Summary */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-24 border border-border rounded-2xl bg-card p-5 space-y-4 shadow-xs">
+        <aside className="lg:col-span-5 lg:sticky lg:top-24 border border-border rounded-lg bg-card p-5 space-y-4 shadow-xs">
           <h2 className="text-sm font-bold flex items-center gap-2">
             <ShoppingBag className="w-4 h-4" />
             {tr("پوختەی داواکاری", "ملخص الطلب", "Order summary")}
@@ -275,6 +275,7 @@ function CheckoutForm({
             {items.map((item) => {
               const p = getProduct(item.slug);
               if (!p) return null;
+              const unit = priceOf(item.slug, item.size);
               return (
                 <li key={`${item.slug}-${item.size}`} className="py-3 flex gap-3 items-center">
                   <div className="relative w-14 h-14 rounded-lg overflow-hidden border border-border bg-white dark:bg-card shrink-0">
@@ -292,7 +293,14 @@ function CheckoutForm({
                       {t("product.size")}: {size(item.size)} · ×{item.qty}
                     </p>
                   </div>
-                  <span className="text-xs font-bold">{price(p.price * item.qty)}</span>
+                  <span className="text-end text-xs font-bold">
+                    {price((unit?.price ?? p.price) * item.qty)}
+                    {unit?.discount && (
+                      <span className="block text-[10px] font-medium text-muted-foreground line-through">
+                        {price(unit.base * item.qty)}
+                      </span>
+                    )}
+                  </span>
                 </li>
               );
             })}
@@ -326,7 +334,7 @@ function CheckoutForm({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full h-12 bg-primary text-primary-foreground rounded-full font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
+            className="w-full h-12 bg-primary text-primary-foreground rounded-lg font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
           >
             {submitting ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -360,7 +368,7 @@ function Notice({
 }) {
   return (
     <div className="max-w-6xl mx-auto px-4 py-16 pb-24">
-      <div className="text-center space-y-4 bg-card border border-border rounded-2xl p-8 max-w-lg mx-auto shadow-xs">
+      <div className="text-center space-y-4 bg-card border border-border rounded-lg p-8 max-w-lg mx-auto shadow-xs">
         <div className="w-16 h-16 rounded-full bg-secondary flex items-center justify-center mx-auto">
           <ShoppingBag className="w-8 h-8 text-muted-foreground" />
         </div>
@@ -368,7 +376,7 @@ function Notice({
         <p className="text-xs text-muted-foreground leading-relaxed max-w-xs mx-auto">{text}</p>
         <Link
           href={ctaHref}
-          className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-full hover:opacity-90 transition-opacity"
+          className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-lg hover:opacity-90 transition-opacity"
         >
           {cta}
         </Link>

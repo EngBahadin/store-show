@@ -8,8 +8,8 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
-  Eye,
   ImagePlus,
+  Info,
   Pencil,
   Play,
   ReceiptText,
@@ -18,6 +18,7 @@ import {
   Star,
   Trash2,
   ZoomIn,
+  type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -25,13 +26,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  ConfirmDialog,
-  PageHeader,
-  Panel,
-  StatCard,
-  StatusBadge,
-} from "@/components/admin/ui";
+import { ColorTag } from "@/components/admin/color-picker";
+import { ConfirmDialog, PageHeader, StatusBadge } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,18 +43,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  brands,
   getProduct,
   isLifestylePhoto,
   isNewArrival,
@@ -66,10 +52,10 @@ import {
   productGallerySlots,
   productImage,
   type Product,
+  type ProductColor,
 } from "@/data/products";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import {
-  LOW_STOCK,
   logActivity,
   useCustomers,
   useOrders,
@@ -78,9 +64,15 @@ import {
   useSession,
   useStock,
 } from "@/lib/admin/stores";
-import { orderStatusTone, returnStatusTone, saleStatusTone } from "@/lib/admin/tones";
+import {
+  orderStatusTone,
+  returnStatusTone,
+  saleStatusTone,
+} from "@/lib/admin/tones";
+import { colorName, colorsOf } from "@/lib/colors";
 import { discountPercent, formatNumber } from "@/lib/format";
 import { localeMeta, locales, type Locale } from "@/lib/i18n/config";
+import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
@@ -94,6 +86,7 @@ export function ProductDetailView({ product }: { product: Product }) {
   const { can } = useSession();
   const { deleteProduct } = useSeller();
   const { labelOf } = useCategories();
+  const { nameOf } = useBrands();
   const { qtyOf, totalOf, movements } = useStock();
   const { items: orders } = useOrders();
   const { items: sales } = useSales();
@@ -110,7 +103,9 @@ export function ProductDetailView({ product }: { product: Product }) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copyLocale, setCopyLocale] = useState<Locale>(locale);
-  const [activityTab, setActivityTab] = useState<string>("orders");
+  const [activeTab, setActiveTab] = useState<string>("info");
+  /** EU size picked in Specifications; the color chips then show that size's pairs. */
+  const [specSize, setSpecSize] = useState<number | null>(null);
 
   const safePhotoIdx = slots[activePhoto] ? activePhoto : 0;
   const activeSrc = slots[safePhotoIdx] ?? productImage(product);
@@ -118,22 +113,27 @@ export function ProductDetailView({ product }: { product: Product }) {
 
   const canEdit = can("products", "edit");
   const canDelete = can("products", "delete");
-  const canViewStock = can("stock");
   const hasStorefrontPage = Boolean(getProduct(product.slug));
 
-  const brandName = brands.find((b) => b.id === product.brand)?.name ?? product.brand;
+  const brandName = nameOf(product.brand);
   const categoryName = labelOf(product.category, locale);
   const soldOut = isSoldOut(product);
-  const onSale = Boolean(product.compareAt && product.compareAt > product.price && product.price > 0);
-  const discount = onSale ? discountPercent(product.price, product.compareAt!) : null;
+  const onSale = Boolean(
+    product.compareAt && product.compareAt > product.price && product.price > 0,
+  );
+  const discount = onSale
+    ? discountPercent(product.price, product.compareAt!)
+    : null;
   const savings = onSale ? product.compareAt! - product.price : 0;
   const isNew = isNewArrival(product);
   const photoStyle = isLifestylePhoto(product) ? "lifestyle" : "studio";
 
   const totalPairs = totalOf(product);
-  const availableSizes = product.sizes.filter((s) => qtyOf(product, s) > 0);
-  const soldOutSizesCount = product.sizes.length - availableSizes.length;
   const stockValue = product.price > 0 ? totalPairs * product.price : 0;
+  const colors = colorsOf(product);
+  /** "EU 42", or "EU 42 · Black" for a pair of a given color. */
+  const variant = (size: number, color?: ProductColor) =>
+    `EU ${fmtSize(size)}${color ? ` · ${colorName(color, locale)}` : ""}`;
 
   const customerById = useMemo(
     () => new Map(customers.map((c) => [c.id, c])),
@@ -177,30 +177,33 @@ export function ProductDetailView({ product }: { product: Product }) {
     [returns, product.slug],
   );
 
-  const metrics = useMemo(() => {
-    let ordersPairs = 0;
-    let ordersRev = 0;
-    for (const { order, item } of orderLines) {
-      if (order.status === "cancelled") continue;
-      ordersPairs += item.qty;
-      ordersRev += item.price * item.qty;
-    }
-
-    let posPairs = 0;
-    let posRev = 0;
-    for (const { sale, item } of saleLines) {
-      if (sale.status === "voided") continue;
-      posPairs += item.qty;
-      posRev += item.unitPrice * item.qty;
-    }
-
-    return {
-      ordersPairs,
-      posPairs,
-      totalSold: ordersPairs + posPairs,
-      totalRevenue: ordersRev + posRev,
-    };
-  }, [orderLines, saleLines]);
+  const tabs = [
+    { id: "info", label: a.products.infoTab, icon: Info, count: null },
+    {
+      id: "orders",
+      label: a.products.ordersHistory,
+      icon: ShoppingBag,
+      count: orderLines.length,
+    },
+    {
+      id: "sales",
+      label: a.products.salesHistory,
+      icon: ReceiptText,
+      count: saleLines.length,
+    },
+    {
+      id: "stock",
+      label: a.products.stockHistory,
+      icon: Boxes,
+      count: productMovements.length,
+    },
+    {
+      id: "returns",
+      label: a.products.returnsHistory,
+      icon: ArrowLeftRight,
+      count: productReturns.length,
+    },
+  ];
 
   const copyValue = async (text: string) => {
     try {
@@ -214,7 +217,9 @@ export function ProductDetailView({ product }: { product: Product }) {
   // Steps through the filled slots only, wrapping around.
   const stepPhoto = (delta: number) => {
     const at = Math.max(0, filledSlots.indexOf(safePhotoIdx));
-    setActivePhoto(filledSlots[(at + delta + filledSlots.length) % filledSlots.length]);
+    setActivePhoto(
+      filledSlots[(at + delta + filledSlots.length) % filledSlots.length],
+    );
   };
 
   return (
@@ -245,7 +250,10 @@ export function ProductDetailView({ product }: { product: Product }) {
                     />
                   }
                 >
-                  <ExternalLink data-icon="inline-start" className="rtl:-scale-x-100" />
+                  <ExternalLink
+                    data-icon="inline-start"
+                    className="rtl:-scale-x-100"
+                  />
                   {a.products.openStorefront}
                 </Button>
               )}
@@ -318,652 +326,614 @@ export function ProductDetailView({ product }: { product: Product }) {
         </div>
       </div>
 
-      {/* KPI Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard
-          label={a.products.totalUnits}
-          value={
-            <span>
-              {formatNumber(totalPairs)}{" "}
-              <span className="text-xs font-medium text-muted-foreground">{a.common.pairs}</span>
-            </span>
-          }
-        />
-        <StatCard
-          label={a.products.availableSizes}
-          value={`${availableSizes.length} / ${product.sizes.length}`}
-          hint={
-            soldOutSizesCount === 0
-              ? a.products.allSizesAvailable
-              : `${soldOutSizesCount} ${a.stock.outSizes.toLowerCase()}`
-          }
-        />
-        <StatCard
-          label={a.products.unitsSold}
-          value={
-            <span>
-              {formatNumber(metrics.totalSold)}{" "}
-              <span className="text-xs font-medium text-muted-foreground">{a.common.pairs}</span>
-            </span>
-          }
-          hint={`${a.products.ordersHistory}: ${formatNumber(metrics.ordersPairs)} · ${a.products.salesHistory}: ${formatNumber(metrics.posPairs)}`}
-        />
-        <StatCard
-          label={a.products.totalRevenue}
-          value={price(metrics.totalRevenue)}
-          hint={`${a.products.stockValue}: ${product.price > 0 ? price(stockValue) : "—"}`}
-        />
-      </div>
-
-      {/* Main Details Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Product Gallery */}
-        <div className="lg:col-span-5 space-y-4">
-          <Card className="overflow-hidden">
-            <CardHeader className="border-b pb-3">
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-sm font-semibold">{a.products.gallery}</CardTitle>
-                <Badge variant="secondary" className="tabular-nums text-[11px]">
-                  {filledSlots.length} / {PRODUCT_GALLERY_SIZE} {a.products.photosCount}
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-3">
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => setLightboxOpen(true)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setLightboxOpen(true);
-                  }
-                }}
-                className="group relative aspect-square w-full overflow-hidden rounded-xl border bg-muted/40 cursor-zoom-in"
+      {/* Tabs: product info first, then its activity history */}
+      <div className="overflow-x-auto scrollbar-none border-b">
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => typeof v === "string" && setActiveTab(v)}
+        >
+          <TabsList variant="line" className="h-10! gap-1 p-0">
+            {tabs.map((tab) => (
+              <TabsTrigger
+                key={tab.id}
+                value={tab.id}
+                className="group/tab h-full flex-none gap-1.5 px-2.5 text-xs sm:text-sm"
               >
-                <Image
-                  src={activeSrc}
-                  alt={`${product.name} (${safePhotoIdx + 1})`}
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 480px"
-                  className="object-contain p-4 transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-                <Badge
-                  className={cn(
-                    "absolute top-3 start-3 text-[10px]",
-                    safePhotoIdx === 0
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-background/85 text-foreground backdrop-blur",
-                  )}
-                >
-                  {safePhotoIdx === 0 ? a.products.mainImage : `${a.products.childImage} ${safePhotoIdx}`}
-                </Badge>
-                <span className="absolute bottom-3 end-3 inline-flex items-center gap-1 rounded-md bg-background/85 px-2 py-1 text-[11px] font-medium text-muted-foreground shadow-xs backdrop-blur opacity-90 group-hover:opacity-100">
-                  <ZoomIn className="size-3.5" />
-                  {a.products.clickToZoom}
-                </span>
-              </div>
-
-              {/* Main photo + 4 child photos, always five slots */}
-              <div className="grid grid-cols-5 gap-2">
-                {slots.map((src, idx) => {
-                  const label = idx === 0 ? a.products.mainImage : `${a.products.childImage} ${idx}`;
-                  if (!src) {
-                    const placeholder = (
-                      <>
-                        <ImagePlus className="size-4" />
-                        <span className="text-[9px] font-medium leading-tight">{idx}</span>
-                      </>
-                    );
-                    const slotClass =
-                      "flex aspect-square flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed bg-muted/20 text-muted-foreground/60";
-                    return canEdit ? (
-                      <Link
-                        key={idx}
-                        href={editHref}
-                        title={`${a.products.addImage} · ${label}`}
-                        aria-label={`${a.products.addImage} · ${label}`}
-                        className={cn(slotClass, "transition-colors hover:border-foreground/40 hover:text-foreground")}
-                      >
-                        {placeholder}
-                      </Link>
-                    ) : (
-                      <div key={idx} className={slotClass} title={`${label} · ${a.products.noImage}`}>
-                        {placeholder}
-                      </div>
-                    );
-                  }
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setActivePhoto(idx)}
-                      className={cn(
-                        "relative aspect-square overflow-hidden rounded-lg border bg-muted/40 transition-all cursor-pointer",
-                        idx === safePhotoIdx
-                          ? "border-primary ring-2 ring-primary/30"
-                          : "border-border opacity-75 hover:opacity-100",
-                      )}
-                      aria-label={label}
-                      aria-pressed={idx === safePhotoIdx}
-                    >
-                      <Image src={src} alt="" fill sizes="96px" className="object-contain p-1" />
-                      {idx === 0 && (
-                        <span className="absolute inset-x-0 bottom-0 bg-primary py-px text-center text-[8px] font-bold uppercase tracking-wide text-primary-foreground">
-                          {a.products.main}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[11px] text-muted-foreground">{a.products.galleryHint}</p>
-
-              {product.videoUrl && (
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  nativeButton={false}
-                  render={
-                    <a href={product.videoUrl} target="_blank" rel="noopener noreferrer" />
-                  }
-                >
-                  <Play data-icon="inline-start" />
-                  {a.products.watchVideo}
-                  <ExternalLink data-icon="inline-end" className="ms-auto rtl:-scale-x-100" />
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right: Pricing, Full Specifications & Localized Copy */}
-        <div className="lg:col-span-7 space-y-6">
-          {/* Pricing Card */}
-          <Card>
-            <CardHeader className="border-b pb-3">
-              <CardTitle className="text-sm font-semibold">{a.products.pricingCard}</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-baseline gap-2.5">
-                    <span className="text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight">
-                      {product.price > 0 ? price(product.price) : a.products.askPrice}
-                    </span>
-                    {onSale && (
-                      <span className="text-sm text-muted-foreground line-through tabular-nums">
-                        {price(product.compareAt!)}
-                      </span>
-                    )}
-                    {discount !== null && (
-                      <Badge className="bg-destructive text-white tabular-nums">
-                        -{discount}%
-                      </Badge>
-                    )}
-                  </div>
-                  {onSale && (
-                    <p className="text-xs text-success font-medium tabular-nums">
-                      {a.products.savings}: {price(savings)}
-                    </p>
-                  )}
-                </div>
-
-                <div className="rounded-lg border bg-muted/40 px-3.5 py-2 text-end">
-                  <div className="text-[11px] text-muted-foreground">{a.products.stockValue}</div>
-                  <div className="text-sm font-bold tabular-nums">
-                    {product.price > 0 ? price(stockValue) : "—"}
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Full Specifications Card */}
-          <Card>
-            <CardHeader className="border-b pb-3">
-              <CardTitle className="text-sm font-semibold">{a.products.specifications}</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">
-                <SpecRow label={a.products.brand} value={brandName} strong />
-                <SpecRow label={a.products.category} value={categoryName} strong />
-                <SpecRow
-                  label={a.products.gender}
-                  value={a.products.genders[product.gender]}
-                />
-                <SpecRow
-                  label={a.products.colorway}
-                  value={product.colorway[locale] || "—"}
-                />
-                <SpecRow
-                  label={a.products.code}
-                  value={<span className="font-mono">{product.code}</span>}
-                />
-                <SpecRow
-                  label={a.products.slug}
-                  value={
-                    <span className="font-mono text-[11px] text-muted-foreground break-all" dir="ltr">
-                      {product.slug}
-                    </span>
-                  }
-                />
-                <SpecRow
-                  label={a.products.rating}
-                  value={
-                    <span className="inline-flex items-center gap-1 tabular-nums">
-                      <Star className="size-3.5 fill-amber-500 text-amber-500" />
-                      <span className="font-bold">{product.rating.toFixed(1)}</span>
-                      <span className="text-muted-foreground">
-                        ({formatNumber(product.reviews)} {a.products.reviews})
-                      </span>
-                    </span>
-                  }
-                />
-                <SpecRow
-                  label={a.products.popularity}
-                  value={<span className="tabular-nums font-semibold">{product.popularity} / 100</span>}
-                />
-                <SpecRow
-                  label={a.products.addedAt}
-                  value={formatDate(product.addedAt, locale)}
-                />
-                <SpecRow
-                  label={a.products.photoType}
-                  value={a.products.photoTypes[photoStyle]}
-                />
-                <SpecRow
-                  label={a.products.featured}
-                  value={product.featured ? a.common.yes : a.common.no}
-                />
-                <SpecRow
-                  label={a.products.imagesTitle}
-                  value={`${filledSlots.length} / ${PRODUCT_GALLERY_SIZE} ${a.products.photosCount}`}
-                />
-              </dl>
-            </CardContent>
-          </Card>
-
-          {/* Localized Descriptions & Colorways (EN / KU / AR) */}
-          <Card>
-            <CardHeader className="border-b pb-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-sm font-semibold">
-                    {a.products.localizedCopy}
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    {a.products.colorway} &amp; {a.products.description}
-                  </CardDescription>
-                </div>
-                <Tabs
-                  value={copyLocale}
-                  onValueChange={(v) => typeof v === "string" && setCopyLocale(v as Locale)}
-                >
-                  <TabsList className="h-8">
-                    {locales.map((loc) => (
-                      <TabsTrigger key={loc} value={loc} className="px-2.5 text-xs">
-                        {localeMeta[loc].label}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-3" dir={localeMeta[copyLocale].dir}>
-              <div>
-                <div className="text-[11px] font-medium text-muted-foreground mb-1">
-                  {a.products.colorway}
-                </div>
-                <div className="text-sm font-semibold text-foreground">
-                  {product.colorway[copyLocale] || "—"}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] font-medium text-muted-foreground mb-1">
-                  {a.products.description}
-                </div>
-                <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-line">
-                  {product.description[copyLocale] || "—"}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+                <tab.icon className="size-3.5" />
+                {tab.label}
+                {tab.count !== null && (
+                  <Badge
+                    variant="secondary"
+                    className="h-5 px-1.5 text-[10px] tabular-nums group-data-active/tab:bg-primary group-data-active/tab:text-primary-foreground"
+                  >
+                    {tab.count}
+                  </Badge>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
 
-      {/* Stock by Size */}
-      <Panel
-        title={a.products.stockBySize}
-        action={
-          canViewStock && (
-            <Button
-              size="sm"
-              variant="outline"
-              nativeButton={false}
-              render={<Link href={href("/admin/stock/")} />}
-            >
-              <Boxes data-icon="inline-start" />
-              {a.products.manageStock}
-            </Button>
-          )
-        }
-      >
-        <Table className="text-xs">
-          <TableHeader className="bg-muted/40">
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="px-4 font-semibold">{a.products.sizes}</TableHead>
-              <TableHead className="px-4 font-semibold">{a.stock.onHand}</TableHead>
-              <TableHead className="px-4 font-semibold">{a.common.status}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {product.sizes.map((size) => {
-              const total = qtyOf(product, size);
-              const state = total === 0 ? "out" : total <= LOW_STOCK ? "low" : "ok";
-              return (
-                <TableRow key={size}>
-                  <TableCell className="px-4 font-bold tabular-nums">
-                    EU {fmtSize(size)}
-                  </TableCell>
-                  <TableCell className="px-4 font-extrabold tabular-nums">
-                    {formatNumber(total)}
-                  </TableCell>
-                  <TableCell className="px-4">
-                    {state === "out" ? (
-                      <StatusBadge tone="neutral">{a.stock.out}</StatusBadge>
-                    ) : state === "low" ? (
-                      <StatusBadge tone="warning">{a.stock.low}</StatusBadge>
-                    ) : (
-                      <StatusBadge tone="success">{a.products.inStock}</StatusBadge>
+      {/* Info tab: gallery, specifications & localized copy */}
+      {activeTab === "info" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left: Product Gallery */}
+          <div className="lg:col-span-4 space-y-4">
+            <Card className="overflow-hidden">
+              <CardHeader className="border-b pb-3">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-sm font-semibold">
+                    {a.products.gallery}
+                  </CardTitle>
+                  <Badge
+                    variant="secondary"
+                    className="tabular-nums text-[11px]"
+                  >
+                    {filledSlots.length} / {PRODUCT_GALLERY_SIZE}{" "}
+                    {a.products.photosCount}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-4 space-y-3">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setLightboxOpen(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setLightboxOpen(true);
+                    }
+                  }}
+                  className="group relative mx-auto aspect-square w-full max-w-xs overflow-hidden rounded-lg border bg-muted/40 cursor-zoom-in lg:max-w-none"
+                >
+                  <Image
+                    src={activeSrc}
+                    alt={`${product.name} (${safePhotoIdx + 1})`}
+                    fill
+                    sizes="(max-width: 1024px) 320px, 360px"
+                    className="object-contain p-3 transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                  <Badge
+                    className={cn(
+                      "absolute top-3 start-3 text-[10px]",
+                      safePhotoIdx === 0
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-background/85 text-foreground backdrop-blur",
                     )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-          <TableFooter>
-            <TableRow>
-              <TableCell className="px-4 font-bold">{a.common.total}</TableCell>
-              <TableCell className="px-4 font-extrabold tabular-nums">
-                {formatNumber(totalPairs)}
-              </TableCell>
-              <TableCell className="px-4 text-muted-foreground">
-                {availableSizes.length}/{product.sizes.length} {a.products.sizesLeft}
-              </TableCell>
-            </TableRow>
-          </TableFooter>
-        </Table>
-      </Panel>
+                  >
+                    {safePhotoIdx === 0
+                      ? a.products.mainImage
+                      : `${a.products.childImage} ${safePhotoIdx}`}
+                  </Badge>
+                  <span className="absolute bottom-3 end-3 inline-flex items-center gap-1 rounded-md bg-background/85 px-2 py-1 text-[11px] font-medium text-muted-foreground shadow-xs backdrop-blur opacity-90 group-hover:opacity-100">
+                    <ZoomIn className="size-3.5" />
+                    {a.products.clickToZoom}
+                  </span>
+                </div>
 
-      {/* Activity History Tabs (Orders, POS Sales, Stock Log, Returns) */}
-      <Tabs
-        value={activityTab}
-        onValueChange={(v) => typeof v === "string" && setActivityTab(v)}
-        className="gap-4"
-      >
-        <div className="overflow-x-auto scrollbar-none pb-1">
-          <TabsList className="h-10 p-1">
-            <TabsTrigger value="orders" className="px-3 gap-1.5">
-              <ShoppingBag className="size-3.5" />
-              <span>{a.products.ordersHistory}</span>
-              <Badge variant="secondary" className="h-5 px-1.5 text-[10px] tabular-nums">
-                {orderLines.length}
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger value="sales" className="px-3 gap-1.5">
-              <ReceiptText className="size-3.5" />
-              <span>{a.products.salesHistory}</span>
-              <Badge variant="secondary" className="h-5 px-1.5 text-[10px] tabular-nums">
-                {saleLines.length}
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger value="stock" className="px-3 gap-1.5">
-              <Boxes className="size-3.5" />
-              <span>{a.products.stockHistory}</span>
-              <Badge variant="secondary" className="h-5 px-1.5 text-[10px] tabular-nums">
-                {productMovements.length}
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger value="returns" className="px-3 gap-1.5">
-              <ArrowLeftRight className="size-3.5" />
-              <span>{a.products.returnsHistory}</span>
-              <Badge variant="secondary" className="h-5 px-1.5 text-[10px] tabular-nums">
-                {productReturns.length}
-              </Badge>
-            </TabsTrigger>
-          </TabsList>
+                {/* Main photo + 4 child photos, always five slots */}
+                <div className="grid grid-cols-5 gap-2">
+                  {slots.map((src, idx) => {
+                    const label =
+                      idx === 0
+                        ? a.products.mainImage
+                        : `${a.products.childImage} ${idx}`;
+                    if (!src) {
+                      const placeholder = (
+                        <>
+                          <ImagePlus className="size-4" />
+                          <span className="text-[9px] font-medium leading-tight">
+                            {idx}
+                          </span>
+                        </>
+                      );
+                      const slotClass =
+                        "flex aspect-square flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed bg-muted/20 text-muted-foreground/60";
+                      return canEdit ? (
+                        <Link
+                          key={idx}
+                          href={editHref}
+                          title={`${a.products.addImage} · ${label}`}
+                          aria-label={`${a.products.addImage} · ${label}`}
+                          className={cn(
+                            slotClass,
+                            "transition-colors hover:border-foreground/40 hover:text-foreground",
+                          )}
+                        >
+                          {placeholder}
+                        </Link>
+                      ) : (
+                        <div
+                          key={idx}
+                          className={slotClass}
+                          title={`${label} · ${a.products.noImage}`}
+                        >
+                          {placeholder}
+                        </div>
+                      );
+                    }
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActivePhoto(idx)}
+                        className={cn(
+                          "relative aspect-square overflow-hidden rounded-lg border bg-muted/40 transition-all cursor-pointer",
+                          idx === safePhotoIdx
+                            ? "border-primary ring-2 ring-primary/30"
+                            : "border-border opacity-75 hover:opacity-100",
+                        )}
+                        aria-label={label}
+                        aria-pressed={idx === safePhotoIdx}
+                      >
+                        <Image
+                          src={src}
+                          alt=""
+                          fill
+                          sizes="96px"
+                          className="object-contain p-1"
+                        />
+                        {idx === 0 && (
+                          <span className="absolute inset-x-0 bottom-0 bg-primary py-px text-center text-[8px] font-bold uppercase tracking-wide text-primary-foreground">
+                            {a.products.main}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {a.products.galleryHint}
+                </p>
+
+                {product.videoUrl && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    nativeButton={false}
+                    render={
+                      <a
+                        href={product.videoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      />
+                    }
+                  >
+                    <Play data-icon="inline-start" />
+                    {a.products.watchVideo}
+                    <ExternalLink
+                      data-icon="inline-end"
+                      className="ms-auto rtl:-scale-x-100"
+                    />
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Right: Specifications (incl. price) & Localized Copy */}
+          <div className="lg:col-span-8 space-y-6">
+            {/* Full Specifications Card */}
+            <Card>
+              <CardHeader className="border-b pb-3">
+                <CardTitle className="text-sm font-semibold">
+                  {a.products.specifications}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">
+                  <SpecRow
+                    label={a.products.price}
+                    value={
+                      <span className="inline-flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-0.5">
+                        <span className="text-base font-extrabold tabular-nums">
+                          {product.price > 0
+                            ? price(product.price)
+                            : a.products.askPrice}
+                        </span>
+                        {onSale && (
+                          <span className="text-muted-foreground line-through tabular-nums">
+                            {price(product.compareAt!)}
+                          </span>
+                        )}
+                        {discount !== null && (
+                          <Badge className="h-4.5 bg-destructive px-1.5 text-[10px] text-white tabular-nums">
+                            -{discount}%
+                          </Badge>
+                        )}
+                      </span>
+                    }
+                  />
+                  <SpecRow
+                    label={a.products.stockValue}
+                    value={
+                      <span className="font-semibold tabular-nums">
+                        {product.price > 0 ? price(stockValue) : "—"}
+                      </span>
+                    }
+                  />
+                  {onSale && (
+                    <SpecRow
+                      label={a.products.savings}
+                      value={
+                        <span className="font-medium text-success tabular-nums">
+                          {price(savings)}
+                        </span>
+                      }
+                    />
+                  )}
+                  <SpecRow label={a.products.brand} value={brandName} strong />
+                  <SpecRow
+                    label={a.products.category}
+                    value={categoryName}
+                    strong
+                  />
+                  <SpecRow
+                    label={a.products.gender}
+                    value={a.products.genders[product.gender]}
+                  />
+                  <SpecRow
+                    label={a.products.code}
+                    value={<span className="font-mono">{product.code}</span>}
+                  />
+                  <SpecRow
+                    label={a.products.slug}
+                    value={
+                      <span
+                        className="font-mono text-[11px] text-muted-foreground break-all"
+                        dir="ltr"
+                      >
+                        {product.slug}
+                      </span>
+                    }
+                  />
+                  <SpecRow
+                    label={a.products.rating}
+                    value={
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Star className="size-3.5 fill-amber-500 text-amber-500" />
+                        <span className="font-bold">
+                          {product.rating.toFixed(1)}
+                        </span>
+                        <span className="text-muted-foreground">
+                          ({formatNumber(product.reviews)} {a.products.reviews})
+                        </span>
+                      </span>
+                    }
+                  />
+                  <SpecRow
+                    label={a.products.popularity}
+                    value={
+                      <span className="tabular-nums font-semibold">
+                        {product.popularity} / 100
+                      </span>
+                    }
+                  />
+                  <SpecRow
+                    label={a.products.addedAt}
+                    value={formatDate(product.addedAt, locale)}
+                  />
+                  <SpecRow
+                    label={a.products.photoType}
+                    value={a.products.photoTypes[photoStyle]}
+                  />
+                  <SpecRow
+                    label={a.products.featured}
+                    value={product.featured ? a.common.yes : a.common.no}
+                  />
+                  {colors.length > 0 && (
+                    <div className="sm:col-span-2 flex flex-col gap-1.5 pt-1">
+                      <dt className="text-muted-foreground">
+                        {a.colors.title}
+                        <span className="ms-1.5 tabular-nums">
+                          ({colors.length})
+                        </span>
+                        {specSize !== null && (
+                          <span className="ms-1.5 font-semibold text-foreground tabular-nums">
+                            · EU {fmtSize(specSize)}
+                          </span>
+                        )}
+                      </dt>
+                      <dd className="flex flex-wrap gap-1.5">
+                        {colors.map((c) => {
+                          const pairs =
+                            specSize !== null
+                              ? qtyOf(product, specSize, c.id)
+                              : totalOf(product, c.id);
+                          return (
+                            <span
+                              key={c.id}
+                              className={cn(
+                                "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium",
+                                pairs === 0 &&
+                                  "border-dashed text-muted-foreground",
+                              )}
+                            >
+                              <ColorTag color={c} />
+                              <span className="text-[10px] font-normal text-muted-foreground tabular-nums">
+                                {pairs} {a.common.pairs}
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </dd>
+                    </div>
+                  )}
+                  <div className="sm:col-span-2 flex flex-col gap-1.5 pt-1">
+                    <dt className="text-muted-foreground">
+                      {colors.length > 0 ? a.colors.bySize : a.products.sizes}
+                      <span className="ms-1.5 tabular-nums">
+                        ({formatNumber(totalPairs)} {a.common.pairs})
+                      </span>
+                    </dt>
+                    <dd className="flex flex-wrap gap-1">
+                      {product.sizes.map((size) => {
+                        const qty = qtyOf(product, size);
+                        const selected = specSize === size;
+                        return (
+                          <button
+                            key={size}
+                            type="button"
+                            onClick={() => setSpecSize(selected ? null : size)}
+                            aria-pressed={selected}
+                            title={`EU ${fmtSize(size)} · ${qty} ${a.common.pairs}`}
+                            className={cn(
+                              "inline-flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-0.5 tabular-nums transition-colors",
+                              selected
+                                ? "border-primary bg-primary text-primary-foreground font-semibold"
+                                : qty === 0
+                                  ? "border-dashed text-muted-foreground line-through hover:border-foreground/40"
+                                  : "bg-muted/40 font-semibold hover:border-foreground/40",
+                            )}
+                          >
+                            {fmtSize(size)}
+                            {qty > 0 && (
+                              <span
+                                className={cn(
+                                  "text-[10px] font-normal",
+                                  selected
+                                    ? "text-primary-foreground/80"
+                                    : "text-muted-foreground",
+                                )}
+                              >
+                                ×{qty}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </dd>
+                  </div>
+                </dl>
+              </CardContent>
+            </Card>
+
+            {/* Localized Descriptions & Colorways (EN / KU / AR) */}
+            <Card>
+              <CardHeader className="border-b pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-sm font-semibold">
+                      {a.products.localizedCopy}
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      {a.products.colorway} &amp; {a.products.description}
+                    </CardDescription>
+                  </div>
+                  <Tabs
+                    value={copyLocale}
+                    onValueChange={(v) =>
+                      typeof v === "string" && setCopyLocale(v as Locale)
+                    }
+                  >
+                    <TabsList className="h-8">
+                      {locales.map((loc) => (
+                        <TabsTrigger
+                          key={loc}
+                          value={loc}
+                          className="px-2.5 text-xs"
+                        >
+                          {localeMeta[loc].label}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
+                </div>
+              </CardHeader>
+              <CardContent
+                className="pt-4 space-y-3"
+                dir={localeMeta[copyLocale].dir}
+              >
+                <div>
+                  <div className="text-[11px] font-medium text-muted-foreground mb-1">
+                    {a.products.colorway}
+                  </div>
+                  <div className="text-sm font-semibold text-foreground">
+                    {product.colorway[copyLocale] || "—"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-medium text-muted-foreground mb-1">
+                    {a.products.description}
+                  </div>
+                  <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-line">
+                    {product.description[copyLocale] || "—"}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </div>
+      )}
 
-        <TabsContent value="orders">
-          <Panel>
-            {orderLines.length === 0 ? (
-              <div className="py-10 text-center text-xs text-muted-foreground">
-                {a.products.noActivity}
-              </div>
-            ) : (
-              <Table className="text-xs">
-                <TableHeader className="bg-muted/40">
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="px-4">{a.orders.order}</TableHead>
-                    <TableHead className="px-4">{a.orders.customer}</TableHead>
-                    <TableHead className="px-4">{a.orders.size}</TableHead>
-                    <TableHead className="px-4">{a.orders.qty}</TableHead>
-                    <TableHead className="px-4">{a.orders.total}</TableHead>
-                    <TableHead className="px-4">{a.common.status}</TableHead>
-                    <TableHead className="px-4 text-end">
-                      <span className="sr-only">{a.orders.viewOrder}</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+      {/* Activity tabs: orders, in-store sales, stock log and returns */}
+      {activeTab !== "info" && (
+        <Card className="gap-0 overflow-hidden py-0">
+          <div>
+            {activeTab === "orders" &&
+              (orderLines.length === 0 ? (
+                <ActivityEmpty
+                  icon={ShoppingBag}
+                  text={a.products.noActivity}
+                />
+              ) : (
+                <ul className="divide-y">
                   {orderLines.slice(0, 20).map(({ key, order, item }) => {
                     const customer = customerById.get(order.customerId);
                     return (
-                      <TableRow key={key}>
-                        <TableCell className="px-4">
-                          <div className="font-mono font-bold">#{order.number}</div>
-                          <div className="text-[10px] text-muted-foreground">
-                            {formatDate(order.createdAt, locale)}
-                          </div>
-                        </TableCell>
-                        <TableCell className="px-4 font-medium">
-                          {customer?.name ?? a.customers.unknown}
-                        </TableCell>
-                        <TableCell className="px-4 tabular-nums">EU {fmtSize(item.size)}</TableCell>
-                        <TableCell className="px-4 tabular-nums font-semibold">
-                          ×{item.qty}
-                        </TableCell>
-                        <TableCell className="px-4 tabular-nums font-bold">
-                          {price(item.price * item.qty)}
-                        </TableCell>
-                        <TableCell className="px-4">
+                      <ActivityRow
+                        key={key}
+                        icon={ShoppingBag}
+                        href={
+                          can("orders")
+                            ? `${href("/admin/orders/view/")}?id=${encodeURIComponent(order.id)}`
+                            : undefined
+                        }
+                        title={
+                          <>
+                            <span className="font-mono">#{order.number}</span>
+                            <span className="truncate font-medium text-muted-foreground">
+                              {customer?.name ?? a.customers.unknown}
+                            </span>
+                          </>
+                        }
+                        meta={[
+                          formatDate(order.createdAt, locale),
+                          variant(item.size, item.color),
+                          `×${item.qty}`,
+                        ]}
+                        amount={price(item.price * item.qty)}
+                        status={
                           <StatusBadge tone={orderStatusTone[order.status]}>
                             {a.orders.statuses[order.status]}
                           </StatusBadge>
-                        </TableCell>
-                        <TableCell className="px-4 text-end">
-                          {can("orders") && (
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              nativeButton={false}
-                              render={
-                                <Link
-                                  href={`${href("/admin/orders/view/")}?id=${encodeURIComponent(order.id)}`}
-                                />
-                              }
-                            >
-                              <Eye className="size-3.5" />
-                              {a.orders.viewOrder}
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
+                        }
+                      />
                     );
                   })}
-                </TableBody>
-              </Table>
-            )}
-          </Panel>
-        </TabsContent>
+                </ul>
+              ))}
 
-        <TabsContent value="sales">
-          <Panel>
-            {saleLines.length === 0 ? (
-              <div className="py-10 text-center text-xs text-muted-foreground">
-                {a.products.noActivity}
-              </div>
-            ) : (
-              <Table className="text-xs">
-                <TableHeader className="bg-muted/40">
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="px-4">{a.sale.saleNumber}</TableHead>
-                    <TableHead className="px-4">{a.sale.size}</TableHead>
-                    <TableHead className="px-4">{a.sale.qty}</TableHead>
-                    <TableHead className="px-4">{a.sale.unitPrice}</TableHead>
-                    <TableHead className="px-4">{a.common.status}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+            {activeTab === "sales" &&
+              (saleLines.length === 0 ? (
+                <ActivityEmpty
+                  icon={ReceiptText}
+                  text={a.products.noActivity}
+                />
+              ) : (
+                <ul className="divide-y">
                   {saleLines.slice(0, 20).map(({ key, sale, item }) => (
-                    <TableRow key={key}>
-                      <TableCell className="px-4">
-                        <div className="font-mono font-bold">#S-{sale.number}</div>
-                        <div className="text-[10px] text-muted-foreground">
-                          {formatDate(sale.createdAt, locale)}
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-4 tabular-nums">EU {fmtSize(item.size)}</TableCell>
-                      <TableCell className="px-4 tabular-nums font-semibold">
-                        ×{item.qty}
-                      </TableCell>
-                      <TableCell className="px-4 tabular-nums font-bold">
-                        <span>{price(item.unitPrice)}</span>
-                        {item.unitPrice !== item.catalogPrice && (
-                          <Badge variant="outline" className="ms-1.5 text-[10px]">
-                            {a.sale.priceModified}
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-4">
+                    <ActivityRow
+                      key={key}
+                      icon={ReceiptText}
+                      title={
+                        <>
+                          <span className="font-mono">#S-{sale.number}</span>
+                          {item.unitPrice !== item.catalogPrice && (
+                            <Badge variant="outline" className="text-[10px]">
+                              {a.sale.priceModified}
+                            </Badge>
+                          )}
+                        </>
+                      }
+                      meta={[
+                        formatDate(sale.createdAt, locale),
+                        variant(item.size, item.color),
+                        `×${item.qty} · ${price(item.unitPrice)}`,
+                      ]}
+                      amount={price(item.unitPrice * item.qty)}
+                      status={
                         <StatusBadge tone={saleStatusTone[sale.status]}>
                           {a.sale.statuses[sale.status]}
                         </StatusBadge>
-                      </TableCell>
-                    </TableRow>
+                      }
+                    />
                   ))}
-                </TableBody>
-              </Table>
-            )}
-          </Panel>
-        </TabsContent>
+                </ul>
+              ))}
 
-        <TabsContent value="stock">
-          <Panel>
-            {productMovements.length === 0 ? (
-              <div className="py-10 text-center text-xs text-muted-foreground">
-                {a.products.noActivity}
-              </div>
-            ) : (
-              <Table className="text-xs">
-                <TableHeader className="bg-muted/40">
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="px-4">{a.common.date}</TableHead>
-                    <TableHead className="px-4">{a.stock.size}</TableHead>
-                    <TableHead className="px-4">{a.stock.change}</TableHead>
-                    <TableHead className="px-4">{a.stock.reason}</TableHead>
-                    <TableHead className="px-4">{a.common.notes}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+            {activeTab === "stock" &&
+              (productMovements.length === 0 ? (
+                <ActivityEmpty icon={Boxes} text={a.products.noActivity} />
+              ) : (
+                <ul className="divide-y">
                   {productMovements.slice(0, 20).map((m) => (
-                    <TableRow key={m.id}>
-                      <TableCell className="px-4 text-muted-foreground whitespace-nowrap">
-                        {formatDate(m.createdAt, locale)}
-                      </TableCell>
-                      <TableCell className="px-4 tabular-nums">EU {fmtSize(m.size)}</TableCell>
-                      <TableCell className="px-4">
+                    <ActivityRow
+                      key={m.id}
+                      icon={Boxes}
+                      title={<span>{a.stock.reasons[m.reason]}</span>}
+                      meta={[
+                        formatDate(m.createdAt, locale),
+                        variant(m.size, m.color),
+                        m.note || null,
+                      ]}
+                      amount={
                         <span
                           dir="ltr"
-                          className={cn(
-                            "font-bold tabular-nums",
-                            m.delta > 0 ? "text-success" : "text-destructive",
-                          )}
+                          className={
+                            m.delta > 0 ? "text-success" : "text-destructive"
+                          }
                         >
                           {m.delta > 0 ? `+${m.delta}` : m.delta}
                         </span>
-                      </TableCell>
-                      <TableCell className="px-4">{a.stock.reasons[m.reason]}</TableCell>
-                      <TableCell className="px-4 text-muted-foreground">
-                        {m.note || "—"}
-                      </TableCell>
-                    </TableRow>
+                      }
+                    />
                   ))}
-                </TableBody>
-              </Table>
-            )}
-          </Panel>
-        </TabsContent>
+                </ul>
+              ))}
 
-        <TabsContent value="returns">
-          <Panel>
-            {productReturns.length === 0 ? (
-              <div className="py-10 text-center text-xs text-muted-foreground">
-                {a.products.noActivity}
-              </div>
-            ) : (
-              <Table className="text-xs">
-                <TableHeader className="bg-muted/40">
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="px-4">{a.common.date}</TableHead>
-                    <TableHead className="px-4">{a.returns.type}</TableHead>
-                    <TableHead className="px-4">{a.returns.order}</TableHead>
-                    <TableHead className="px-4">{a.returns.size}</TableHead>
-                    <TableHead className="px-4">{a.returns.reason}</TableHead>
-                    <TableHead className="px-4">{a.common.status}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+            {activeTab === "returns" &&
+              (productReturns.length === 0 ? (
+                <ActivityEmpty
+                  icon={ArrowLeftRight}
+                  text={a.products.noActivity}
+                />
+              ) : (
+                <ul className="divide-y">
                   {productReturns.map((r) => {
                     const order = orderById.get(r.orderId);
                     return (
-                      <TableRow key={r.id}>
-                        <TableCell className="px-4 text-muted-foreground whitespace-nowrap">
-                          {formatDate(r.createdAt, locale)}
-                        </TableCell>
-                        <TableCell className="px-4 font-semibold">
-                          {a.returns.types[r.type]}
-                        </TableCell>
-                        <TableCell className="px-4 font-mono">
-                          {order ? `#${order.number}` : "—"}
-                        </TableCell>
-                        <TableCell className="px-4 tabular-nums">
-                          EU {fmtSize(r.size)}
-                          {r.newSize != null && ` → EU ${fmtSize(r.newSize)}`}
-                        </TableCell>
-                        <TableCell className="px-4">{a.returns.reasons[r.reason]}</TableCell>
-                        <TableCell className="px-4">
+                      <ActivityRow
+                        key={r.id}
+                        icon={ArrowLeftRight}
+                        title={
+                          <>
+                            <span>{a.returns.types[r.type]}</span>
+                            {order && (
+                              <span className="font-mono text-muted-foreground">
+                                #{order.number}
+                              </span>
+                            )}
+                          </>
+                        }
+                        meta={[
+                          formatDate(r.createdAt, locale),
+                          `${variant(r.size, r.color)}${r.newSize != null ? ` → ${variant(r.newSize, r.newColor ?? r.color)}` : ""}`,
+                          a.returns.reasons[r.reason],
+                        ]}
+                        status={
                           <StatusBadge tone={returnStatusTone[r.status]}>
                             {a.returns.statuses[r.status]}
                           </StatusBadge>
-                        </TableCell>
-                      </TableRow>
+                        }
+                      />
                     );
                   })}
-                </TableBody>
-              </Table>
-            )}
-          </Panel>
-        </TabsContent>
-      </Tabs>
+                </ul>
+              ))}
+          </div>
+        </Card>
+      )}
 
       {/* Lightbox Image Dialog */}
       <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
         <DialogContent className="sm:max-w-2xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="border-b px-4 py-3 pe-12">
             <DialogTitle className="text-sm font-semibold">
-              {product.name} · {filledSlots.indexOf(safePhotoIdx) + 1} / {filledSlots.length}
+              {product.name} · {filledSlots.indexOf(safePhotoIdx) + 1} /{" "}
+              {filledSlots.length}
             </DialogTitle>
           </DialogHeader>
           <div className="relative aspect-square max-h-[72vh] w-full bg-muted/40">
@@ -1007,7 +977,12 @@ export function ProductDetailView({ product }: { product: Product }) {
         onOpenChange={setConfirmDelete}
         onConfirm={() => {
           deleteProduct(product.slug);
-          logActivity({ module: "products", action: "delete", target: product.name, targetId: product.slug });
+          logActivity({
+            module: "products",
+            action: "delete",
+            target: product.name,
+            targetId: product.slug,
+          });
           toast.success(a.common.deleted);
           router.push(href("/admin/products/"));
         }}
@@ -1028,9 +1003,87 @@ function SpecRow({
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-border/60 pb-2">
       <dt className="text-muted-foreground shrink-0">{label}</dt>
-      <dd className={cn("text-end", strong ? "font-semibold text-foreground" : "text-foreground")}>
+      <dd
+        className={cn(
+          "text-end",
+          strong ? "font-semibold text-foreground" : "text-foreground",
+        )}
+      >
         {value}
       </dd>
     </div>
+  );
+}
+
+function ActivityEmpty({
+  icon: Icon,
+  text,
+}: {
+  icon: LucideIcon;
+  text: string;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+      <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <Icon className="size-4.5" />
+      </span>
+      <p className="text-xs text-muted-foreground">{text}</p>
+    </div>
+  );
+}
+
+/** One line of the activity list: what happened, when and for which size, and its amount/status. */
+function ActivityRow({
+  icon: Icon,
+  title,
+  meta,
+  amount,
+  status,
+  href,
+}: {
+  icon: LucideIcon;
+  title: React.ReactNode;
+  meta: (string | null | undefined)[];
+  amount?: React.ReactNode;
+  status?: React.ReactNode;
+  href?: string;
+}) {
+  const body = (
+    <>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+        <Icon className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2 text-xs font-bold">
+          {title}
+        </div>
+        <div className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
+          {meta.filter(Boolean).join(" · ")}
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        {amount != null && (
+          <span className="text-xs font-bold tabular-nums">{amount}</span>
+        )}
+        {status}
+      </div>
+      {href && (
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+      )}
+    </>
+  );
+  return (
+    <li>
+      {href ? (
+        <Link
+          href={href}
+          className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
+        >
+          {body}
+        </Link>
+      ) : (
+        <div className="flex items-center gap-3 px-4 py-3">{body}</div>
+      )}
+    </li>
   );
 }

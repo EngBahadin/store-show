@@ -27,26 +27,35 @@ const IMAGE_MARKS: Partial<Record<BrandId, string>> = {
   skechers: "/brand/skechers-logo.webp",
 };
 
+// Own keys only: brand ids can be created in the panel, and `in` would also
+// match inherited names such as "constructor".
+const has = (marks: object, brand: BrandId) => Object.hasOwn(marks, brand);
+
 export function hasBrandMark(brand: BrandId) {
-  return brand in PATH_MARKS || brand in IMAGE_MARKS;
+  return has(PATH_MARKS, brand) || has(IMAGE_MARKS, brand);
 }
 
 /** Lets callers size/style the chip differently for a wordmark logo (wide,
- * needs room to breathe) versus a square icon mark. */
-export function brandMarkKind(brand: BrandId): "path" | "image" | null {
-  if (brand in PATH_MARKS) return "path";
-  if (brand in IMAGE_MARKS) return "image";
+ * needs room to breathe) versus a square icon mark. A logo uploaded in the
+ * admin panel (`uploaded`) takes precedence over the built-in artwork. */
+export function brandMarkKind(brand: BrandId, uploaded?: string): "path" | "image" | null {
+  if (uploaded) return "image";
+  if (has(PATH_MARKS, brand)) return "path";
+  if (has(IMAGE_MARKS, brand)) return "image";
   return null;
 }
 
 export function BrandMark({
   brand,
+  image: uploaded,
   className,
 }: {
   brand: BrandId;
+  /** Logo uploaded in Admin → Brands; wins over the built-in mark. */
+  image?: string;
   className?: string;
 }) {
-  const path = PATH_MARKS[brand];
+  const path = !uploaded && has(PATH_MARKS, brand) ? PATH_MARKS[brand] : undefined;
   if (path) {
     return (
       <svg
@@ -61,7 +70,7 @@ export function BrandMark({
     );
   }
 
-  const image = IMAGE_MARKS[brand];
+  const image = uploaded || (has(IMAGE_MARKS, brand) ? IMAGE_MARKS[brand] : undefined);
   if (image) {
     return (
       <span

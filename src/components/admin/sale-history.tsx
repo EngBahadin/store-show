@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Pencil,
   Printer,
   ReceiptText,
   RotateCcw,
@@ -9,7 +10,11 @@ import {
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import Image from "next/image";
+
+import { ColorDot, ColorTag } from "@/components/admin/color-picker";
 import { DataTable, type Column } from "@/components/admin/data-table";
+import { SaleEditDialog } from "@/components/admin/sale-edit-dialog";
 import {
   ConfirmDialog,
   EmptyRows,
@@ -25,12 +30,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   Select,
   SelectContent,
@@ -39,14 +45,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { productImage } from "@/data/products";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import { logActivity, useSales, useSession, useStock } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
@@ -62,13 +61,14 @@ import {
   type SaleStatus,
 } from "@/lib/admin/types";
 import { useServerTable } from "@/lib/admin/use-server-table";
+import { colorName } from "@/lib/colors";
 import { formatNumber } from "@/lib/format";
 import { useSeller } from "@/lib/store/seller-store";
 
 const PAYMENT_METHODS: PaymentMethod[] = ["cash", "card", "transfer"];
 
 export function SaleHistory() {
-  const { a, locale, price } = useAdminI18n();
+  const { a, locale, price, size: fmtSize } = useAdminI18n();
   const { can } = useSession();
   const sales = useSales();
   const { products } = useSeller();
@@ -76,6 +76,7 @@ export function SaleHistory() {
 
   const [viewing, setViewing] = useState<Sale | null>(null);
   const [voiding, setVoiding] = useState<Sale | null>(null);
+  const [editing, setEditing] = useState<Sale | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
 
   const canEdit = can("sale", "edit");
@@ -137,6 +138,7 @@ export function SaleHistory() {
               {
                 product,
                 size: item.size,
+                color: item.color?.id,
                 delta: item.qty,
                 reason: "return" as const,
                 note: `Void #S-${sale.number}`,
@@ -183,6 +185,39 @@ export function SaleHistory() {
             {a.sale.cashier}: {s.staffName}
           </div>
         </div>
+      ),
+    },
+    {
+      key: "items",
+      header: a.sale.items,
+      label: a.sale.items,
+      cell: (s) => (
+        <ul className="min-w-[160px] max-w-[260px] space-y-0.5">
+          {s.items.slice(0, 3).map((item, idx) => (
+            <li
+              key={`${item.slug}-${item.size}-${item.color?.id ?? ""}-${idx}`}
+              className="flex items-center gap-1.5 text-[11px]"
+            >
+              <span className="min-w-0 truncate font-medium">{item.name}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">
+                {item.color && (
+                  <>
+                    <ColorDot color={item.color} className="size-2.5" />
+                    <span>{colorName(item.color, locale)}</span>
+                    <span>·</span>
+                  </>
+                )}
+                EU {fmtSize(item.size)}
+                {item.qty > 1 && <span>×{item.qty}</span>}
+              </span>
+            </li>
+          ))}
+          {s.items.length > 3 && (
+            <li className="text-[10px] text-muted-foreground">
+              +{s.items.length - 3} {a.common.items}
+            </li>
+          )}
+        </ul>
       ),
     },
     {
@@ -245,6 +280,7 @@ export function SaleHistory() {
       header: <span className="sr-only">{a.common.actions}</span>,
       cell: (s) => (
         <RowActions
+          onEdit={canEdit ? () => setEditing(s) : undefined}
           onDelete={canDelete ? () => setDeleting(s.id) : undefined}
         >
           <IconAction label={a.sale.viewDetails} onClick={() => setViewing(s)}>
@@ -341,7 +377,7 @@ export function SaleHistory() {
         />
       </Panel>
 
-      <SaleReceiptDialog
+      <SaleReceiptSheet
         sale={viewing}
         open={viewing !== null}
         onOpenChange={(open) => !open && setViewing(null)}
@@ -350,7 +386,18 @@ export function SaleHistory() {
             ? () => setVoiding(viewing)
             : undefined
         }
+        onEdit={viewing && canEdit ? () => setEditing(viewing) : undefined}
       />
+
+      {editing && (
+        <SaleEditDialog
+          sale={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(next) => {
+            if (viewing?.id === next.id) setViewing(next);
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={voiding !== null}
@@ -378,22 +425,26 @@ export function SaleHistory() {
   );
 }
 
-export function SaleReceiptDialog({
+/** A sale's details and receipt, in a side sheet. */
+export function SaleReceiptSheet({
   sale,
   open,
   onOpenChange,
   onVoid,
+  onEdit,
   primaryActionLabel,
 }: {
   sale: Sale | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onVoid?: () => void;
+  onEdit?: () => void;
   primaryActionLabel?: string;
 }) {
   const { a, locale, price, size: fmtSize } = useAdminI18n();
 
   if (!sale) return null;
+  const side = locale === "en" ? "right" : "left";
 
   const catalogSub = saleCatalogSubtotal(sale);
   const sub = saleSubtotal(sale);
@@ -401,10 +452,10 @@ export function SaleReceiptDialog({
   const finalTotal = saleTotal(sale);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full max-w-[calc(100%-1.5rem)] sm:max-w-xl p-0 gap-0 overflow-hidden max-h-[92vh] flex flex-col">
-        <DialogHeader className="p-4 pe-12 border-b">
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side={side} className="w-full gap-0 p-0 sm:w-1/2 sm:max-w-none">
+        <SheetHeader className="border-b pe-12">
+          <SheetTitle className="flex items-center gap-2 text-base font-semibold">
             <ReceiptText className="size-4 text-muted-foreground" />
             <span>
               {a.sale.receiptTitle} <span className="font-mono" dir="ltr">#S-{sale.number}</span>
@@ -412,29 +463,33 @@ export function SaleReceiptDialog({
             <StatusBadge tone={saleStatusTone[sale.status]} className="ms-1">
               {a.sale.statuses[sale.status]}
             </StatusBadge>
-          </DialogTitle>
-        </DialogHeader>
+          </SheetTitle>
+          <SheetDescription className="text-xs">
+            {formatDate(sale.createdAt, locale)} · {sale.customerName || a.sale.walkIn}
+          </SheetDescription>
+        </SheetHeader>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 space-y-4 overflow-y-auto p-4">
           {/* Metadata Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-lg border bg-muted/30 p-3 text-xs">
-            <div>
-              <div className="text-[10px] text-muted-foreground">{a.common.date}</div>
-              <div className="font-semibold mt-0.5">{formatDate(sale.createdAt, locale)}</div>
-            </div>
+          <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3 text-xs">
             <div>
               <div className="text-[10px] text-muted-foreground">{a.sale.paymentMethod}</div>
               <div className="font-semibold mt-0.5">{a.sale.payments[sale.paymentMethod]}</div>
+            </div>
+            <div>
+              <div className="text-[10px] text-muted-foreground">{a.sale.cashier}</div>
+              <div className="font-semibold mt-0.5">{sale.staffName}</div>
             </div>
             <div>
               <div className="text-[10px] text-muted-foreground">{a.sale.customer}</div>
               <div className="font-semibold mt-0.5">
                 {sale.customerName || a.sale.walkIn}
               </div>
-            </div>
-            <div>
-              <div className="text-[10px] text-muted-foreground">{a.sale.cashier}</div>
-              <div className="font-semibold mt-0.5">{sale.staffName}</div>
+              {sale.customerPhone && (
+                <div className="text-[10px] text-muted-foreground" dir="ltr">
+                  {sale.customerPhone}
+                </div>
+              )}
             </div>
             <div>
               <div className="text-[10px] text-muted-foreground">{a.sale.items}</div>
@@ -444,62 +499,57 @@ export function SaleReceiptDialog({
             </div>
           </div>
 
-          {/* Items Table */}
-          <div className="rounded-lg border overflow-hidden">
-            <Table className="text-xs">
-              <TableHeader className="bg-muted/40">
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="px-3 text-xs font-semibold text-muted-foreground">
-                    {a.products.product}
-                  </TableHead>
-                  <TableHead className="px-2 text-center text-xs font-semibold text-muted-foreground">
-                    {a.sale.size}
-                  </TableHead>
-                  <TableHead className="px-2 text-center text-xs font-semibold text-muted-foreground">
-                    {a.sale.qty}
-                  </TableHead>
-                  <TableHead className="px-3 text-end text-xs font-semibold text-muted-foreground">
-                    {a.sale.unitPrice}
-                  </TableHead>
-                  <TableHead className="px-3 text-end text-xs font-semibold text-muted-foreground">
-                    {a.sale.lineTotal}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sale.items.map((item, idx) => {
-                  const modified = item.unitPrice !== item.catalogPrice;
-                  return (
-                    <TableRow key={`${item.slug}-${item.size}-${idx}`}>
-                      <TableCell className="px-3">
-                        <div className="font-semibold">{item.name}</div>
-                        <div className="text-[10px] text-muted-foreground font-mono">
-                          {item.code}
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-2 text-center tabular-nums font-medium">
-                        {fmtSize(item.size)}
-                      </TableCell>
-                      <TableCell className="px-2 text-center tabular-nums font-semibold">
-                        {item.qty}
-                      </TableCell>
-                      <TableCell className="px-3 text-end tabular-nums whitespace-nowrap">
-                        <div className="font-medium">{price(item.unitPrice)}</div>
-                        {modified && (
-                          <div className="text-[10px] text-muted-foreground line-through">
-                            {price(item.catalogPrice)}
-                          </div>
+          {/* Items: product, color, EU size, quantity and price */}
+          <ul className="divide-y rounded-lg border">
+            {sale.items.map((item, idx) => {
+              const modified = item.unitPrice !== item.catalogPrice;
+              return (
+                <li
+                  key={`${item.slug}-${item.size}-${item.color?.id ?? ""}-${idx}`}
+                  className="flex items-start gap-3 p-3"
+                >
+                  <div className="relative size-12 shrink-0 overflow-hidden rounded-lg border bg-muted">
+                    <Image
+                      src={productImage({ slug: item.slug, image: item.image })}
+                      alt=""
+                      fill
+                      sizes="48px"
+                      className="object-contain p-1"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="truncate text-sm font-semibold">{item.name}</div>
+                    <div className="font-mono text-[10px] text-muted-foreground" dir="ltr">
+                      {item.code}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <Badge variant="outline" className="h-5 gap-1.5 px-1.5 font-medium" title={a.colors.color}>
+                        {item.color ? (
+                          <ColorTag color={item.color} />
+                        ) : (
+                          <span className="text-muted-foreground">{a.colors.color}: —</span>
                         )}
-                      </TableCell>
-                      <TableCell className="px-3 text-end tabular-nums font-bold whitespace-nowrap">
-                        {price(item.unitPrice * item.qty)}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                      </Badge>
+                      <Badge variant="secondary" className="h-5 px-1.5 tabular-nums">
+                        EU {fmtSize(item.size)}
+                      </Badge>
+                      <span className="text-muted-foreground tabular-nums">
+                        {item.qty} × {price(item.unitPrice)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-end tabular-nums whitespace-nowrap">
+                    <div className="text-sm font-bold">{price(item.unitPrice * item.qty)}</div>
+                    {modified && (
+                      <div className="text-[10px] text-muted-foreground line-through">
+                        {price(item.catalogPrice * item.qty)}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
 
           {/* Totals */}
           <div className="rounded-lg bg-muted/50 p-3.5 space-y-1.5 text-xs">
@@ -542,16 +592,22 @@ export function SaleReceiptDialog({
           )}
         </div>
 
-        <DialogFooter className="mx-0 mb-0 rounded-none">
+        <SheetFooter className="mt-0 flex-row flex-wrap justify-end border-t">
           {onVoid && (
             <Button
               type="button"
               variant="destructive"
               onClick={onVoid}
-              className="sm:me-auto"
+              className="me-auto"
             >
               <RotateCcw data-icon="inline-start" />
               {a.sale.voidSale}
+            </Button>
+          )}
+          {onEdit && (
+            <Button type="button" variant="outline" onClick={onEdit}>
+              <Pencil data-icon="inline-start" />
+              {a.common.edit}
             </Button>
           )}
           <Button
@@ -565,8 +621,8 @@ export function SaleReceiptDialog({
           <Button type="button" onClick={() => onOpenChange(false)}>
             {primaryActionLabel ?? a.common.close}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }

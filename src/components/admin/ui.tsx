@@ -183,7 +183,7 @@ export function StatCard({
   );
   if (!href) return card;
   return (
-    <Link href={href} className="group/stat block rounded-xl outline-none">
+    <Link href={href} className="group/stat block rounded-lg outline-none">
       {card}
     </Link>
   );
@@ -257,19 +257,34 @@ export function RowActions({
 /* --------------------------------------------------------------- filters */
 
 /**
- * Search box for server-driven tables: typing updates the field at once and
- * reports the value after a short pause, so each keystroke isn't a request.
+ * Background of the admin search boxes: white on the page, and the page's
+ * off-white once inside a white box (card, dialog, sheet) so it still stands out.
+ */
+export const FIELD_SURFACE =
+  "bg-card in-data-[slot=card]:bg-background in-data-[slot=dialog-content]:bg-background in-data-[slot=alert-dialog-content]:bg-background in-data-[slot=sheet-content]:bg-background";
+
+/**
+ * The one search box of the admin: a search icon, the field, and a clear
+ * button once something is typed. Typing updates the field at once and
+ * reports the value after `delay` ms (0 = on every keystroke), so a
+ * server-driven table isn't queried on each key.
  */
 export function SearchInput({
   value,
   onChange,
   placeholder,
   delay = 300,
+  onKeyDown,
+  className,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   delay?: number;
+  /** Runs before the built-in Enter handling; call preventDefault to skip it. */
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  /** Sizing overrides; by default the box is full width on phones and capped from `sm` up. */
+  className?: string;
 }) {
   const { a } = useAdminI18n();
   const [draft, setDraft] = useState(value);
@@ -286,21 +301,53 @@ export function SearchInput({
     return () => clearTimeout(timer);
   }, [draft, value, delay, onChange]);
 
+  const label = placeholder ?? a.common.search;
+
+  const update = (next: string) => {
+    setDraft(next);
+    if (delay <= 0) onChange(next);
+  };
+
+  const clear = () => {
+    setDraft("");
+    onChange("");
+  };
+
   return (
-    <InputGroup className="w-full min-w-0 sm:max-w-xs bg-card">
-      <InputGroupInput
-        type="search"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") onChange(draft);
-        }}
-        placeholder={placeholder ?? a.common.search}
-        aria-label={placeholder ?? a.common.search}
-      />
+    <InputGroup className={cn("h-9 w-full min-w-0 sm:max-w-xs", FIELD_SURFACE, className)}>
       <InputGroupAddon>
         <Search />
       </InputGroupAddon>
+      <InputGroupInput
+        type="text"
+        enterKeyHint="search"
+        value={draft}
+        onChange={(e) => update(e.target.value)}
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          if (e.defaultPrevented) return;
+          if (e.key === "Enter") onChange(draft);
+          else if (e.key === "Escape" && draft) {
+            e.preventDefault();
+            clear();
+          }
+        }}
+        placeholder={label}
+        aria-label={label}
+      />
+      {draft && (
+        <InputGroupAddon align="inline-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={clear}
+            aria-label={a.common.close}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </InputGroupAddon>
+      )}
     </InputGroup>
   );
 }
@@ -477,15 +524,7 @@ const toneStyles: Record<Tone, string> = {
   info: "border-foreground/20 bg-secondary text-foreground",
 };
 
-const toneDot: Record<Tone, string> = {
-  neutral: "bg-muted-foreground",
-  success: "bg-success",
-  warning: "bg-amber-500",
-  danger: "bg-destructive",
-  info: "bg-foreground",
-};
-
-/** Status chip: always a dot plus a word, never colour alone. */
+/** Status chip: a tinted word, never colour alone. */
 export function StatusBadge({
   tone,
   children,
@@ -497,7 +536,6 @@ export function StatusBadge({
 }) {
   return (
     <Badge variant="outline" className={cn("font-semibold", toneStyles[tone], className)}>
-      <span className={cn("size-1.5 rounded-full", toneDot[tone])} aria-hidden />
       {children}
     </Badge>
   );
@@ -547,6 +585,7 @@ export function TextInput({
   type = "text",
   dir,
   placeholder,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -556,6 +595,7 @@ export function TextInput({
   type?: "text" | "email" | "tel" | "url";
   dir?: "ltr" | "rtl";
   placeholder?: string;
+  disabled?: boolean;
 }) {
   const id = useId();
   return (
@@ -567,6 +607,7 @@ export function TextInput({
         value={value}
         placeholder={placeholder}
         required={required}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         className={cn("h-9", dir === "ltr" && "text-start")}
       />
@@ -583,6 +624,7 @@ export function NumberInput({
   hint,
   suffix,
   min = 0,
+  disabled,
 }: {
   label: string;
   value: number;
@@ -591,6 +633,7 @@ export function NumberInput({
   hint?: ReactNode;
   suffix?: string;
   min?: number;
+  disabled?: boolean;
 }) {
   const id = useId();
   return (
@@ -602,6 +645,7 @@ export function NumberInput({
           inputMode="numeric"
           dir="ltr"
           value={Number.isFinite(value) ? String(value) : ""}
+          disabled={disabled}
           onChange={(e) => {
             const digits = toLatinDigits(e.target.value).replace(/\D/g, "");
             onChange(digits === "" ? min : Math.max(min, parseInt(digits, 10)));
@@ -812,6 +856,8 @@ export function ConfirmDialog({
   title,
   body,
   confirmLabel,
+  icon,
+  destructive = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -819,14 +865,20 @@ export function ConfirmDialog({
   title?: string;
   body?: ReactNode;
   confirmLabel?: string;
+  /** Replaces the trash icon. */
+  icon?: ReactNode;
+  /** false: a plain primary action, for dialogs that explain rather than delete. */
+  destructive?: boolean;
 }) {
   const { a } = useAdminI18n();
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogMedia className="bg-destructive/10 text-destructive">
-            <Trash2 />
+          <AlertDialogMedia
+            className={destructive ? "bg-destructive/10 text-destructive" : "bg-amber-500/10 text-amber-600 dark:text-amber-400"}
+          >
+            {icon ?? <Trash2 />}
           </AlertDialogMedia>
           <AlertDialogTitle>{title ?? a.common.confirmTitle}</AlertDialogTitle>
           <AlertDialogDescription>{body ?? a.common.confirmBody}</AlertDialogDescription>
@@ -834,8 +886,8 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>{a.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
-            variant="destructive"
-            className="bg-destructive text-white hover:bg-destructive/90"
+            variant={destructive ? "destructive" : "default"}
+            className={destructive ? "bg-destructive text-white hover:bg-destructive/90" : undefined}
             onClick={() => {
               onConfirm();
               onOpenChange(false);
@@ -872,7 +924,7 @@ export function LoadingRows() {
     <div className="space-y-3" aria-busy="true">
       <Skeleton className="h-8 w-48" />
       <Skeleton className="h-10 w-full max-w-md" />
-      <Skeleton className="h-64 w-full rounded-xl" />
+      <Skeleton className="h-64 w-full rounded-lg" />
     </div>
   );
 }

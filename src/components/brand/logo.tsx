@@ -1,5 +1,9 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+
+import { useStoreSettings } from "@/lib/store/store-settings";
 
 interface LogoProps {
   variant?: "wordmark" | "mark";
@@ -15,10 +19,21 @@ export function Logo({
   priority = true,
 }: LogoProps) {
   const isWordmark = variant === "wordmark";
+  // A logo uploaded under Admin → Settings replaces both built-in variants.
+  const { settings } = useStoreSettings();
 
   const content = (
     <div className={`inline-flex items-center select-none ${className}`}>
-      {isWordmark ? (
+      {settings.logo ? (
+        <div className="relative flex items-center transition-opacity hover:opacity-90">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a data URL; next/image adds nothing here */}
+          <img
+            src={settings.logo}
+            alt={settings.name}
+            className="h-6 sm:h-7 w-auto max-w-48 object-contain block shrink-0"
+          />
+        </div>
+      ) : isWordmark ? (
         <div className="relative flex items-center transition-opacity hover:opacity-90">
           <Image
             src="/brand/raven-wordmark-black.png"

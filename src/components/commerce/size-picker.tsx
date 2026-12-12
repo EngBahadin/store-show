@@ -105,7 +105,7 @@ export function SizePicker({
               disabled
               title={`EU ${formatted} · 0 ${t("product.pairs")} (${t("product.soldOutSize")})`}
               aria-label={`EU ${formatted} — 0 ${t("product.pairs")}, ${t("product.soldOutSize")}`}
-              className="relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 rounded-xl border border-border/70 bg-secondary/35 px-1.5 py-2 text-muted-foreground/45 cursor-not-allowed select-none"
+              className="relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 rounded-lg border border-border/70 bg-secondary/35 px-1.5 py-2 text-muted-foreground/45 cursor-not-allowed select-none"
             >
               <span className="inline-flex items-baseline gap-0.5 leading-none" dir="ltr">
                 <span className="text-[9px] font-semibold uppercase tracking-wide opacity-70">
@@ -138,7 +138,7 @@ export function SizePicker({
             title={`EU ${formatted} · ${stockSummary}${cartSummary}`}
             aria-label={`EU ${formatted} — ${stockSummary}${cartSummary}`}
             className={cn(
-              "relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-2 transition-all select-none cursor-pointer",
+              "relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-2 transition-all select-none cursor-pointer",
               isSelected
                 ? "bg-primary text-primary-foreground border-primary shadow-sm ring-2 ring-primary/20"
                 : isLow

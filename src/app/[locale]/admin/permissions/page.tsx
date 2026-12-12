@@ -113,7 +113,7 @@ export default function PermissionsPage() {
                         <Badge key={m} variant={full ? "secondary" : "outline"} className={full ? "" : "text-muted-foreground"}>
                           {a.nav[m]}
                           {!full &&
-                            ` · ${(role.permissions[m] ?? []).map((act) => a.permissions.actions[act]).join(locale === "en" ? ", " : "، ")}`}
+                            `: ${(role.permissions[m] ?? []).map((act) => a.permissions.actions[act]).join(locale === "en" ? ", " : "، ")}`}
                         </Badge>
                       );
                     })

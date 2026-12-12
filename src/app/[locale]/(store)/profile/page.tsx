@@ -51,7 +51,7 @@ export default function ProfilePage() {
   if (!user) {
     return (
       <div className="max-w-6xl mx-auto px-4 py-16 pb-24">
-        <div className="text-center space-y-4 bg-card border border-border rounded-2xl p-8 max-w-lg mx-auto shadow-xs">
+        <div className="text-center space-y-4 bg-card border border-border rounded-lg p-8 max-w-lg mx-auto shadow-xs">
           <h1 className="text-lg font-bold text-foreground">
             {tr("هەژمارەکەم", "حسابي", "My account")}
           </h1>
@@ -64,7 +64,7 @@ export default function ProfilePage() {
           </p>
           <Link
             href={`${href("/login")}?next=${encodeURIComponent(href("/profile/"))}`}
-            className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-full hover:opacity-90 transition-opacity"
+            className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-lg hover:opacity-90 transition-opacity"
           >
             {tr("چوونەژوورەوە", "تسجيل الدخول", "Sign in")}
           </Link>
@@ -108,7 +108,7 @@ function ProfileContent({
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 text-foreground space-y-6">
       {/* Account card */}
-      <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-wrap items-center gap-4">
+      <div className="rounded-lg border border-border bg-card p-5 shadow-xs flex flex-wrap items-center gap-4">
         {user.picture ? (
           <Image
             src={user.picture}
@@ -146,7 +146,7 @@ function ProfileContent({
             signOut();
             toast.success(tr("چوویتە دەرەوە", "تم تسجيل الخروج", "Signed out"));
           }}
-          className="h-10 px-5 rounded-full border border-border text-xs font-semibold inline-flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer"
+          className="h-10 px-5 rounded-lg border border-border text-xs font-semibold inline-flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer"
         >
           <LogOut className="w-4 h-4 rtl:rotate-180" />
           {tr("چوونەدەرەوە", "تسجيل الخروج", "Sign out")}
@@ -169,7 +169,7 @@ function ProfileContent({
           >
             <Icon className="w-4 h-4" />
             {label}
-            <span className="text-[10px] bg-secondary text-muted-foreground px-2 py-0.5 rounded-full font-bold">
+            <span className="text-[10px] bg-secondary text-muted-foreground px-2 py-0.5 rounded-lg font-bold">
               {count}
             </span>
           </button>
@@ -228,7 +228,7 @@ function OrderCard({
   );
 
   return (
-    <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
+    <div className="rounded-lg border border-border bg-card shadow-xs overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 bg-secondary/50 border-b border-border">
         <div className="flex items-center gap-3">
           <span className="text-sm font-extrabold" dir="ltr">
@@ -237,7 +237,7 @@ function OrderCard({
           <span className="text-[11px] text-muted-foreground">{date}</span>
         </div>
         <span
-          className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${STATUS_CLASS[order.status]}`}
+          className={`text-[11px] font-bold px-2.5 py-1 rounded-lg ${STATUS_CLASS[order.status]}`}
         >
           {STATUS_LABEL[order.status][locale]}
         </span>
@@ -297,7 +297,7 @@ function EmptyTab({ text, cta }: { text: string; cta: string }) {
       <p className="text-xs text-muted-foreground">{text}</p>
       <Link
         href={href("/shop")}
-        className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-full hover:opacity-90 transition-opacity"
+        className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-lg hover:opacity-90 transition-opacity"
       >
         {cta}
       </Link>

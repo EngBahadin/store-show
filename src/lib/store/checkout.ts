@@ -4,9 +4,11 @@ import { getProduct } from "@/data/products";
 import { useCustomers, useOrders } from "@/lib/admin/stores";
 import { newId, type Order, type OrderItem, type OrderLocation } from "@/lib/admin/types";
 import { toLatinDigits } from "@/lib/format";
-import { site } from "@/lib/site";
 import type { CartItem } from "@/lib/store/cart";
+import { liveDiscounts, quote } from "@/lib/store/discounts";
 import { createPersistedStore, usePersistedStore } from "@/lib/store/persisted";
+import { getCatalogue } from "@/lib/store/seller-store";
+import { deliveryFeeFor, getStoreSettings } from "@/lib/store/store-settings";
 
 /**
  * Storefront checkout. The site is static, so a placed order is written to the
@@ -93,16 +95,30 @@ export function placeOrder({
   cart: CartItem[];
   note: string;
 }): Order {
+  // Same prices the cart showed: the seller's live price, less any discount running online.
+  const catalogue = getCatalogue();
+  const live = liveDiscounts("website");
   const items: OrderItem[] = cart.flatMap((line) => {
-    const p = getProduct(line.slug);
-    return p
-      ? [{ slug: p.slug, name: p.name, size: line.size, qty: line.qty, price: p.price }]
-      : [];
+    const p = catalogue.find((x) => x.slug === line.slug) ?? getProduct(line.slug);
+    if (!p) return [];
+    const q = quote(p, line.size, live);
+    return [
+      {
+        slug: p.slug,
+        name: p.name,
+        size: line.size,
+        qty: line.qty,
+        price: q.price,
+        ...(q.discount
+          ? { discountId: q.discount.id, discountName: q.discount.name, listPrice: q.base }
+          : {}),
+      },
+    ];
   });
   if (items.length === 0) throw new Error("Cart is empty");
 
   const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0);
-  const deliveryFee = subtotal >= site.freeDeliveryFrom ? 0 : site.deliveryFee;
+  const deliveryFee = deliveryFeeFor(subtotal, getStoreSettings());
   const now = new Date().toISOString();
   const city = details.location.city?.trim() || "Sulaymaniyah";
   const address = details.location.address?.trim() ?? "";

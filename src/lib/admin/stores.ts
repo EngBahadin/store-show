@@ -2,7 +2,8 @@
 
 import { useCallback } from "react";
 
-import type { Product } from "@/data/products";
+import type { Product, ProductColor } from "@/data/products";
+import { colorsOf, placeholderColorSplit } from "@/lib/colors";
 import { createPersistedStore, usePersistedStore } from "@/lib/store/persisted";
 import { useSeller } from "@/lib/store/seller-store";
 
@@ -56,21 +57,31 @@ export const useActivity = createCollection<ActivityEntry>(
 /* ------------------------------------------------------------------ stock */
 
 type StockState = {
-  /** slug -> size -> pairs on hand. */
+  /** slug -> size -> pairs on hand. For products stocked in colors, the sum of its colors. */
   levels: Record<string, Record<string, number>>;
+  /** slug -> size -> color id -> pairs on hand, for products stocked in colors. */
+  colorLevels: Record<string, Record<string, Record<string, number>>>;
   movements: StockMovement[];
 };
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+const isCount = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v);
 
 const stockStore = createPersistedStore<StockState>({
   key: "raven.admin.stock",
   version: 1,
-  initial: { levels: {}, movements: [] },
+  initial: { levels: {}, colorLevels: {}, movements: [] },
   parse: (payload) =>
-    payload.levels &&
-    typeof payload.levels === "object" &&
-    Array.isArray(payload.movements)
+    isRecord(payload.levels) && Array.isArray(payload.movements)
       ? {
           levels: payload.levels as StockState["levels"],
+          // Saves from before colors existed have no color counts.
+          colorLevels: isRecord(payload.colorLevels)
+            ? (payload.colorLevels as StockState["colorLevels"])
+            : {},
           movements: payload.movements as StockMovement[],
         }
       : null,
@@ -89,6 +100,11 @@ export const LOW_STOCK = 2;
 export type StockChange = {
   product: Product;
   size: number;
+  /**
+   * Color id, for products stocked in colors. Without one (or with a color
+   * the product doesn't have) the change is spread over the size's colors.
+   */
+  color?: string;
   qty?: number;
   delta?: number;
   reason: StockReason;
@@ -96,79 +112,187 @@ export type StockChange = {
 };
 
 /**
- * Pair counts per size, kept in step with the catalogue. A size is marked sold
- * out on the storefront when it reaches 0, and becomes available again as soon
- * as it has stock.
+ * Pairs on hand of one size, or of one size in one color. A product stocked in
+ * colors counts every color separately, and a size's total is their sum; a
+ * color it doesn't have reads as 0. For a product without colors the color is
+ * ignored.
+ */
+function readQty(
+  state: StockState,
+  product: Product,
+  size: number,
+  color?: string,
+): number {
+  if (!product.sizes.includes(size)) return 0;
+  if (product.soldOutSizes?.includes(size)) return 0;
+
+  const colors = colorsOf(product);
+  if (colors.length > 0) {
+    const bySize = state.colorLevels[product.slug]?.[String(size)];
+    // A size whose colors were never counted splits its pairs between them with
+    // placeholder numbers; the first real count writes the whole row.
+    const split = bySize
+      ? null
+      : placeholderColorSplit(product.slug, size, sizeTotal(state, product, size), colors);
+    const cell = (id: string) => {
+      if (split) return split[id] ?? 0;
+      const stored = bySize?.[id];
+      return isCount(stored) ? Math.max(0, stored) : 0;
+    };
+    if (color !== undefined) {
+      return colors.some((c) => c.id === color) ? cell(color) : 0;
+    }
+    return colors.reduce((sum, c) => sum + cell(c.id), 0);
+  }
+
+  return sizeTotal(state, product, size);
+}
+
+/** Pairs of a size counted as one number: the stored count, the catalogue's, or a placeholder. */
+function sizeTotal(state: StockState, product: Product, size: number) {
+  const stored = state.levels[product.slug]?.[String(size)];
+  if (isCount(stored)) return Math.max(0, stored);
+  const catalogQty = product.sizeStock?.[size];
+  if (isCount(catalogQty)) return Math.max(0, catalogQty);
+  return defaultQty(product.slug, size);
+}
+
+/**
+ * Moves a size's total by `diff` when no color was named: pairs taken leave
+ * the colors in order until enough are gone, pairs added go to the first
+ * color.
+ */
+function spreadOverColors(
+  row: Record<string, number>,
+  ids: string[],
+  diff: number,
+): Record<string, number> {
+  const next = { ...row };
+  if (diff > 0 && ids.length > 0) next[ids[0]] = (next[ids[0]] ?? 0) + diff;
+  let owed = -diff;
+  for (const id of ids) {
+    if (owed <= 0) break;
+    const take = Math.min(next[id] ?? 0, owed);
+    next[id] = (next[id] ?? 0) - take;
+    owed -= take;
+  }
+  return next;
+}
+
+/**
+ * Pair counts per size (and per color, for products stocked in colors), kept
+ * in step with the catalogue. A size is marked sold out on the storefront when
+ * it reaches 0, and becomes available again as soon as it has stock.
  */
 export function useStock() {
   const { value, hydrated } = usePersistedStore(stockStore);
   const { updateProduct } = useSeller();
 
+  /** Pairs of a size; pass a color id to count only that color. */
   const qtyOf = useCallback(
-    (product: Product, size: number) => {
-      if (!product.sizes.includes(size)) return 0;
-      if (product.soldOutSizes?.includes(size)) return 0;
-      const stored = value.levels[product.slug]?.[String(size)];
-      if (typeof stored === "number" && Number.isFinite(stored)) {
-        return Math.max(0, stored);
-      }
-      const catalogQty = product.sizeStock?.[size];
-      if (typeof catalogQty === "number" && Number.isFinite(catalogQty)) {
-        return Math.max(0, catalogQty);
-      }
-      return defaultQty(product.slug, size);
-    },
-    [value.levels],
+    (product: Product, size: number, color?: string) =>
+      readQty(value, product, size, color),
+    [value],
   );
 
+  /** Pairs across every size; pass a color id to count only that color. */
   const totalOf = useCallback(
-    (product: Product) =>
-      product.sizes.reduce((sum, s) => sum + qtyOf(product, s), 0),
+    (product: Product, color?: string) =>
+      product.sizes.reduce((sum, s) => sum + qtyOf(product, s, color), 0),
     [qtyOf],
   );
 
   /**
    * Applies several stock changes in one go (adding any new size to its
    * product) and logs them. Works against running values so multiple lines for
-   * the same product & size don't overwrite each other.
+   * the same product, size and color don't overwrite each other.
    */
   const applyStock = useCallback(
     (changes: StockChange[]) => {
       if (changes.length === 0) return;
 
-      const working = new Map<string, Product>();
+      // The store itself, not this render's copy, so back-to-back calls build on each other.
+      const state = stockStore.getSnapshot().value;
+      /** Size lists already updated by an earlier change in this batch. */
+      const working = new Map<
+        string,
+        Pick<Product, "sizes" | "soldOutSizes" | "stock">
+      >();
       const patch: Record<string, Record<string, number>> = {};
+      const colorPatch: Record<
+        string,
+        Record<string, Record<string, number>>
+      > = {};
       const logged: StockMovement[] = [];
       const now = new Date().toISOString();
 
-      const read = (product: Product, size: number) => {
-        const patched = patch[product.slug]?.[String(size)];
-        if (patched !== undefined) return patched;
-        return qtyOf(product, size);
-      };
-
       for (const change of changes) {
-        let product = working.get(change.product.slug) ?? change.product;
+        // Sizes carry over from earlier changes; everything else (the colors) comes with this one.
+        const synced = working.get(change.product.slug);
+        const product: Product = synced
+          ? { ...change.product, ...synced }
+          : change.product;
+        const { slug } = product;
         const size = change.size;
+        const key = String(size);
         const known = product.sizes.includes(size);
+        const colors = colorsOf(product);
 
-        const current = read(product, size);
-        const next = Math.max(
-          0,
-          Math.round(change.qty ?? current + (change.delta ?? 0)),
-        );
-        (patch[product.slug] ??= {})[String(size)] = next;
-
-        if (next !== current) {
+        const log = (delta: number, color?: ProductColor) => {
+          if (delta === 0) return;
           logged.unshift({
             id: newId("mov"),
-            slug: product.slug,
+            slug,
             size,
-            delta: next - current,
+            ...(color ? { color } : {}),
+            delta,
             reason: change.reason,
             note: change.note ?? "",
             createdAt: now,
           });
+        };
+
+        let total: number;
+        if (colors.length > 0) {
+          const ids = colors.map((c) => c.id);
+          const current: Record<string, number> = {};
+          for (const id of ids) {
+            current[id] =
+              colorPatch[slug]?.[key]?.[id] ??
+              readQty(state, product, size, id);
+          }
+          const named =
+            change.color && ids.includes(change.color) ? change.color : null;
+          let next: Record<string, number>;
+          if (named) {
+            const amount = Math.max(
+              0,
+              Math.round(change.qty ?? current[named] + (change.delta ?? 0)),
+            );
+            next = { ...current, [named]: amount };
+          } else {
+            const was = ids.reduce((sum, id) => sum + current[id], 0);
+            const goal = Math.max(
+              0,
+              Math.round(change.qty ?? was + (change.delta ?? 0)),
+            );
+            next = spreadOverColors(current, ids, goal - was);
+          }
+          // The whole row is written, so a size that was only flagged sold out
+          // can't bring its old counts back once it has stock again.
+          const row = ((colorPatch[slug] ??= {})[key] ??= {});
+          Object.assign(row, next);
+          for (const c of colors) log(next[c.id] - current[c.id], c);
+          total = ids.reduce((sum, id) => sum + next[id], 0);
+          (patch[slug] ??= {})[key] = total;
+        } else {
+          const current = patch[slug]?.[key] ?? readQty(state, product, size);
+          total = Math.max(
+            0,
+            Math.round(change.qty ?? current + (change.delta ?? 0)),
+          );
+          (patch[slug] ??= {})[key] = total;
+          log(total - current);
         }
 
         // Sync product sizes & soldOutSizes.
@@ -176,41 +300,42 @@ export function useStock() {
           ? product.sizes
           : [...product.sizes, size].sort((a, b) => a - b);
         const soldOut = new Set(product.soldOutSizes ?? []);
-        if (next === 0) soldOut.add(size);
+        if (total === 0) soldOut.add(size);
         else soldOut.delete(size);
         const soldOutSizes = sizes.filter((s) => soldOut.has(s));
-        product = {
-          ...product,
+        working.set(slug, {
           sizes,
           soldOutSizes,
           stock: sizes.length - soldOutSizes.length,
-        };
-        working.set(product.slug, product);
-      }
-
-      for (const product of working.values()) {
-        updateProduct(product.slug, {
-          sizes: product.sizes,
-          soldOutSizes: product.soldOutSizes,
-          stock: product.stock,
         });
       }
+
+      for (const [slug, synced] of working) updateProduct(slug, synced);
 
       stockStore.update((prev) => {
         const levels = { ...prev.levels };
         for (const [slug, bySize] of Object.entries(patch)) {
           levels[slug] = { ...levels[slug], ...bySize };
         }
+        const colorLevels = { ...prev.colorLevels };
+        for (const [slug, bySize] of Object.entries(colorPatch)) {
+          const merged = { ...colorLevels[slug] };
+          for (const [size, byColor] of Object.entries(bySize)) {
+            merged[size] = { ...merged[size], ...byColor };
+          }
+          colorLevels[slug] = merged;
+        }
         return {
           levels,
+          colorLevels,
           movements: [...logged, ...prev.movements].slice(0, 400),
         };
       });
     },
-    [qtyOf, updateProduct],
+    [updateProduct],
   );
 
-  /** Sets the count for one size and logs the change. */
+  /** Sets the count for one size (or one size in one color) and logs the change. */
   const setQty = useCallback(
     (
       product: Product,
@@ -218,11 +343,12 @@ export function useStock() {
       qty: number,
       reason: StockReason,
       note = "",
-    ) => applyStock([{ product, size, qty, reason, note }]),
+      color?: string,
+    ) => applyStock([{ product, size, color, qty, reason, note }]),
     [applyStock],
   );
 
-  /** Drops a size from the product entirely. */
+  /** Drops a size from the product entirely, with every color of it. */
   const removeSize = useCallback(
     (product: Product, size: number) => {
       const sizes = product.sizes.filter((s) => s !== size);
@@ -237,8 +363,46 @@ export function useStock() {
       stockStore.update((prev) => {
         const bySize = { ...prev.levels[product.slug] };
         delete bySize[String(size)];
-        return { ...prev, levels: { ...prev.levels, [product.slug]: bySize } };
+        const byColor = { ...prev.colorLevels[product.slug] };
+        delete byColor[String(size)];
+        return {
+          ...prev,
+          levels: { ...prev.levels, [product.slug]: bySize },
+          colorLevels: { ...prev.colorLevels, [product.slug]: byColor },
+        };
       });
+    },
+    [updateProduct],
+  );
+
+  /**
+   * Starts stocking a product in more colors and returns the updated product.
+   * When it had no colors yet, the first one takes over every pair already
+   * counted (the pairs are only relabelled, so nothing is logged); a color
+   * added after that starts at zero.
+   */
+  const addColors = useCallback(
+    (product: Product, added: ProductColor[]): Product => {
+      const before = colorsOf(product);
+      const known = new Set(before.map((c) => c.id));
+      const fresh = added.filter((c) => !known.has(c.id));
+      if (fresh.length === 0) return product;
+      const colors = [...before, ...fresh];
+
+      if (before.length === 0) {
+        const state = stockStore.getSnapshot().value;
+        const first = colors[0].id;
+        const bySize: Record<string, Record<string, number>> = {};
+        for (const size of product.sizes) {
+          bySize[String(size)] = { [first]: readQty(state, product, size) };
+        }
+        stockStore.update((prev) => ({
+          ...prev,
+          colorLevels: { ...prev.colorLevels, [product.slug]: bySize },
+        }));
+      }
+      updateProduct(product.slug, { colors });
+      return { ...product, colors };
     },
     [updateProduct],
   );
@@ -262,6 +426,7 @@ export function useStock() {
     applyStock,
     setQty,
     removeSize,
+    addColors,
     deleteMovement,
     clearMovements,
   };
@@ -328,5 +493,5 @@ export function useSession() {
 
 /** Forgets every stock count and movement, falling back to the defaults. */
 export function resetStock() {
-  stockStore.update(() => ({ levels: {}, movements: [] }));
+  stockStore.update(() => ({ levels: {}, colorLevels: {}, movements: [] }));
 }

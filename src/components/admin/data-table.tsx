@@ -421,7 +421,7 @@ function ColumnsMenu<T extends RowData>({
   );
 }
 
-function DataTablePagination<T>({
+export function DataTablePagination<T>({
   server,
   canPrevious,
   canNext,
@@ -436,7 +436,7 @@ function DataTablePagination<T>({
   onPage: (page: number) => void;
   onPageSize: (size: number) => void;
   selectedCount: number;
-  columnsMenu: ReactNode;
+  columnsMenu?: ReactNode;
 }) {
   const { a } = useAdminI18n();
   const { query, total, pageCount } = server;

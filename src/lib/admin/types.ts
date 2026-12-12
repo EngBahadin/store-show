@@ -1,3 +1,5 @@
+import type { ProductColor } from "@/data/products";
+
 /**
  * Data shapes for the admin panel. Everything is client-side and persisted in
  * localStorage (the site is a static export with no backend), so these are the
@@ -19,9 +21,17 @@ export type OrderItem = {
   /** Copied at order time so the order still reads right if the product is renamed or deleted. */
   name: string;
   size: number;
+  /** For products stocked in colors. Copied at order time, like the name. */
+  color?: ProductColor;
   qty: number;
   /** Unit price in IQD at order time. */
   price: number;
+  /** Set when a discount (Admin → Discounts) priced this line. */
+  discountId?: string;
+  /** Copied at order time, like the name. */
+  discountName?: string;
+  /** The product's price before the discount (IQD). */
+  listPrice?: number;
 };
 
 export type OrderLocation = {
@@ -77,8 +87,12 @@ export type ReturnRequest = {
   type: ReturnKind;
   slug: string;
   size: number;
+  /** Color of the returned pair, for products stocked in colors. */
+  color?: ProductColor;
   /** Exchanges only: the size the customer is swapping to. */
   newSize?: number;
+  /** Exchanges only: the color of the replacement pair. */
+  newColor?: ProductColor;
   reason: ReturnReason;
   status: ReturnStatus;
   /** Returns only: amount refunded in IQD. */
@@ -90,8 +104,12 @@ export type ReturnRequest = {
 export const modules = [
   "products",
   "stock",
+  "brands",
+  "categories",
+  "discounts",
   "sale",
   "orders",
+  "customers",
   "analytics",
   "returns",
   "staff",
@@ -170,6 +188,8 @@ export type StockMovement = {
   id: string;
   slug: string;
   size: number;
+  /** Set when the product is stocked in colors. */
+  color?: ProductColor;
   /** Signed change in pairs: +6 restock, -1 sale. */
   delta: number;
   reason: StockReason;
@@ -186,11 +206,19 @@ export type SaleItem = {
   name: string;
   image?: string;
   size: number;
+  /** For products stocked in colors. */
+  color?: ProductColor;
   qty: number;
-  /** Standard catalogue unit price at sale time (IQD). */
+  /** Standard unit price at sale time (IQD): the catalogue price, less any discount that applied. */
   catalogPrice: number;
   /** Actual unit price charged (IQD), customizable by the admin. */
   unitPrice: number;
+  /** Set when a discount (Admin → Discounts) priced this line. */
+  discountId?: string;
+  /** Copied at sale time, like the name. */
+  discountName?: string;
+  /** The product's price before the discount (IQD). */
+  listPrice?: number;
 };
 
 export type Sale = {

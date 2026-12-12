@@ -1,9 +1,10 @@
 "use client";
 
 import { Combobox } from "@base-ui/react/combobox";
-import { Check, ChevronsUpDown, Plus, SearchX } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, Search, SearchX, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
+import { FIELD_SURFACE } from "@/components/admin/ui";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { toLatinDigits } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,14 @@ export type ComboOption = {
   /** Leading visual: a thumbnail or an avatar. Also shown in the input. */
   icon?: ReactNode;
   disabled?: boolean;
+  /** What the dropdown's facet chips filter on (e.g. a product's gender). */
+  group?: string;
+};
+
+/** Chips at the top of the dropdown that narrow the list to one group. */
+export type ComboFacet = {
+  label: string;
+  options: { value: string; label: string }[];
 };
 
 const normalise = (text: string) =>
@@ -52,6 +61,7 @@ export function ComboboxField({
   disabled,
   invalid,
   className,
+  facet,
   "aria-label": ariaLabel,
 }: {
   id?: string;
@@ -67,11 +77,19 @@ export function ComboboxField({
   disabled?: boolean;
   invalid?: boolean;
   className?: string;
+  /** Optional chips in the dropdown that keep only options of one `group`. */
+  facet?: ComboFacet;
   "aria-label"?: string;
 }) {
   const { a } = useAdminI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [group, setGroup] = useState<string | null>(null);
+
+  const shown = useMemo(
+    () => (facet && group ? options.filter((o) => o.group === group) : options),
+    [facet, group, options],
+  );
 
   const selected = useMemo(
     () => options.find((o) => o.value === value) ?? null,
@@ -90,7 +108,7 @@ export function ComboboxField({
 
   return (
     <Combobox.Root
-      items={options}
+      items={shown}
       value={selected}
       onValueChange={(next) => onValueChange(next?.value ?? null)}
       isItemEqualToValue={(item, current) => item.value === current.value}
@@ -103,24 +121,34 @@ export function ComboboxField({
       autoHighlight
       disabled={disabled}
     >
+      {/* Same look as the admin SearchInput: search icon, field, clear button. */}
       <Combobox.InputGroup
         className={cn(
-          "group/combobox relative flex h-9 w-full min-w-0 items-center gap-1 rounded-lg border border-input bg-transparent ps-2.5 pe-1 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 has-disabled:opacity-50",
-          invalid && "border-destructive ring-3 ring-destructive/20",
+          "group/combobox relative flex h-9 w-full min-w-0 items-center gap-1.5 rounded-lg border border-input ps-2 pe-1 transition-colors outline-none focus-within:border-ring dark:bg-input/30 has-disabled:bg-input/50 has-disabled:opacity-50",
+          FIELD_SURFACE,
+          invalid && "border-destructive ring-3 ring-destructive/20 focus-within:border-destructive",
           className,
         )}
       >
-        {selected?.icon && <span className="flex shrink-0 items-center">{selected.icon}</span>}
+        <span className="flex shrink-0 items-center text-muted-foreground [&>svg:not([class*='size-'])]:size-4">
+          {selected?.icon ?? <Search />}
+        </span>
         <Combobox.Input
           id={id}
           placeholder={placeholder ?? a.common.search}
-          aria-label={ariaLabel}
+          aria-label={ariaLabel ?? placeholder ?? a.common.search}
           aria-invalid={invalid || undefined}
           className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
         />
+        <Combobox.Clear
+          aria-label={a.common.close}
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-3.5" />
+        </Combobox.Clear>
         <Combobox.Trigger
           aria-label={a.combobox.open}
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <ChevronsUpDown className="size-4" />
         </Combobox.Trigger>
@@ -129,6 +157,35 @@ export function ComboboxField({
       <Combobox.Portal>
         <Combobox.Positioner sideOffset={4} className="isolate z-50 outline-none">
           <Combobox.Popup className="flex max-h-[min(22rem,var(--available-height))] w-(--anchor-width) min-w-56 max-w-(--available-width) origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 transition-[transform,opacity] duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
+            {facet && (
+              <div
+                role="group"
+                aria-label={facet.label}
+                className="flex flex-wrap items-center gap-1 border-b p-1.5"
+              >
+                {[{ value: null as string | null, label: a.common.all }, ...facet.options].map((o) => {
+                  const active = group === o.value;
+                  return (
+                    <button
+                      key={o.value ?? "all"}
+                      type="button"
+                      aria-pressed={active}
+                      // Keep focus in the input so the dropdown stays open.
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setGroup(o.value)}
+                      className={cn(
+                        "h-6 cursor-pointer rounded-md border px-2 text-xs transition-colors",
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      {o.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {/* Stays mounted so screen readers hear "no matches"; it has no box of its own. */}
             <Combobox.Empty>
               <div className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground">

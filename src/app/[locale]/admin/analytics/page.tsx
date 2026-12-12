@@ -1,18 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import {
-  EmptyRows,
-  FilterChips,
-  LoadingRows,
-  NoAccess,
-  PageHeader,
-  Panel,
-  StatCard,
-} from "@/components/admin/ui";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+  BarListChart,
+  ChartCard,
+  ChartTable,
+  ColumnChart,
+  KpiTile,
+  TrendChart,
+  TrendLegend,
+  type BarRow,
+  type KpiTileProps,
+} from "@/components/admin/charts";
+import { EmptyRows, FilterChips, LoadingRows, NoAccess, PageHeader, Panel } from "@/components/admin/ui";
 import {
   Table,
   TableBody,
@@ -21,283 +23,771 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { Gender } from "@/data/products";
+import {
+  ORDER_STATUSES,
+  OTHER,
+  SALE_STATUSES,
+  UNKNOWN,
+  averageOrder,
+  bucketIndex,
+  bucketLabel,
+  buildPeriod,
+  byCity,
+  byDimension,
+  byDiscount,
+  byHour,
+  byPayment,
+  bySize,
+  byStaff,
+  byStatus,
+  byWeekday,
+  cancelRate,
+  formatRate,
+  formatStamp,
+  pctChange,
+  returnsWithin,
+  spanLabel,
+  summarizeReturns,
+  toTransactions,
+  topCustomers,
+  topProducts,
+  totalsByBucket,
+  totalsOf,
+  within,
+  type Dimension,
+  type RangeId,
+  type SourceId,
+  type Totals,
+  type Txn,
+} from "@/lib/admin/analytics";
+import { useAdminI18n } from "@/lib/admin/i18n";
+import { useCustomers, useOrders, useReturns, useSales, useSession } from "@/lib/admin/stores";
 import { formatNumber } from "@/lib/format";
-import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
-import { useOrders, useReturns, useSession } from "@/lib/admin/stores";
-import { orderPairs, orderTotal, type Channel, type Order, type OrderStatus } from "@/lib/admin/types";
-import { useMountTime } from "@/lib/store/persisted";
+import type { Locale } from "@/lib/i18n/config";
+import { useBrands } from "@/lib/store/brands";
+import { useCategories } from "@/lib/store/categories";
+import { useDiscounts } from "@/lib/store/discounts";
+import { useClock } from "@/lib/store/persisted";
+import { useSeller } from "@/lib/store/seller-store";
 
-type Range = "7" | "30" | "90";
-const DAY = 24 * 60 * 60 * 1000;
 /** Server-side stand-in for "now"; the browser swaps in the real clock after hydration. */
 const BUILD_NOW = Date.UTC(2026, 11, 3);
 
-const statuses: OrderStatus[] = ["pending", "confirmed", "shipped", "delivered", "cancelled"];
-const channels: Channel[] = ["whatsapp", "instagram", "store", "website"];
+const RANGES: RangeId[] = ["7d", "30d", "90d", "12m"];
+const SOURCES: SourceId[] = ["all", "orders", "pos"];
+const DIMENSIONS: Dimension[] = ["brand", "category", "gender"];
 
-const dayKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-const pctChange = (now: number, before: number) => (before === 0 ? null : ((now - before) / before) * 100);
+type Metric = "revenue" | "orders" | "pairs";
+type Busy = "weekday" | "hour";
+
+const METRICS: Metric[] = ["revenue", "orders", "pairs"];
+const metricOf: Record<Metric, (t: Totals) => number> = {
+  revenue: (t) => t.revenue,
+  orders: (t) => t.orders + t.sales,
+  pairs: (t) => t.pairs,
+};
+
+/** Days of the week in calendar order, as Date#getDay numbers: Saturday first in Kurdistan and Iraq. */
+const WEEK: Record<Locale, number[]> = {
+  en: [1, 2, 3, 4, 5, 6, 0],
+  ku: [6, 0, 1, 2, 3, 4, 5],
+  ar: [6, 0, 1, 2, 3, 4, 5],
+};
+
+const TREND_HEIGHT = 280;
+const COLUMN_HEIGHT = 240;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const percentOf = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "—");
+const rateOf = (part: number, whole: number) => (whole ? (part / whole) * 100 : null);
+
+/** Index of the largest value, or -1 when every value is 0. */
+function peakOf(rows: BarRow[]) {
+  let best = -1;
+  rows.forEach((r, i) => {
+    if (r.value > 0 && (best === -1 || r.value > rows[best].value)) best = i;
+  });
+  return best;
+}
+
+/** "+12%" / "−4%" for a table cell, "—" when there is nothing to compare with. */
+function changeText(now: number | null, before: number) {
+  if (now == null) return "—";
+  const change = pctChange(now, before);
+  if (change == null) return "—";
+  const r = Math.round(change);
+  return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`;
+}
 
 export default function AnalyticsPage() {
-  const { a, locale, price } = useAdminI18n();
+  const { a, locale, href, price, size } = useAdminI18n();
   const { can } = useSession();
   const orders = useOrders();
+  const sales = useSales();
+  const { items: customers } = useCustomers();
   const { items: returns } = useReturns();
-  const now = useMountTime(BUILD_NOW);
-  const [range, setRange] = useState<Range>("30");
+  const { products } = useSeller();
+  const { nameOf } = useBrands();
+  const { labelOf } = useCategories();
+  const { items: discountRules } = useDiscounts();
+  const now = useClock(BUILD_NOW);
+
+  const [range, setRange] = useState<RangeId>("30d");
+  const [source, setSource] = useState<SourceId>("all");
+  const [metric, setMetric] = useState<Metric>("revenue");
+  const [dimension, setDimension] = useState<Dimension>("brand");
+  const [busy, setBusy] = useState<Busy>("weekday");
+
+  const period = useMemo(() => buildPeriod(range, now), [range, now]);
+  const txns = useMemo(
+    () => toTransactions(orders.items, sales.items, source, customers),
+    [orders.items, sales.items, source, customers],
+  );
 
   const data = useMemo(() => {
-    const days = Number(range);
-    const end = now;
-    const start = end - days * DAY;
-    const prevStart = start - days * DAY;
-    const t = (o: { createdAt: string }) => new Date(o.createdAt).getTime();
+    const prevFirst = period.prevBuckets[0].start;
+    const prevLast = period.prevBuckets[period.prevBuckets.length - 1].end;
 
-    const inRange = orders.items.filter((o) => t(o) > start && t(o) <= end);
-    const inPrev = orders.items.filter((o) => t(o) > prevStart && t(o) <= start);
-    const live = (list: Order[]) => list.filter((o) => o.status !== "cancelled");
-    const revenue = (list: Order[]) => live(list).reduce((s, o) => s + orderTotal(o), 0);
-    const pairs = (list: Order[]) => live(list).reduce((s, o) => s + orderPairs(o), 0);
+    const cur = within(txns, period.start, period.end);
+    // KPIs compare with the previous period cut at the same point; the trend
+    // line shows that period whole.
+    const prev = within(txns, period.prevStart, period.prevEnd);
+    const buckets = totalsByBucket(cur, period.buckets);
+    const prevBuckets = totalsByBucket(within(txns, prevFirst, prevLast), period.prevBuckets);
 
-    const rev = revenue(inRange);
-    const prevRev = revenue(inPrev);
-    const liveCount = live(inRange).length;
-    const prevLiveCount = live(inPrev).length;
-    const returnsInRange = returns.filter((r) => t(r) > start && t(r) <= end).length;
-
-    // One bucket per calendar day, oldest first, including empty days.
-    const buckets = Array.from({ length: days }, (_, i) => {
-      const ms = end - (days - 1 - i) * DAY;
-      return { key: dayKey(ms), iso: new Date(ms).toISOString(), revenue: 0, orders: 0 };
-    });
-    const byKey = new Map(buckets.map((b) => [b.key, b]));
-    for (const o of live(inRange)) {
-      const b = byKey.get(dayKey(t(o)));
-      if (b) {
-        b.revenue += orderTotal(o);
-        b.orders++;
-      }
+    // Returns are filed against orders, so their rate is per order that stands.
+    const liveOrders = (list: Txn[]) => list.filter((x) => x.kind === "order" && x.live);
+    const curReturns = returnsWithin(returns, period.start, period.end);
+    const prevReturns = returnsWithin(returns, period.prevStart, period.prevEnd);
+    const ordersPerBucket = totalsByBucket(liveOrders(cur), period.buckets).map((t) => t.live);
+    const returnsPerBucket = period.buckets.map(() => 0);
+    for (const r of curReturns) {
+      const i = bucketIndex(period.buckets, Date.parse(r.createdAt));
+      if (i !== -1) returnsPerBucket[i]++;
     }
 
-    const top = new Map<string, { name: string; pairs: number; revenue: number }>();
-    for (const o of live(inRange))
-      for (const item of o.items) {
-        const row = top.get(item.slug) ?? { name: item.name, pairs: 0, revenue: 0 };
-        row.pairs += item.qty;
-        row.revenue += item.qty * item.price;
-        top.set(item.slug, row);
-      }
-
     return {
-      revenue: rev,
-      revenueTrend: pctChange(rev, prevRev),
-      orders: inRange.length,
-      ordersTrend: pctChange(inRange.length, inPrev.length),
-      aov: liveCount ? rev / liveCount : 0,
-      aovTrend: pctChange(liveCount ? rev / liveCount : 0, prevLiveCount ? prevRev / prevLiveCount : 0),
-      pairs: pairs(inRange),
-      pairsTrend: pctChange(pairs(inRange), pairs(inPrev)),
-      returnRate: liveCount ? (returnsInRange / liveCount) * 100 : 0,
+      cur,
+      totals: totalsOf(cur),
+      before: totalsOf(prev),
       buckets,
-      byStatus: statuses.map((s) => ({ id: s, value: inRange.filter((o) => o.status === s).length })),
-      byChannel: channels.map((c) => ({ id: c, value: revenue(inRange.filter((o) => o.channel === c)) })),
-      top: [...top.values()].sort((x, y) => y.pairs - x.pairs || y.revenue - x.revenue).slice(0, 5),
+      prevBuckets,
+      returnRate: rateOf(curReturns.length, liveOrders(cur).length),
+      prevReturnRate: rateOf(prevReturns.length, liveOrders(prev).length),
+      returnSpark: returnsPerBucket.map((n, i) => rateOf(n, ordersPerBucket[i]) ?? 0),
+      returns: summarizeReturns(curReturns),
     };
-  }, [orders.items, returns, now, range]);
+  }, [txns, returns, period]);
 
   if (!can("analytics")) return <NoAccess />;
-  if (!orders.hydrated) return <LoadingRows />;
+  if (!orders.hydrated || !sales.hydrated) return <LoadingRows />;
+
+  const { cur, totals: t, before: b, buckets } = data;
+  const placed = (x: Totals) => x.orders + x.sales;
+  const countLabel =
+    source === "orders" ? a.analytics.orders : source === "pos" ? a.analytics.sales : a.analytics.transactions;
+  const count = (v: number) => formatNumber(v);
+  const pairs = (v: number) => `${formatNumber(v)} ${a.common.pairs}`;
+  const productHref = (slug: string) => `${href("/admin/products/view/")}?slug=${encodeURIComponent(slug)}`;
+
+  /* ------------------------------------------------------------ KPIs */
+
+  const kpis: KpiTileProps[] = [
+    {
+      label: a.analytics.revenue,
+      value: price(t.revenue),
+      delta: pctChange(t.revenue, b.revenue),
+      spark: buckets.map((x) => x.revenue),
+    },
+    {
+      label: countLabel,
+      value: formatNumber(placed(t)),
+      delta: pctChange(placed(t), placed(b)),
+      spark: buckets.map(placed),
+    },
+    {
+      label: a.analytics.aov,
+      value: price(averageOrder(t)),
+      delta: pctChange(averageOrder(t), averageOrder(b)),
+      spark: buckets.map(averageOrder),
+    },
+    {
+      label: a.analytics.pairsSold,
+      value: formatNumber(t.pairs),
+      delta: pctChange(t.pairs, b.pairs),
+      spark: buckets.map((x) => x.pairs),
+    },
+    {
+      label: a.analytics.customers,
+      value: formatNumber(t.customers),
+      delta: pctChange(t.customers, b.customers),
+      spark: buckets.map((x) => x.customers),
+    },
+    {
+      // Typed-in order discounts and markdowns, plus what the discounts under Admin → Discounts took off.
+      label: a.analytics.discounts,
+      value: price(t.discounts + t.promo),
+      delta: pctChange(t.discounts + t.promo, b.discounts + b.promo),
+      goodWhen: "neutral",
+      hint: t.promo > 0 ? a.analytics.fromDiscounts.replace("{amount}", price(t.promo)) : undefined,
+      spark: buckets.map((x) => x.discounts + x.promo),
+    },
+    {
+      label: a.analytics.returnRate,
+      value: source === "pos" || data.returnRate == null ? "—" : formatRate(data.returnRate),
+      delta:
+        source !== "pos" && data.returnRate != null && data.prevReturnRate != null
+          ? data.returnRate - data.prevReturnRate
+          : null,
+      unit: "points",
+      goodWhen: "down",
+      hint: a.analytics.returnRateHint,
+      spark: source === "pos" ? undefined : data.returnSpark,
+    },
+    {
+      label: a.analytics.cancelRate,
+      value: formatRate(cancelRate(t)),
+      delta: placed(t) && placed(b) ? cancelRate(t) - cancelRate(b) : null,
+      unit: "points",
+      goodWhen: "down",
+      spark: buckets.map(cancelRate),
+    },
+  ];
+
+  /* ----------------------------------------------------------- trend */
+
+  const ticks = period.buckets.map((x) => bucketLabel(x, period.granularity, locale, "tick"));
+  const labels = period.buckets.map((x) => bucketLabel(x, period.granularity, locale, "full"));
+  const current = buckets.map((x, i) => (i < period.firstFuture ? metricOf[metric](x) : null));
+  const previous = data.prevBuckets.map(metricOf[metric]);
+  const formatMetric = metric === "revenue" ? price : count;
+  const trendEmpty = current.every((v) => !v) && previous.every((v) => !v);
+  const prevSpan = spanLabel(
+    period.prevBuckets[0].start,
+    period.prevBuckets[period.prevBuckets.length - 1].end,
+    locale,
+  );
+
+  /* ------------------------------------------------------ breakdowns */
+
+  const statusRows: BarRow[] =
+    source === "pos"
+      ? byStatus(cur, "sale", SALE_STATUSES).map((r) => ({ id: r.key, label: a.sale.statuses[r.key], value: r.count }))
+      : byStatus(cur, "order", ORDER_STATUSES).map((r) => ({
+          id: r.key,
+          label: a.orders.statuses[r.key],
+          value: r.count,
+        }));
+  const statusTotal = statusRows.reduce((s, r) => s + r.value, 0);
+
+  const best = topProducts(cur, 8);
+
+  const dimensionName = (key: string) => {
+    if (key === UNKNOWN) return a.analytics.unknown;
+    if (dimension === "brand") return nameOf(key);
+    if (dimension === "category") return labelOf(key, locale);
+    return a.products.genders[key as Gender] ?? key;
+  };
+  const dimensionRows = byDimension(cur, products, dimension);
+  const dimensionRevenue = dimensionRows.reduce((s, g) => s + g.revenue, 0);
+
+  // Sales at each discount's price; the name follows a renamed discount, a deleted one keeps its old name.
+  const discountRows = byDiscount(cur);
+  const discountName = (g: { key: string; name?: string }) =>
+    discountRules.find((d) => d.id === g.key)?.name ?? g.name ?? g.key;
+  const discountHref = (id: string) => `${href("/admin/discounts/view/")}?id=${encodeURIComponent(id)}`;
+  const discountExists = (id: string) => discountRules.some((d) => d.id === id);
+
+  const sizeRows: BarRow[] = bySize(cur).map((g) => ({ id: String(g.key), label: `EU ${size(g.key)}`, value: g.pairs }));
+
+  const weekday = byWeekday(cur);
+  const busyRows: BarRow[] =
+    busy === "weekday"
+      ? WEEK[locale].map((d) => ({ id: String(d), label: a.analytics.weekdays[d], value: weekday[d].count }))
+      : byHour(cur).map((g) => ({
+          id: String(g.key),
+          label: `${pad(g.key)}:00 – ${pad((g.key + 1) % 24)}:00`,
+          value: g.count,
+        }));
+  const busyTick = (row: BarRow) =>
+    busy === "weekday" ? a.analytics.weekdaysShort[Number(row.id)] : pad(Number(row.id));
+
+  const payments = byPayment(cur);
+  const paymentRevenue = payments.reduce((s, g) => s + g.revenue, 0);
+  const staff = byStaff(cur);
+  const cities = byCity(cur, 6);
+  const cityName = (key: string) => (key === UNKNOWN ? a.analytics.unknown : key === OTHER ? a.analytics.other : key);
+  const rs = data.returns;
+  const customersTop = topCustomers(cur, 8);
 
   return (
     <>
-      <PageHeader
-        title={a.nav.analytics}
-        subtitle={a.analytics.subtitle}
-        actions={
+      <PageHeader title={a.nav.analytics} subtitle={a.analytics.subtitle} />
+
+      {/* Every filter of the page, in one row above the charts. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        <div role="group" aria-label={a.analytics.range}>
           <FilterChips
             value={range}
             onChange={setRange}
-            options={(["7", "30", "90"] as const).map((r) => ({ id: r, label: `${r} ${a.analytics.days}` }))}
+            options={RANGES.map((r) => ({ id: r, label: a.analytics.ranges[r] }))}
+          />
+        </div>
+        <div role="group" aria-label={a.analytics.source}>
+          <FilterChips
+            value={source}
+            onChange={setSource}
+            options={SOURCES.map((s) => ({ id: s, label: a.analytics.sources[s] }))}
+          />
+        </div>
+        <p className="text-xs text-muted-foreground sm:ms-auto">{spanLabel(period.start, period.end, locale)}</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {kpis.map((k) => (
+          <KpiTile key={k.label} {...k} />
+        ))}
+      </div>
+
+      <ChartCard
+        title={a.analytics.trend}
+        description={`${spanLabel(period.start, period.end, locale)} · ${a.analytics.prevPeriod}: ${prevSpan}`}
+        empty={trendEmpty}
+        toolbar={
+          <>
+            <FilterChips
+              value={metric}
+              onChange={setMetric}
+              options={METRICS.map((m) => ({ id: m, label: a.analytics.metrics[m] }))}
+            />
+            <TrendLegend current={a.analytics.thisPeriod} previous={a.analytics.prevPeriod} />
+          </>
+        }
+        table={
+          <ChartTable
+            columns={[a.common.date, a.analytics.thisPeriod, a.analytics.prevPeriod, a.analytics.change]}
+            rows={labels
+              .map((label, i) => ({
+                key: String(i),
+                cells: [
+                  label,
+                  current[i] == null ? "—" : formatMetric(current[i] ?? 0),
+                  formatMetric(previous[i]),
+                  changeText(current[i], previous[i]),
+                ],
+              }))
+              .reverse()}
           />
         }
-      />
+      >
+        <TrendChart
+          height={TREND_HEIGHT}
+          title={`${a.analytics.trend} · ${a.analytics.metrics[metric]}`}
+          ticks={ticks}
+          labels={labels}
+          current={current}
+          previous={previous}
+          currentLabel={a.analytics.thisPeriod}
+          previousLabel={a.analytics.prevPeriod}
+          format={formatMetric}
+          integer={metric !== "revenue"}
+        />
+      </ChartCard>
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <StatCard label={a.analytics.revenue} value={price(data.revenue)} trend={data.revenueTrend} hint={a.analytics.vsPrev} />
-        <StatCard label={a.analytics.orders} value={formatNumber(data.orders)} trend={data.ordersTrend} />
-        <StatCard label={a.analytics.aov} value={price(data.aov)} trend={data.aovTrend} />
-        <StatCard label={a.analytics.pairsSold} value={formatNumber(data.pairs)} trend={data.pairsTrend} />
-        <StatCard label={a.analytics.returnRate} value={`${Math.round(data.returnRate)}%`} />
+      <div className="grid gap-4">
+        <ChartCard
+          title={source === "pos" ? a.analytics.salesByStatus : a.analytics.ordersByStatus}
+          description={source === "pos" ? a.analytics.salesByStatusHint : a.analytics.ordersByStatusHint}
+          empty={statusTotal === 0}
+          table={
+            <ChartTable
+              columns={[a.common.status, a.analytics.count, a.analytics.share]}
+              rows={statusRows.map((r) => ({
+                key: r.id,
+                cells: [r.label, count(r.value), percentOf(r.value, statusTotal)],
+              }))}
+            />
+          }
+        >
+          {/* Workflow order, not ranked: the stages read like a funnel. */}
+          <BarListChart
+            title={source === "pos" ? a.analytics.salesByStatus : a.analytics.ordersByStatus}
+            rows={statusRows}
+            seriesLabel={a.analytics.count}
+            format={count}
+          />
+        </ChartCard>
       </div>
 
-      <RevenueChart buckets={data.buckets} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard
+          title={a.analytics.topProducts}
+          description={a.analytics.topProductsHint}
+          empty={best.length === 0}
+          table={
+            <ChartTable
+              columns={[a.products.product, a.analytics.units, a.analytics.revenue]}
+              rows={best.map((g) => ({
+                key: g.key,
+                cells: [
+                  <Link key="name" href={productHref(g.key)} className="font-medium hover:underline">
+                    {g.name ?? g.key}
+                  </Link>,
+                  count(g.pairs),
+                  price(g.revenue),
+                ],
+              }))}
+            />
+          }
+        >
+          <BarListChart
+            title={a.analytics.topProducts}
+            rows={best.map((g) => ({ id: g.key, label: g.name ?? g.key, value: g.pairs }))}
+            seriesLabel={a.analytics.units}
+            format={pairs}
+            short={count}
+            labelWidth={148}
+          />
+        </ChartCard>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title={a.analytics.ordersByStatus}>
-          <HBars
-            rows={data.byStatus.map((r) => ({ label: a.orders.statuses[r.id], value: r.value, display: formatNumber(r.value) }))}
+        <ChartCard
+          title={a.analytics.breakdown}
+          description={a.analytics.dimensions[dimension]}
+          empty={dimensionRevenue === 0}
+          toolbar={
+            <FilterChips
+              value={dimension}
+              onChange={setDimension}
+              options={DIMENSIONS.map((d) => ({ id: d, label: a.analytics.dimensions[d] }))}
+            />
+          }
+          table={
+            <ChartTable
+              columns={[a.analytics.dimensions[dimension], a.analytics.units, a.analytics.revenue, a.analytics.share]}
+              rows={dimensionRows.map((g) => ({
+                key: g.key,
+                cells: [dimensionName(g.key), count(g.pairs), price(g.revenue), percentOf(g.revenue, dimensionRevenue)],
+              }))}
+            />
+          }
+        >
+          <BarListChart
+            title={`${a.analytics.breakdown} · ${a.analytics.dimensions[dimension]}`}
+            rows={dimensionRows.map((g) => ({ id: g.key, label: dimensionName(g.key), value: g.revenue }))}
+            seriesLabel={a.analytics.revenue}
+            format={price}
           />
-        </Panel>
-        <Panel title={a.analytics.byChannel}>
-          <HBars
-            rows={data.byChannel.map((r) => ({ label: a.orders.channels[r.id], value: r.value, display: price(r.value) }))}
-          />
-        </Panel>
-        <Panel title={a.analytics.topProducts}>
-          <HBars
-            rows={data.top.map((r) => ({
-              label: r.name,
-              value: r.pairs,
-              display: `${r.pairs} ${a.analytics.units}`,
+        </ChartCard>
+      </div>
+
+      <ChartCard
+        title={a.analytics.discountPerf}
+        description={a.analytics.discountPerfHint}
+        empty={discountRows.length === 0}
+        emptyTitle={a.analytics.noDiscountSales}
+        toolbar={
+          <dl className="grid w-full grid-cols-3 gap-3 text-xs">
+            <div>
+              <dt className="text-muted-foreground">{a.analytics.onDiscount}</dt>
+              <dd className="text-base font-bold tabular-nums">
+                {pairs(t.promoPairs)}{" "}
+                <span className="text-xs font-medium text-muted-foreground">{percentOf(t.promoPairs, t.pairs)}</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">{a.analytics.revenueOnDiscount}</dt>
+              <dd className="text-base font-bold tabular-nums">{price(t.promoRevenue)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">{a.analytics.savings}</dt>
+              <dd className="text-base font-bold tabular-nums text-destructive">{price(t.promo)}</dd>
+            </div>
+          </dl>
+        }
+        table={
+          <ChartTable
+            columns={[
+              a.analytics.discount,
+              a.analytics.uses,
+              a.analytics.units,
+              a.analytics.revenue,
+              a.analytics.savings,
+            ]}
+            rows={discountRows.map((g) => ({
+              key: g.key,
+              cells: [
+                can("discounts") && discountExists(g.key) ? (
+                  <Link key="name" href={discountHref(g.key)} className="font-medium hover:underline">
+                    {discountName(g)}
+                  </Link>
+                ) : (
+                  discountName(g)
+                ),
+                count(g.count),
+                count(g.pairs),
+                price(g.revenue),
+                price(g.savings),
+              ],
             }))}
           />
-        </Panel>
+        }
+        footer={
+          can("discounts") ? (
+            <Link href={href("/admin/discounts/")} className="font-medium text-foreground hover:underline">
+              {a.analytics.manageDiscounts}
+            </Link>
+          ) : undefined
+        }
+      >
+        <BarListChart
+          title={a.analytics.discountPerf}
+          rows={discountRows.map((g) => ({ id: g.key, label: discountName(g), value: g.revenue }))}
+          seriesLabel={a.analytics.revenue}
+          format={price}
+          labelWidth={148}
+        />
+      </ChartCard>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard
+          title={a.analytics.sizeDemand}
+          description={a.analytics.sizeDemandHint}
+          empty={sizeRows.every((r) => r.value === 0)}
+          table={
+            <ChartTable
+              columns={[a.stock.size, a.analytics.units, a.analytics.share]}
+              rows={sizeRows.map((r) => ({
+                key: r.id,
+                cells: [r.label, count(r.value), percentOf(r.value, t.pairs)],
+              }))}
+            />
+          }
+        >
+          <ColumnChart
+            title={a.analytics.sizeDemand}
+            height={COLUMN_HEIGHT}
+            rows={sizeRows}
+            tick={(row) => size(Number(row.id))}
+            seriesLabel={a.analytics.units}
+            format={pairs}
+            highlight={peakOf(sizeRows)}
+            integer
+          />
+        </ChartCard>
+
+        <ChartCard
+          title={a.analytics.busiest}
+          description={a.analytics.busiestHint}
+          empty={busyRows.every((r) => r.value === 0)}
+          toolbar={
+            <FilterChips
+              value={busy}
+              onChange={setBusy}
+              options={[
+                { id: "weekday" as const, label: a.analytics.byWeekday },
+                { id: "hour" as const, label: a.analytics.byHour },
+              ]}
+            />
+          }
+          table={
+            <ChartTable
+              columns={[busy === "weekday" ? a.analytics.day : a.analytics.byHour, countLabel]}
+              rows={busyRows.map((r) => ({ key: r.id, cells: [r.label, count(r.value)] }))}
+            />
+          }
+        >
+          <ColumnChart
+            title={`${a.analytics.busiest} · ${busy === "weekday" ? a.analytics.byWeekday : a.analytics.byHour}`}
+            height={COLUMN_HEIGHT}
+            rows={busyRows}
+            tick={busyTick}
+            seriesLabel={countLabel}
+            format={count}
+            highlight={peakOf(busyRows)}
+            integer
+          />
+        </ChartCard>
       </div>
 
-      <p className="text-[11px] text-muted-foreground">
-        {a.analytics.excluded} · {formatDate(new Date(now).toISOString(), locale)}
-      </p>
-    </>
-  );
-}
+      {source !== "orders" && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ChartCard
+            title={a.analytics.payments}
+            description={a.analytics.paymentsHint}
+            empty={paymentRevenue === 0}
+            table={
+              <ChartTable
+                columns={[a.sale.paymentMethod, a.analytics.sales, a.analytics.revenue, a.analytics.share]}
+                rows={payments.map((g) => ({
+                  key: g.key,
+                  cells: [a.sale.payments[g.key], count(g.count), price(g.revenue), percentOf(g.revenue, paymentRevenue)],
+                }))}
+              />
+            }
+          >
+            <BarListChart
+              title={a.analytics.payments}
+              rows={payments.map((g) => ({ id: g.key, label: a.sale.payments[g.key], value: g.revenue }))}
+              seriesLabel={a.analytics.revenue}
+              format={price}
+            />
+          </ChartCard>
 
-/** Daily revenue as thin single-hue columns, with a hover/focus tooltip and a table fallback. */
-function RevenueChart({
-  buckets,
-}: {
-  buckets: { key: string; iso: string; revenue: number; orders: number }[];
-}) {
-  const { a, locale, price } = useAdminI18n();
-  const [active, setActive] = useState<number | null>(null);
-  const [asTable, setAsTable] = useState(false);
+          <ChartCard
+            title={a.analytics.staff}
+            description={a.analytics.staffHint}
+            empty={staff.length === 0}
+            table={
+              <ChartTable
+                columns={[a.sale.cashier, a.analytics.sales, a.analytics.units, a.analytics.revenue]}
+                rows={staff.map((g) => ({
+                  key: g.key,
+                  cells: [g.name ?? "—", count(g.count), count(g.pairs), price(g.revenue)],
+                }))}
+              />
+            }
+          >
+            <BarListChart
+              title={a.analytics.staff}
+              rows={staff.map((g) => ({ id: g.key, label: g.name ?? "—", value: g.revenue }))}
+              seriesLabel={a.analytics.revenue}
+              format={price}
+            />
+          </ChartCard>
+        </div>
+      )}
 
-  const max = Math.max(1, ...buckets.map((b) => b.revenue));
-  const hasData = buckets.some((b) => b.revenue > 0);
-  const hovered = active != null ? buckets[active] : null;
-  const ticks = [1, 0.5];
+      {source !== "pos" && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ChartCard
+            title={a.analytics.cities}
+            description={a.analytics.citiesHint}
+            empty={cities.length === 0}
+            table={
+              <ChartTable
+                columns={[a.common.city, a.analytics.orders, a.analytics.revenue]}
+                rows={cities.map((g) => ({
+                  key: g.key,
+                  cells: [cityName(g.key), count(g.count), price(g.revenue)],
+                }))}
+              />
+            }
+          >
+            <BarListChart
+              title={a.analytics.cities}
+              rows={cities.map((g) => ({ id: g.key, label: cityName(g.key), value: g.count }))}
+              seriesLabel={a.analytics.orders}
+              format={count}
+            />
+          </ChartCard>
 
-  return (
-    <Panel
-      title={a.analytics.revenueByDay}
-      action={
-        <Button size="sm" variant="ghost" onClick={() => setAsTable((v) => !v)}>
-          {asTable ? a.analytics.showChart : a.analytics.showTable}
-        </Button>
-      }
-    >
-      {!hasData ? (
-        <EmptyRows title={a.analytics.noData} description="" />
-      ) : asTable ? (
-        <div className="max-h-80 overflow-y-auto">
+          <ChartCard
+            title={a.analytics.returns}
+            description={a.analytics.returnsHint}
+            empty={rs.total === 0}
+            emptyTitle={a.analytics.noReturns}
+            toolbar={
+              <dl className="grid w-full grid-cols-3 gap-3 text-xs">
+                <div>
+                  <dt className="text-muted-foreground">{a.analytics.requests}</dt>
+                  <dd className="text-base font-bold">{count(rs.total)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">
+                    {a.returns.types.return} / {a.returns.types.exchange}
+                  </dt>
+                  <dd className="text-base font-bold">
+                    {count(rs.byType.return)} / {count(rs.byType.exchange)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">{a.analytics.refunds}</dt>
+                  <dd className="text-base font-bold">{price(rs.refunds)}</dd>
+                </div>
+              </dl>
+            }
+            table={
+              <ChartTable
+                columns={[a.returns.reason, a.analytics.count, a.analytics.share]}
+                rows={rs.byReason.map((r) => ({
+                  key: r.key,
+                  cells: [a.returns.reasons[r.key], count(r.count), percentOf(r.count, rs.total)],
+                }))}
+              />
+            }
+            footer={
+              can("returns") ? (
+                <Link href={href("/admin/returns/")} className="font-medium text-foreground hover:underline">
+                  {a.overview.viewAll}
+                </Link>
+              ) : undefined
+            }
+          >
+            <BarListChart
+              title={`${a.analytics.returns} · ${a.analytics.byReason}`}
+              rows={rs.byReason.map((r) => ({ id: r.key, label: a.returns.reasons[r.key], value: r.count }))}
+              seriesLabel={a.analytics.requests}
+              format={count}
+            />
+          </ChartCard>
+        </div>
+      )}
+
+      <Panel title={a.analytics.topCustomers} description={a.analytics.topCustomersHint}>
+        {customersTop.length === 0 ? (
+          <EmptyRows title={a.analytics.noCustomers} description="" />
+        ) : (
           <Table className="text-xs">
-            <TableHeader className="sticky top-0 bg-card">
+            <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead scope="col" className="px-4 text-xs font-semibold text-muted-foreground">{a.analytics.day}</TableHead>
-                <TableHead scope="col" className="px-4 text-end text-xs font-semibold text-muted-foreground">{a.analytics.orders}</TableHead>
-                <TableHead scope="col" className="px-4 text-end text-xs font-semibold text-muted-foreground">{a.analytics.revenue}</TableHead>
+                <TableHead scope="col" className="px-4 text-xs font-semibold text-muted-foreground">
+                  {a.analytics.customer}
+                </TableHead>
+                <TableHead scope="col" className="px-4 text-end text-xs font-semibold text-muted-foreground">
+                  {a.customers.purchases}
+                </TableHead>
+                <TableHead scope="col" className="px-4 text-end text-xs font-semibold text-muted-foreground">
+                  {a.analytics.spent}
+                </TableHead>
+                <TableHead
+                  scope="col"
+                  className="hidden px-4 text-end text-xs font-semibold text-muted-foreground sm:table-cell"
+                >
+                  {a.analytics.lastPurchase}
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {[...buckets].reverse().map((b) => (
-                <TableRow key={b.key}>
-                  <TableCell className="px-4">{formatDate(b.iso, locale)}</TableCell>
-                  <TableCell className="px-4 text-end tabular-nums">{b.orders}</TableCell>
-                  <TableCell className="px-4 text-end tabular-nums font-semibold">{price(b.revenue)}</TableCell>
+              {customersTop.map((c) => (
+                <TableRow key={c.id}>
+                  <TableCell className="px-4 font-medium">
+                    {can("customers") ? (
+                      <Link
+                        href={`${href("/admin/customers/view/")}?id=${encodeURIComponent(c.id)}`}
+                        className="hover:underline"
+                      >
+                        <bdi>{c.name || a.customers.unknown}</bdi>
+                      </Link>
+                    ) : (
+                      <bdi>{c.name || a.customers.unknown}</bdi>
+                    )}
+                  </TableCell>
+                  <TableCell className="px-4 text-end tabular-nums">{count(c.count)}</TableCell>
+                  <TableCell className="px-4 text-end font-semibold tabular-nums">{price(c.spent)}</TableCell>
+                  <TableCell className="hidden px-4 text-end tabular-nums text-muted-foreground sm:table-cell">
+                    {formatStamp(c.last, locale)}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        </div>
-      ) : (
-        <div className="p-4">
-          <div className="relative h-56">
-            {/* Recessive gridlines with their values */}
-            {ticks.map((tick) => (
-              <div
-                key={tick}
-                className="absolute inset-x-0 border-t border-dashed border-border"
-                style={{ top: `${(1 - tick) * 100}%` }}
-              >
-                <span className="absolute -top-2 end-0 bg-card ps-1 text-[9px] text-muted-foreground tabular-nums">
-                  {price(Math.round(max * tick))}
-                </span>
-              </div>
-            ))}
-            <div className="absolute inset-x-0 bottom-0 border-t border-border" />
+        )}
+      </Panel>
 
-            <div
-              className="absolute inset-0 flex items-end gap-[2px]"
-              onMouseLeave={() => setActive(null)}
-            >
-              {buckets.map((b, i) => (
-                <div
-                  key={b.key}
-                  tabIndex={0}
-                  role="img"
-                  aria-label={`${formatDate(b.iso, locale)}: ${price(b.revenue)}`}
-                  onMouseEnter={() => setActive(i)}
-                  onFocus={() => setActive(i)}
-                  onBlur={() => setActive(null)}
-                  className="group relative flex-1 h-full flex items-end focus:outline-none cursor-default"
-                >
-                  <div
-                    className={`w-full rounded-t-[4px] transition-colors ${
-                      active === i ? "bg-foreground" : "bg-foreground/70 dark:bg-foreground/60"
-                    } group-focus-visible:ring-2 group-focus-visible:ring-ring`}
-                    style={{ height: b.revenue > 0 ? `max(2px, ${(b.revenue / max) * 100}%)` : 0 }}
-                  />
-                </div>
-              ))}
-            </div>
-
-            {hovered && active != null && (
-              <div
-                className="pointer-events-none absolute -top-2 z-10 -translate-y-full rounded-lg border border-border bg-popover px-2.5 py-1.5 text-[11px] shadow-md whitespace-nowrap"
-                style={{
-                  insetInlineStart: `${((active + 0.5) / buckets.length) * 100}%`,
-                  transform: `translate(${locale === "en" ? "-50%" : "50%"}, -100%)`,
-                }}
-              >
-                <div className="text-muted-foreground">{formatDate(hovered.iso, locale)}</div>
-                <div className="font-bold tabular-nums">{price(hovered.revenue)}</div>
-                <div className="text-muted-foreground tabular-nums">
-                  {hovered.orders} {a.analytics.orders}
-                </div>
-              </div>
-            )}
-          </div>
-          <div className="mt-2 flex justify-between text-[10px] text-muted-foreground tabular-nums">
-            <span>{formatDate(buckets[0].iso, locale)}</span>
-            <span>{formatDate(buckets[buckets.length - 1].iso, locale)}</span>
-          </div>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-/** Ranked horizontal bars: label above, one hue, value as text. */
-function HBars({ rows }: { rows: { label: string; value: number; display: string }[] }) {
-  const { a } = useAdminI18n();
-  const max = Math.max(1, ...rows.map((r) => r.value));
-  if (rows.every((r) => r.value === 0))
-    return <EmptyRows title={a.analytics.noData} description="" />;
-
-  return (
-    <ul className="p-4 space-y-3">
-      {rows.map((r) => (
-        <li key={r.label} className="space-y-1" title={`${r.label}: ${r.display}`}>
-          <div className="flex items-baseline justify-between gap-3 text-xs">
-            <span className="truncate text-foreground">{r.label}</span>
-            <span className="shrink-0 font-bold tabular-nums">{r.display}</span>
-          </div>
-          <Progress
-            value={(r.value / max) * 100}
-            aria-label={`${r.label}: ${r.display}`}
-            className="*:data-[slot=progress-track]:h-2 **:data-[slot=progress-indicator]:rounded-full **:data-[slot=progress-indicator]:bg-foreground/70 dark:**:data-[slot=progress-indicator]:bg-foreground/60"
-          />
-        </li>
-      ))}
-    </ul>
+      <p className="text-[11px] text-muted-foreground">
+        {a.analytics.excluded} {a.analytics.timezone}
+      </p>
+    </>
   );
 }

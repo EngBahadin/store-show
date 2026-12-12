@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import {
   ConfirmDialog,
-  FilterChips,
+  FilterTabs,
   FormDialog,
   IconAction,
   LoadingRows,
@@ -19,7 +19,6 @@ import {
   StatusBadge,
   Switch,
   TextInput,
-  Toolbar,
 } from "@/components/admin/ui";
 import { DataTable, type Column } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
@@ -176,8 +175,9 @@ export default function StaffPage() {
         }
       />
 
-      <Toolbar>
-        <FilterChips
+      <div className="space-y-3">
+        <FilterTabs
+          label={a.nav.staff}
           value={filter}
           onChange={(value) => table.setFilter("state", value)}
           options={[
@@ -187,7 +187,7 @@ export default function StaffPage() {
           ]}
         />
         <SearchInput value={table.query.search} onChange={table.setSearch} />
-      </Toolbar>
+      </div>
 
       <Panel>
         <DataTable table={table} columns={columns} rowKey={(s) => s.id} onRowClick={canEdit ? setEditing : undefined} />

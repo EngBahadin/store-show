@@ -64,7 +64,7 @@ export default function WishlistPage() {
           />
           <Link
             href={href("/shop")}
-            className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-full hover:opacity-90 transition-opacity"
+            className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-lg hover:opacity-90 transition-opacity"
           >
             {locale === "ku" ? "گەڕان لە پێڵاوەکان" : "Explore Sneakers"}
           </Link>

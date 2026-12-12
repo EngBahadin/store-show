@@ -40,7 +40,7 @@ export function EmptyState({
   if (type === "no-results") {
     return (
       <div
-        className={`w-full min-h-[380px] bg-card border border-border rounded-2xl flex flex-col items-center justify-center p-8 text-center gap-3 transition-colors ${className}`}
+        className={`w-full min-h-[380px] bg-card border border-border rounded-lg flex flex-col items-center justify-center p-8 text-center gap-3 transition-colors ${className}`}
       >
         <div className="relative w-20 h-20 opacity-20 mb-2 dark:invert-0 invert">
           <Image
@@ -76,7 +76,7 @@ export function EmptyState({
   // Default: Empty store
   return (
     <div
-      className={`w-full min-h-[400px] bg-card border border-border rounded-2xl flex flex-col items-center justify-center p-8 text-center gap-3 transition-colors ${className}`}
+      className={`w-full min-h-[400px] bg-card border border-border rounded-lg flex flex-col items-center justify-center p-8 text-center gap-3 transition-colors ${className}`}
     >
       <div className="relative w-24 h-24 opacity-20 mb-2 dark:invert-0 invert">
         <Image

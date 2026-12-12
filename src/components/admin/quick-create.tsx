@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { ComboboxField } from "@/components/admin/combobox";
+import { ProductColorsField } from "@/components/admin/color-picker";
 import { SizeStockEditor } from "@/components/admin/size-stock-editor";
 import {
   ChoicePills,
@@ -13,12 +14,13 @@ import {
   SelectInput,
   TextInput,
 } from "@/components/admin/ui";
-import { brands, type BrandId, type CategoryId, type Gender, type Product } from "@/data/products";
+import { type BrandId, type CategoryId, type Gender, type Product, type ProductColor } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { nextProductCode, useProductActions, type SizeRow } from "@/lib/admin/product-actions";
+import { nextProductCode, rowsForColors, useProductActions, type SizeRow } from "@/lib/admin/product-actions";
 import { logActivity, useCustomers } from "@/lib/admin/stores";
 import { newId, type Customer } from "@/lib/admin/types";
 import { toLatinDigits } from "@/lib/format";
+import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
 
@@ -111,6 +113,7 @@ export function QuickProductDialog({
   const { a, locale } = useAdminI18n();
   const { products } = useSeller();
   const { categories } = useCategories();
+  const { brands } = useBrands();
   const { createProduct } = useProductActions();
 
   const [name, setName] = useState(initialName);
@@ -120,6 +123,11 @@ export function QuickProductDialog({
   const [category, setCategory] = useState<CategoryId>("lifestyle");
   const [gender, setGender] = useState<Gender>("unisex");
   const [rows, setRows] = useState<SizeRow[]>([]);
+  const [colors, setColors] = useState<ProductColor[]>([]);
+  const changeColors = (next: ProductColor[]) => {
+    setRows((prev) => rowsForColors(prev, colors, next));
+    setColors(next);
+  };
 
   const submit = () => {
     if (!name.trim()) {
@@ -142,6 +150,7 @@ export function QuickProductDialog({
         description: "",
         featured: false,
         image: PLACEHOLDER_IMAGE,
+        colors,
       },
       rows,
     );
@@ -199,12 +208,13 @@ export function QuickProductDialog({
         onChange={setGender}
         options={(["men", "women", "unisex"] as const).map((g) => ({ value: g, label: a.products.genders[g] }))}
       />
+      <ProductColorsField value={colors} onChange={changeColors} />
       <div className="space-y-2">
         <div className="text-sm font-medium">
           {a.products.sizesAndPairs}
           <span className="text-destructive ms-0.5">*</span>
         </div>
-        <SizeStockEditor rows={rows} onChange={setRows} />
+        <SizeStockEditor rows={rows} onChange={setRows} colors={colors} />
       </div>
       <p className="text-xs text-muted-foreground">{a.products.quickAddHint}</p>
     </FormDialog>

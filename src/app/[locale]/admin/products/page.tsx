@@ -31,9 +31,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  brands,
   catalogueDate,
   FRESHNESS_WINDOW_DAYS,
+  GENDERS,
   productImage,
   productImages,
   type Product,
@@ -42,6 +42,7 @@ import { useAdminI18n } from "@/lib/admin/i18n";
 import { logActivity, useSession } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
+import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
 import { useMountTime } from "@/lib/store/persisted";
 import { useSeller } from "@/lib/store/seller-store";
@@ -59,6 +60,7 @@ export default function ProductsPage() {
   const { can } = useSession();
   const { products, deleteProduct, bulkDelete, bulkMarkSoldOut } = useSeller();
   const { categories, labelOf } = useCategories();
+  const { brands, nameOf: brandName } = useBrands();
 
   const [selected, setSelected] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string[] | null>(null);
@@ -86,6 +88,7 @@ export default function ProductsPage() {
         filters: {
           brand: (p, value) => p.brand === value,
           category: (p, value) => p.category === value,
+          gender: (p, value) => p.gender === value,
           availability: (p, value) =>
             value === "in-stock"
               ? !isSoldOut(p)
@@ -101,20 +104,25 @@ export default function ProductsPage() {
         },
         sorters: {
           product: (p) => p.name,
-          brand: (p) => brands.find((b) => b.id === p.brand)?.name ?? p.brand,
+          brand: (p) => brandName(p.brand),
           category: (p) => labelOf(p.category, locale),
           price: (p) => p.price,
           sizes: (p) => p.sizes.length - (p.soldOutSizes?.length ?? 0),
           status: (p) => (isSoldOut(p) ? 2 : p.price <= 0 ? 1 : 0),
         },
       }),
-    [products, locale, labelOf, staleCutoff],
+    [products, locale, labelOf, brandName, staleCutoff],
   );
-  const table = useServerTable({ source, filterKeys: ["availability", "brand", "category"] });
+  const table = useServerTable({ source, filterKeys: ["availability", "brand", "category", "gender"] });
   const filter = (table.query.filters.availability ?? "all") as Filter;
   const brand = table.query.filters.brand ?? "all";
   const categoryFilter = table.query.filters.category ?? "all";
-  const filtersActive = brand !== "all" || categoryFilter !== "all" || table.query.search.trim() !== "";
+  const genderFilter = table.query.filters.gender ?? "all";
+  const filtersActive =
+    brand !== "all" ||
+    categoryFilter !== "all" ||
+    genderFilter !== "all" ||
+    table.query.search.trim() !== "";
 
   if (!can("products")) return <NoAccess />;
 
@@ -163,7 +171,7 @@ export default function ProductsPage() {
       label: a.products.brand,
       sortable: true,
       hideBelow: "md",
-      cell: (p) => brands.find((b) => b.id === p.brand)?.name ?? p.brand,
+      cell: (p) => brandName(p.brand),
     },
     {
       key: "category",
@@ -266,10 +274,11 @@ export default function ProductsPage() {
         <FilterRow
           onClear={
             filtersActive
-              ? () => table.setQuery({ search: "", filters: { brand: "all", category: "all" } })
+              ? () => table.setQuery({ search: "", filters: { brand: "all", category: "all", gender: "all" } })
               : undefined
           }
         >
+          <SearchInput value={table.query.search} onChange={table.setSearch} />
           <Select
             items={[
               { value: "all", label: `${a.products.category}: ${a.common.all}` },
@@ -288,6 +297,28 @@ export default function ProductsPage() {
               {categories.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   {c.label[locale]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            items={[
+              { value: "all", label: `${a.products.gender}: ${a.common.all}` },
+              ...GENDERS.map((g) => ({ value: g as string, label: a.products.genders[g] })),
+            ]}
+            value={genderFilter}
+            onValueChange={(v) => v && table.setFilter("gender", v)}
+          >
+            <SelectTrigger aria-label={a.products.gender} className="h-9 w-full bg-card sm:w-auto sm:min-w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">
+                {a.products.gender}: {a.common.all}
+              </SelectItem>
+              {GENDERS.map((g) => (
+                <SelectItem key={g} value={g}>
+                  {a.products.genders[g]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -314,7 +345,6 @@ export default function ProductsPage() {
               ))}
             </SelectContent>
           </Select>
-          <SearchInput value={table.query.search} onChange={table.setSearch} />
         </FilterRow>
       </div>
 

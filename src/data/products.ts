@@ -1,4 +1,5 @@
 import blurMap from "@/data/blur.json";
+import { placeholderColorsFor } from "@/lib/colors";
 import type { Locale } from "@/lib/i18n/config";
 
 /**
@@ -6,7 +7,7 @@ import type { Locale } from "@/lib/i18n/config";
  * to correct or expand the catalogue.
  */
 
-export type BrandId =
+export type BuiltinBrandId =
   | "hoka"
   | "nike"
   | "jordan"
@@ -14,11 +15,24 @@ export type BrandId =
   | "skechers"
   | "new-balance"
   | "other";
+/** Built-in brands plus any the admin creates under Brands (see lib/store/brands). */
+export type BrandId = BuiltinBrandId | (string & {});
+export type BrandItem = {
+  id: BrandId;
+  name: string;
+  /** Logo uploaded in Admin → Brands (a data URL). Overrides the built-in mark. */
+  image?: string;
+};
 export type BuiltinCategoryId = "running" | "lifestyle" | "basketball" | "skate" | "walking";
 export type CategoryId = BuiltinCategoryId | (string & {});
 export type Gender = "men" | "women" | "unisex";
+
+/** Every gender, in the order filters list them. */
+export const GENDERS: readonly Gender[] = ["men", "women", "unisex"];
 export type Localized = Record<Locale, string>;
 export type CategoryItem = { id: CategoryId; label: Localized };
+/** One color a product is stocked in. Presets live in lib/colors; custom ones get a generated id. */
+export type ProductColor = { id: string; name: Localized; hex: string };
 
 export type Product = {
   slug: string; // matches basename in /public/products
@@ -35,6 +49,11 @@ export type Product = {
   soldOutSizes?: number[]; // Sizes that are out of stock (crossed out)
   /** Optional explicit starting quantity per EU size (overrides deterministic default; admin stock edits take priority). */
   sizeStock?: Partial<Record<number, number>>;
+  /**
+   * Colors stocked for this product. When set, pairs are counted per size and
+   * color (EU 42: black 2, red 2, white 1) and a size's total is their sum.
+   */
+  colors?: ProductColor[];
   stock: number;
   rating: number; // 0-5
   reviews: number;
@@ -49,7 +68,8 @@ export type Product = {
   photoType?: "lifestyle" | "studio";
 };
 
-export const brands: { id: BrandId; name: string }[] = [
+/** Built-in brands. Read them through `useBrands()`, which adds the admin's edits. */
+export const brands: BrandItem[] = [
   { id: "hoka", name: "HOKA" },
   { id: "nike", name: "Nike" },
   { id: "jordan", name: "Air Jordan" },
@@ -82,7 +102,8 @@ export const categories: CategoryItem[] = [
   },
 ];
 
-export const products: Product[] = [
+/** The catalogue as written, before placeholder colors are filled in. */
+const catalogue: Product[] = [
   {
     slug: "adidas-x9000-l4-black-red",
     name: "Adidas X9000L4",
@@ -776,6 +797,15 @@ export const products: Product[] = [
     featured: true,
   },
 ];
+
+/**
+ * Every catalogue product is stocked in colors: a product written without any
+ * gets placeholder colors (and placeholder pairs per color in stock) until the
+ * shop enters its real ones.
+ */
+export const products: Product[] = catalogue.map((p) =>
+  p.colors?.length ? p : { ...p, colors: placeholderColorsFor(p) },
+);
 
 export function getProduct(slug: string): Product | undefined {
   return products.find((p) => p.slug === slug);

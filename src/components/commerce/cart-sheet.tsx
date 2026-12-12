@@ -14,9 +14,9 @@ import { getProduct, isLifestylePhoto, productImage } from "@/data/products";
 import { useStock } from "@/lib/admin/stores";
 import { formatPrice, formatSize } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
-import { site } from "@/lib/site";
 import { useCart } from "@/lib/store/cart";
 import { useSeller } from "@/lib/store/seller-store";
+import { useStoreSettings } from "@/lib/store/store-settings";
 
 export function CartSheet() {
   const { href, locale, t } = useI18n();
@@ -27,6 +27,7 @@ export function CartSheet() {
     setQty,
     remove,
     clear,
+    priceOf,
     subtotal,
     deliveryFee,
     total,
@@ -36,10 +37,11 @@ export function CartSheet() {
   const { qtyOf } = useStock();
 
   const currency = locale === "en" ? "IQD" : "د.ع";
-  const progressToFreeDelivery = Math.min(
-    100,
-    Math.round((subtotal / site.freeDeliveryFrom) * 100),
-  );
+  const { settings } = useStoreSettings();
+  // 0 turns free delivery off, and the progress bar with it.
+  const freeFrom = settings.freeDeliveryFrom;
+  const progressToFreeDelivery =
+    freeFrom > 0 ? Math.min(100, Math.round((subtotal / freeFrom) * 100)) : 0;
 
   return (
     <Sheet open={isOpen} onOpenChange={setIsOpen}>
@@ -54,7 +56,7 @@ export function CartSheet() {
             <ShoppingBag className="w-5 h-5 text-foreground" />
             <span>{t("cart.title") || "سەبەتەی کڕین"}</span>
             {items.length > 0 && (
-              <span className="text-xs bg-secondary text-muted-foreground px-2 py-0.5 rounded-full font-semibold">
+              <span className="text-xs bg-secondary text-muted-foreground px-2 py-0.5 rounded-lg font-semibold">
                 {items.reduce((sum, i) => sum + i.qty, 0)}
               </span>
             )}
@@ -80,21 +82,21 @@ export function CartSheet() {
         </SheetHeader>
 
         {/* Free delivery bar */}
-        {subtotal > 0 && (
+        {subtotal > 0 && freeFrom > 0 && (
           <div className="bg-secondary/70 px-5 py-3 border-b border-border">
             <div className="flex justify-between text-xs mb-1.5">
               <span className="text-foreground/90 font-medium">
-                {subtotal >= site.freeDeliveryFrom
+                {subtotal >= freeFrom
                   ? locale === "ku"
                     ? "پیرۆزە! گەیاندنی بەخۆڕاییت بەدەستهێنا"
                     : locale === "ar"
                       ? "مبروك! حصلت على توصيل مجاني"
                       : "You qualified for free delivery!"
                   : locale === "ku"
-                    ? `${formatPrice(site.freeDeliveryFrom - subtotal, currency)} ماوە بۆ گەیاندنی بەخۆڕایی`
+                    ? `${formatPrice(freeFrom - subtotal, currency)} ماوە بۆ گەیاندنی بەخۆڕایی`
                     : locale === "ar"
-                      ? `تبقى ${formatPrice(site.freeDeliveryFrom - subtotal, currency)} للشحن المجاني`
-                      : `Add ${formatPrice(site.freeDeliveryFrom - subtotal, currency)} more for free delivery`}
+                      ? `تبقى ${formatPrice(freeFrom - subtotal, currency)} للشحن المجاني`
+                      : `Add ${formatPrice(freeFrom - subtotal, currency)} more for free delivery`}
               </span>
               <span className="font-bold text-foreground">{progressToFreeDelivery}%</span>
             </div>
@@ -123,7 +125,7 @@ export function CartSheet() {
               </p>
               <button
                 onClick={() => setIsOpen(false)}
-                className="mt-2 bg-primary text-primary-foreground font-bold text-xs px-5 py-2.5 rounded-full hover:opacity-90 transition-opacity"
+                className="mt-2 bg-primary text-primary-foreground font-bold text-xs px-5 py-2.5 rounded-lg hover:opacity-90 transition-opacity"
               >
                 {t("cart.continue") || "گەڕان لە فرۆشگا"}
               </button>
@@ -134,7 +136,8 @@ export function CartSheet() {
               if (!p) return null;
               const live = liveProducts.find((x) => x.slug === p.slug) ?? p;
               const maxQty = qtyOf(live, item.size);
-              const itemTotal = p.price * item.qty;
+              const unit = priceOf(item.slug, item.size);
+              const itemTotal = (unit?.price ?? p.price) * item.qty;
 
               return (
                 <div
@@ -176,6 +179,11 @@ export function CartSheet() {
                     </div>
 
                     <div className="text-xs font-bold text-foreground mt-1">
+                      {unit?.discount && (
+                        <span className="me-1.5 text-[10px] font-medium text-muted-foreground line-through tabular-nums">
+                          {formatPrice(unit.base * item.qty, "").trim()}
+                        </span>
+                      )}
                       {p.price > 0
                         ? formatPrice(itemTotal, currency)
                         : locale === "ku"
@@ -254,14 +262,14 @@ export function CartSheet() {
             <Link
               href={href("/checkout")}
               onClick={() => setIsOpen(false)}
-              className="w-full h-12 bg-primary text-primary-foreground rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-transform active:scale-[0.98] shadow-md hover:opacity-90"
+              className="w-full h-12 bg-primary text-primary-foreground rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-transform active:scale-[0.98] shadow-md hover:opacity-90"
             >
               <span>{locale === "ku" ? "پارەدان" : locale === "ar" ? "إتمام الطلب" : "Checkout"}</span>
             </Link>
             <Link
               href={href("/cart")}
               onClick={() => setIsOpen(false)}
-              className="w-full h-11 border border-border bg-secondary text-foreground rounded-full font-semibold text-sm flex items-center justify-center gap-2 hover:bg-secondary/80 transition-colors"
+              className="w-full h-11 border border-border bg-secondary text-foreground rounded-lg font-semibold text-sm flex items-center justify-center gap-2 hover:bg-secondary/80 transition-colors"
             >
               <ShoppingBag className="w-4 h-4" />
               <span>{t("cart.viewCart")}</span>

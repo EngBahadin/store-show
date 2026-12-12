@@ -22,7 +22,7 @@ export function AuthBackButton() {
         else if (window.history.length > 1) router.back();
         else router.push(href("/"));
       }}
-      className="h-10 px-4 rounded-full border border-border bg-card text-sm font-semibold inline-flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer"
+      className="h-10 px-4 rounded-lg border border-border bg-card text-sm font-semibold inline-flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer"
     >
       <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
       {label}

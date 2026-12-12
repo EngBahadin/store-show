@@ -35,8 +35,6 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
-  brands,
-  categories,
   type BrandId,
   type CategoryId,
   type Gender,
@@ -45,6 +43,8 @@ import {
 } from "@/data/products";
 import { formatSize, toLatinDigits } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
+import { useBrands } from "@/lib/store/brands";
+import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
 
 const DEFAULT_SIZES = [38, 39, 40, 41, 42, 43, 44];
@@ -96,6 +96,8 @@ function ProductEditorForm({
 }: Omit<ProductEditorProps, "open">) {
   const { locale } = useI18n();
   const { products, addProduct, updateProduct, deleteProduct } = useSeller();
+  const { brands } = useBrands();
+  const { categories } = useCategories();
   const id = useId();
   const t = (ku: string, en: string, ar = en) => (locale === "ku" ? ku : locale === "ar" ? ar : en);
 

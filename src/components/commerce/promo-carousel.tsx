@@ -148,7 +148,7 @@ export function PromoCarousel() {
       <div
         ref={trackRef}
         onScroll={handleScroll}
-        className="flex overflow-x-auto snap-x snap-mandatory scrollbar-none rounded-2xl"
+        className="flex overflow-x-auto snap-x snap-mandatory scrollbar-none rounded-lg"
       >
         {slides.map((slide, i) => {
           const blur = getBlur(slide.product.slug);
@@ -163,7 +163,7 @@ export function PromoCarousel() {
               href={href(slide.href)}
               aria-hidden={i !== active}
               tabIndex={i === active ? undefined : -1}
-              className="relative flex-none w-full snap-center overflow-hidden rounded-2xl bg-white"
+              className="relative flex-none w-full snap-center overflow-hidden rounded-lg bg-white"
             >
               <div className="relative h-[200px] sm:h-[260px] w-full">
                 <Image
@@ -186,11 +186,11 @@ export function PromoCarousel() {
 
                 <div className="absolute inset-x-0 bottom-0 flex flex-col items-start gap-1.5 p-4 sm:p-5">
                   <div className="flex items-center gap-1.5">
-                    <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/90 backdrop-blur-xs">
+                    <span className="rounded-lg bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/90 backdrop-blur-xs">
                       {categoryLabel(slide.product, locale)}
                     </span>
                     {discountBadge(slide.product) && (
-                      <span className="rounded-full bg-[#E01B24] px-2 py-0.5 text-[10px] font-bold text-white">
+                      <span className="rounded-lg bg-[#E01B24] px-2 py-0.5 text-[10px] font-bold text-white">
                         {discountBadge(slide.product)}
                       </span>
                     )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
 import {
   categories as defaultCategories,
@@ -9,95 +9,63 @@ import {
   type Localized,
 } from "@/data/products";
 import type { Locale } from "@/lib/i18n/config";
-import { createPersistedStore, usePersistedStore } from "@/lib/store/persisted";
+import { createEditableList, slugify } from "@/lib/store/editable-list";
 
-type CategoriesState = {
-  custom: CategoryItem[];
-};
-
-const categoriesStore = createPersistedStore<CategoriesState>({
+/**
+ * Same storage key and version as before: payloads written when only custom
+ * categories could be created ({ custom }) are read as-is.
+ */
+const list = createEditableList<CategoryItem>({
   key: "raven.categories",
-  version: 1,
-  initial: { custom: [] },
-  parse: (payload) =>
-    Array.isArray(payload.custom)
-      ? {
-          custom: (payload.custom as CategoryItem[]).filter(
-            (c) =>
-              c &&
-              typeof c.id === "string" &&
-              c.label &&
-              typeof c.label.en === "string" &&
-              typeof c.label.ku === "string" &&
-              typeof c.label.ar === "string",
-          ),
-        }
-      : null,
+  defaults: defaultCategories,
+  isItem: (value): value is CategoryItem => {
+    const c = value as CategoryItem;
+    return (
+      !!c &&
+      typeof c.id === "string" &&
+      !!c.label &&
+      typeof c.label.en === "string" &&
+      typeof c.label.ku === "string" &&
+      typeof c.label.ar === "string"
+    );
+  },
 });
 
-function slugifyCategory(input: string): string {
-  const ascii = input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return ascii || `cat-${Date.now().toString(36)}`;
+export const resetCategories = list.reset;
+
+function normalize(label: Partial<Localized> & { fallback: string }): Localized {
+  const fallback = label.fallback.trim();
+  return {
+    en: label.en?.trim() || fallback,
+    ku: label.ku?.trim() || fallback,
+    ar: label.ar?.trim() || fallback,
+  };
 }
 
-export function resetCategories() {
-  categoriesStore.update(() => ({ custom: [] }));
+export function addCategory(label: Partial<Localized> & { fallback: string }): CategoryItem {
+  const normalized = normalize(label);
+  const created: CategoryItem = {
+    id: list.uniqueId(slugify(normalized.en || label.fallback, "cat")),
+    label: normalized,
+  };
+  list.add(created);
+  return created;
+}
+
+export function updateCategory(id: CategoryId, label: Partial<Localized> & { fallback: string }) {
+  list.update(id, { label: normalize(label) });
+}
+
+export function removeCategory(id: CategoryId) {
+  list.remove(id);
 }
 
 /**
- * Built-in catalogue categories merged with any categories created by the admin
- * from the Add/Edit Product forms (persisted in localStorage).
+ * Built-in catalogue categories with the admin's edits, plus categories
+ * created in the panel (from Admin → Categories or the product forms).
  */
 export function useCategories() {
-  const { value, hydrated } = usePersistedStore(categoriesStore);
-
-  const items = useMemo<CategoryItem[]>(() => {
-    const seen = new Set(defaultCategories.map((c) => c.id));
-    return [
-      ...defaultCategories,
-      ...value.custom.filter((c) => !seen.has(c.id)),
-    ];
-  }, [value.custom]);
-
-  const addCategory = useCallback(
-    (label: Partial<Localized> & { fallback: string }): CategoryItem => {
-      const fallback = label.fallback.trim();
-      const normalized: Localized = {
-        en: (label.en?.trim() || fallback),
-        ku: (label.ku?.trim() || fallback),
-        ar: (label.ar?.trim() || fallback),
-      };
-
-      const existingIds = new Set([
-        ...defaultCategories.map((c) => c.id),
-        ...categoriesStore.getSnapshot().value.custom.map((c) => c.id),
-      ]);
-
-      const base = slugifyCategory(normalized.en || fallback);
-      let id: CategoryId = base;
-      let suffix = 2;
-      while (existingIds.has(id)) {
-        id = `${base}-${suffix++}`;
-      }
-
-      const created: CategoryItem = { id, label: normalized };
-      categoriesStore.update((prev) => ({
-        custom: [...prev.custom, created],
-      }));
-      return created;
-    },
-    [],
-  );
-
-  const removeCategory = useCallback((id: CategoryId) => {
-    categoriesStore.update((prev) => ({
-      custom: prev.custom.filter((c) => c.id !== id),
-    }));
-  }, []);
+  const { items, hydrated } = list.useList();
 
   const labelOf = useCallback(
     (id: CategoryId, locale: Locale): string =>
@@ -107,9 +75,10 @@ export function useCategories() {
 
   return {
     categories: items,
-    customCategories: value.custom,
     hydrated,
+    isBuiltin: list.isBuiltin,
     addCategory,
+    updateCategory,
     removeCategory,
     labelOf,
     reset: resetCategories,

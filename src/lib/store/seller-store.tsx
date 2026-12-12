@@ -19,20 +19,12 @@ import {
   useMountTime,
   usePersistedStore,
 } from "@/lib/store/persisted";
-
-export type DiscountCampaign = {
-  active: boolean;
-  percentage: number;
-  scope: "all" | "category" | "selected";
-  category?: string;
-  selectedSlugs?: string[];
-  durationDays: number;
-  startDate: string;
-};
+import { placeholderColorsFor } from "@/lib/colors";
 
 type SellerState = {
   products: Product[];
-  campaign: DiscountCampaign;
+  /** Set once saved products have been given placeholder colors, so a product later saved without colors stays that way. */
+  colorsSeeded?: boolean;
 };
 
 type SellerContextValue = {
@@ -44,8 +36,6 @@ type SellerContextValue = {
   markAllSoldOut: (slug: string) => void;
   bulkMarkSoldOut: (slugs: string[]) => void;
   bulkDelete: (slugs: string[]) => void;
-  campaign: DiscountCampaign;
-  updateCampaign: (campaign: DiscountCampaign) => void;
   healthScore: number;
   staleCount: number;
   unpricedCount: number;
@@ -55,30 +45,27 @@ type SellerContextValue = {
 
 const SellerContext = createContext<SellerContextValue | null>(null);
 
-const defaultCampaign: DiscountCampaign = {
-  active: true,
-  percentage: 20,
-  scope: "all",
-  durationDays: 3,
-  startDate: "2026-09-15T00:00:00Z",
-};
-
 const store = createPersistedStore<SellerState>({
   key: "raven.seller",
   version: 1,
-  initial: { products: initialProducts, campaign: defaultCampaign },
+  initial: { products: initialProducts, colorsSeeded: true },
   parse: (payload) =>
     Array.isArray(payload.products)
       ? {
-          products: payload.products as Product[],
-          campaign: (payload.campaign as DiscountCampaign) ?? defaultCampaign,
+          // Saves from before every product had colors get placeholder ones, once.
+          products: payload.colorsSeeded
+            ? (payload.products as Product[])
+            : (payload.products as Product[]).map((p) =>
+                p.colors?.length ? p : { ...p, colors: placeholderColorsFor(p) },
+              ),
+          colorsSeeded: true,
         }
       : null,
 });
 
 export function SellerProvider({ children }: { children: ReactNode }) {
   const { value: state, hydrated } = usePersistedStore(store);
-  const { products, campaign } = state;
+  const { products } = state;
 
   // "Stale" means old in real time, so this needs the browser's clock — but not
   // until the prerendered markup has been hydrated.
@@ -153,10 +140,6 @@ export function SellerProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  const updateCampaign = useCallback((newCampaign: DiscountCampaign) => {
-    store.update((prev) => ({ ...prev, campaign: newCampaign }));
-  }, []);
-
   // Compute Store Health Metrics (matches Screen 08 & 09)
   const unpricedCount = useMemo(
     () => products.filter((p) => p.price <= 0).length,
@@ -196,8 +179,6 @@ export function SellerProvider({ children }: { children: ReactNode }) {
       markAllSoldOut,
       bulkMarkSoldOut,
       bulkDelete,
-      campaign,
-      updateCampaign,
       healthScore,
       staleCount,
       unpricedCount,
@@ -213,8 +194,6 @@ export function SellerProvider({ children }: { children: ReactNode }) {
       markAllSoldOut,
       bulkMarkSoldOut,
       bulkDelete,
-      campaign,
-      updateCampaign,
       healthScore,
       staleCount,
       unpricedCount,
@@ -232,4 +211,15 @@ export function useSeller() {
   const ctx = useContext(SellerContext);
   if (!ctx) throw new Error("useSeller must be used inside <SellerProvider>");
   return ctx;
+}
+
+/** The live catalogue (with the seller's edits), read outside React: checkout, the register. */
+export function getCatalogue(): Product[] {
+  return store.getSnapshot().value.products;
+}
+
+/** The live catalogue for components that sit above <SellerProvider> (the cart). */
+export function useCatalogue() {
+  const { value, hydrated } = usePersistedStore(store);
+  return { products: value.products, hydrated };
 }

@@ -1,6 +1,6 @@
 import { toLatinDigits } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
-import { site } from "@/lib/site";
+import { getStoreSettings } from "@/lib/store/store-settings";
 
 import type { Customer, Order, OrderLocation } from "./types";
 
@@ -157,12 +157,13 @@ export function locationForCustomer(
 
 /** The store's own location, used for in-store orders. */
 export function locationForStore(): OrderLocation {
+  const settings = getStoreSettings();
   return {
     lat: STORE_LOCATION.lat,
     lng: STORE_LOCATION.lng,
     city: STORE_LOCATION.city,
-    address: site.address.en,
-    label: site.name,
+    address: settings.address.en,
+    label: settings.name,
   };
 }
 

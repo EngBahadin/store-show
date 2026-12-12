@@ -83,7 +83,7 @@ export function SizeGuideDialog({ open, onOpenChange }: SizeGuideDialogProps) {
         <Sheet open={open} onOpenChange={onOpenChange}>
           <SheetContent
             side="bottom"
-            className="rounded-t-2xl border-t border-border bg-card p-0 text-card-foreground max-w-md mx-auto max-h-[85vh] overflow-hidden flex flex-col"
+            className="rounded-t-lg border-t border-border bg-card p-0 text-card-foreground max-w-md mx-auto max-h-[85vh] overflow-hidden flex flex-col"
           >
             <div className="w-10 h-1 bg-border rounded-full mx-auto mt-3.5 mb-2" />
             <SheetHeader className="px-5 pb-3 text-start">
@@ -112,7 +112,7 @@ export function SizeGuideDialog({ open, onOpenChange }: SizeGuideDialogProps) {
       {/* 2. Desktop Centered Dialog */}
       <div className="hidden sm:block">
         <Dialog open={open} onOpenChange={onOpenChange}>
-          <DialogContent className="sm:max-w-md bg-card border border-border text-card-foreground p-0 rounded-2xl overflow-hidden shadow-2xl">
+          <DialogContent className="sm:max-w-md bg-card border border-border text-card-foreground p-0 rounded-lg overflow-hidden shadow-2xl">
             <DialogHeader className="p-5 border-b border-border text-start">
               <div className="flex items-baseline justify-between pe-6">
                 <DialogTitle className="text-base font-bold text-foreground">

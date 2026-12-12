@@ -44,7 +44,7 @@ export default function LoginPage() {
 
   return (
     <div className="max-w-md mx-auto px-4 py-12">
-      <div className="rounded-3xl border border-border bg-card p-8 text-center space-y-6 shadow-xs">
+      <div className="rounded-lg border border-border bg-card p-8 text-center space-y-6 shadow-xs">
         <div className="flex justify-center">
           <Logo variant="wordmark" className="h-10 w-36" />
         </div>
@@ -72,7 +72,7 @@ export default function LoginPage() {
             <div className="flex flex-wrap justify-center gap-2">
             <Link
               href={href("/profile")}
-              className="h-11 px-6 rounded-full bg-primary text-primary-foreground text-sm font-semibold inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
+              className="h-11 px-6 rounded-lg bg-primary text-primary-foreground text-sm font-semibold inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
             >
               <User className="w-4 h-4" />
               {tr("پرۆفایلەکەم", "ملفي الشخصي", "My profile")}
@@ -82,7 +82,7 @@ export default function LoginPage() {
                 signOut();
                 toast.success(tr("چوویتە دەرەوە", "تم تسجيل الخروج", "Signed out"));
               }}
-              className="h-11 px-6 rounded-full border border-border text-sm font-semibold inline-flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer"
+              className="h-11 px-6 rounded-lg border border-border text-sm font-semibold inline-flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4 rtl:rotate-180" />
               {tr("چوونەدەرەوە", "تسجيل الخروج", "Sign out")}

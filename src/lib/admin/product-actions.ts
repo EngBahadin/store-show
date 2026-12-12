@@ -2,18 +2,45 @@
 
 import { useCallback } from "react";
 
-import type { BrandId, CategoryId, Gender, Product } from "@/data/products";
+import type { BrandId, CategoryId, Gender, Product, ProductColor } from "@/data/products";
+import { colorsOf } from "@/lib/colors";
 import type { Locale } from "@/lib/i18n/config";
 import { useSeller } from "@/lib/store/seller-store";
 
 import { logActivity, useStock, type StockChange } from "./stores";
 
-/** One EU size and how many pairs of it are on hand. */
-export type SizeRow = { size: number; pairs: number };
+/**
+ * One EU size and how many pairs of it are on hand. For a product stocked in
+ * colors, `colors` holds the pairs of each color and `pairs` is their sum.
+ */
+export type SizeRow = { size: number; pairs: number; colors?: Record<string, number> };
 
 export const SIZE_CHOICES = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48];
 
 export const rowTotal = (row: SizeRow) => row.pairs;
+
+/** A row's pairs of one color. */
+export const cellOf = (row: SizeRow, colorId: string) => row.colors?.[colorId] ?? 0;
+
+/** Sets one color's pairs in a row and keeps the row's total in step. */
+export function setCell(row: SizeRow, colors: ProductColor[], colorId: string, pairs: number): SizeRow {
+  const next = { ...row.colors, [colorId]: Math.max(0, pairs) };
+  return { ...row, colors: next, pairs: colors.reduce((sum, c) => sum + (next[c.id] ?? 0), 0) };
+}
+
+/**
+ * Re-shapes the size rows after the product's colors change. The first color
+ * added takes over every pair already counted, so nothing is lost; a color
+ * added after that starts at zero, and a removed color takes its pairs with it.
+ */
+export function rowsForColors(rows: SizeRow[], before: ProductColor[], after: ProductColor[]): SizeRow[] {
+  if (after.length === 0) return rows.map(({ size, pairs }) => ({ size, pairs }));
+  return rows.map((row) => {
+    const colors: Record<string, number> = {};
+    for (const c of after) colors[c.id] = before.length === 0 && c.id === after[0].id ? row.pairs : cellOf(row, c.id);
+    return { size: row.size, colors, pairs: after.reduce((sum, c) => sum + colors[c.id], 0) };
+  });
+}
 
 /** Everything the product forms collect, apart from stock. */
 export type ProductInput = {
@@ -32,7 +59,19 @@ export type ProductInput = {
   /** Main photo reference (catalogue basename, path, URL or data URL). */
   image: string;
   images?: string[];
+  /** Colors the product is stocked in; empty or missing counts pairs per size only. */
+  colors?: ProductColor[];
 };
+
+/** One stock change per size, or per size and color when the product has colors. */
+function rowChanges(product: Product, rows: SizeRow[], reason: StockChange["reason"], note: string): StockChange[] {
+  const colors = colorsOf(product);
+  return rows.flatMap((row): StockChange[] =>
+    colors.length > 0
+      ? colors.map((c) => ({ product, size: row.size, color: c.id, qty: cellOf(row, c.id), reason, note }))
+      : [{ product, size: row.size, qty: row.pairs, reason, note }],
+  );
+}
 
 export function nextProductCode(existing: Product[]) {
   let max = 2470;
@@ -69,12 +108,20 @@ export function useProductActions() {
   const { products, addProduct, updateProduct } = useSeller();
   const { applyStock, qtyOf } = useStock();
 
-  /** The current pairs of every size of a product, ready for the size editor. */
+  /** The current pairs of every size (and color) of a product, ready for the size editor. */
   const rowsOf = useCallback(
-    (product: Product): SizeRow[] =>
-      sortedRows(
-        product.sizes.map((size) => ({ size, pairs: qtyOf(product, size) })),
-      ),
+    (product: Product): SizeRow[] => {
+      const colors = colorsOf(product);
+      return sortedRows(
+        product.sizes.map((size) => ({
+          size,
+          pairs: qtyOf(product, size),
+          ...(colors.length > 0 && {
+            colors: Object.fromEntries(colors.map((c) => [c.id, qtyOf(product, size, c.id)])),
+          }),
+        })),
+      );
+    },
     [qtyOf],
   );
 
@@ -91,6 +138,7 @@ export function useProductActions() {
     const sizes = ordered.map((r) => r.size);
     const soldOutSizes = ordered.filter((r) => rowTotal(r) === 0).map((r) => r.size);
     const extras = (input.images ?? []).map((s) => s.trim()).filter(Boolean).slice(0, 4);
+    const colors = input.colors?.length ? input.colors : undefined;
 
     const product: Product = {
       slug,
@@ -107,6 +155,7 @@ export function useProductActions() {
       description: localized(input.description, fallbackCopy.description),
       sizes,
       soldOutSizes,
+      colors,
       stock: sizes.length - soldOutSizes.length,
       rating: 5,
       reviews: 0,
@@ -119,17 +168,7 @@ export function useProductActions() {
     addProduct(product);
     // Every size starts from zero, so each count is logged as received stock.
     const blank = { ...product, soldOutSizes: [...sizes] };
-    applyStock(
-      ordered.map(
-        (row): StockChange => ({
-          product: blank,
-          size: row.size,
-          qty: row.pairs,
-          reason: "restock",
-          note: product.code,
-        }),
-      ),
-    );
+    applyStock(rowChanges(blank, ordered, "restock", product.code));
     logActivity({ module: "products", action: "create", target: product.name, targetId: slug });
     return product;
   };
@@ -144,9 +183,13 @@ export function useProductActions() {
     const sizes = ordered.map((r) => r.size);
     const soldOutSizes = ordered.filter((r) => rowTotal(r) === 0).map((r) => r.size);
     const removed = original.sizes.filter((s) => !sizes.includes(s));
+    const colors = input.colors?.length ? input.colors : undefined;
+    const keptColorIds = new Set((colors ?? []).map((c) => c.id));
+    const droppedColors = colorsOf(original).filter((c) => !keptColorIds.has(c.id));
+    const next: Product = { ...original, colors };
 
     // Every cell is sent as an absolute count; applyStock only logs real changes.
-    // Removed sizes are emptied first so they don't reappear if added back later.
+    // Removed sizes and colors are emptied first so they don't reappear if added back later.
     applyStock([
       ...removed.map(
         (size): StockChange => ({
@@ -157,15 +200,21 @@ export function useProductActions() {
           note: input.code,
         }),
       ),
-      ...ordered.map(
-        (row): StockChange => ({
-          product: original,
-          size: row.size,
-          qty: row.pairs,
-          reason: "correction",
-          note: input.code,
-        }),
-      ),
+      ...original.sizes
+        .filter((s) => sizes.includes(s))
+        .flatMap((size) =>
+          droppedColors.map(
+            (c): StockChange => ({
+              product: original,
+              size,
+              color: c.id,
+              qty: 0,
+              reason: "correction",
+              note: input.code,
+            }),
+          ),
+        ),
+      ...rowChanges(next, ordered, "correction", input.code),
     ]);
 
     const extras = (input.images ?? []).map((s) => s.trim()).filter(Boolean).slice(0, 4);
@@ -191,6 +240,7 @@ export function useProductActions() {
       images: extras.length > 0 ? extras : undefined,
       sizes,
       soldOutSizes,
+      colors,
       stock: sizes.length - soldOutSizes.length,
     });
     logActivity({

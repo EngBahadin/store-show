@@ -6,9 +6,11 @@ import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { useI18n } from "@/lib/i18n/provider";
 import { site } from "@/lib/site";
+import { useStoreSettings } from "@/lib/store/store-settings";
 
 export default function AboutPage() {
   const { t, href, locale } = useI18n();
+  const { settings } = useStoreSettings();
 
   const values = [
     { icon: BadgeCheck, title: "about.v1Title", body: "about.v1Body" },
@@ -44,7 +46,7 @@ export default function AboutPage() {
         <h2 className="text-lg font-extrabold">{t("about.valuesTitle")}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {values.map(({ icon: Icon, title, body }) => (
-            <div key={title} className="p-5 rounded-2xl border border-border bg-card space-y-2">
+            <div key={title} className="p-5 rounded-lg border border-border bg-card space-y-2">
               <Icon className="w-5 h-5 text-[#E01B24]" />
               <p className="text-sm font-bold">{t(title)}</p>
               <p className="text-xs text-muted-foreground leading-relaxed">{t(body)}</p>
@@ -63,23 +65,23 @@ export default function AboutPage() {
               href={b.maps}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-5 rounded-2xl border border-border bg-card hover:border-foreground transition-colors"
+              className="p-5 rounded-lg border border-border bg-card hover:border-foreground transition-colors"
             >
               <p className="text-sm font-bold">{b.name[locale]}</p>
-              <p className="text-xs text-muted-foreground mt-1">{site.address[locale]}</p>
-              <p className="text-xs text-muted-foreground">{site.hours[locale]}</p>
+              <p className="text-xs text-muted-foreground mt-1">{settings.address[locale]}</p>
+              <p className="text-xs text-muted-foreground">{settings.hours[locale]}</p>
             </a>
           ))}
         </div>
       </section>
 
       {/* CTA */}
-      <section className="rounded-3xl bg-[#0B0B0C] text-white p-8 text-center space-y-3">
+      <section className="rounded-lg bg-[#0B0B0C] text-white p-8 text-center space-y-3">
         <h2 className="text-xl font-extrabold">{t("about.ctaTitle")}</h2>
         <p className="text-xs text-white/70">{t("about.ctaLead")}</p>
         <Link
           href={href("/contact")}
-          className="inline-flex h-11 px-6 mt-2 rounded-full bg-[#E01B24] text-white font-bold text-sm items-center hover:opacity-90 transition-opacity"
+          className="inline-flex h-11 px-6 mt-2 rounded-lg bg-[#E01B24] text-white font-bold text-sm items-center hover:opacity-90 transition-opacity"
         >
           {t("about.cta")}
         </Link>

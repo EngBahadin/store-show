@@ -1,4 +1,11 @@
-import { products } from "@/data/products";
+import { products, type Product } from "@/data/products";
+import { colorsOf } from "@/lib/colors";
+import {
+  discountStatus,
+  quote,
+  seedDiscounts,
+  type DiscountChannel,
+} from "@/lib/store/discounts";
 
 import { locationForCustomer, locationForStore } from "./locations";
 
@@ -63,9 +70,36 @@ export const seedCustomers: Customer[] = [
 }));
 
 const sellable = products.filter((p) => p.price > 0);
+
+/** Takes the product's colors in turn, without touching the random sequence, so every seeded pair has one. */
+let colorTurn = 0;
+const colorFor = (product: Product) => {
+  const colors = colorsOf(product);
+  return colors.length > 0 ? { color: colors[colorTurn++ % colors.length] } : {};
+};
 const channels: Channel[] = ["whatsapp", "whatsapp", "whatsapp", "instagram", "store"];
 
-export const seedOrders: Order[] = Array.from({ length: 42 }, (_, i) => {
+/** The demo discounts running on a channel at a moment. */
+const discountsAt = (iso: string, channel: DiscountChannel) => {
+  const at = Date.parse(iso);
+  return seedDiscounts.filter((d) => d.channels.includes(channel) && discountStatus(d, at) === "active");
+};
+const catalogueBySlug = new Map(products.map((p) => [p.slug, p]));
+
+/**
+ * Prices a demo line the way the shop would have on that day: with the
+ * biggest demo discount running then, recorded on the line.
+ */
+function discounted(slug: string, size: number, iso: string, channel: DiscountChannel) {
+  const product = catalogueBySlug.get(slug);
+  if (!product) return null;
+  const q = quote(product, size, discountsAt(iso, channel));
+  return q.discount
+    ? { price: q.price, discountId: q.discount.id, discountName: q.discount.name, listPrice: q.base }
+    : null;
+}
+
+const pricedOrders: Order[] = Array.from({ length: 42 }, (_, i) => {
   const daysAgo = Math.floor((41 - i) * 2.1 + rand() * 2);
   const lineCount = rand() < 0.75 ? 1 : 2;
   const items = Array.from({ length: lineCount }, () => {
@@ -74,6 +108,7 @@ export const seedOrders: Order[] = Array.from({ length: 42 }, (_, i) => {
       slug: product.slug,
       name: product.name,
       size: pick(product.sizes),
+      ...colorFor(product),
       qty: rand() < 0.85 ? 1 : 2,
       price: product.price,
     };
@@ -108,6 +143,15 @@ export const seedOrders: Order[] = Array.from({ length: 42 }, (_, i) => {
   };
 }).reverse();
 
+// Website orders take the online discounts; the others were entered in the panel.
+export const seedOrders: Order[] = pricedOrders.map((order) => ({
+  ...order,
+  items: order.items.map((item) => {
+    const d = discounted(item.slug, item.size, order.createdAt, order.channel === "website" ? "website" : "orders");
+    return d ? { ...item, ...d } : item;
+  }),
+}));
+
 const delivered = seedOrders.filter((o) => o.status === "delivered");
 
 export const seedReturns: ReturnRequest[] = [
@@ -124,7 +168,9 @@ export const seedReturns: ReturnRequest[] = [
     type: r.type as ReturnRequest["type"],
     slug: item.slug,
     size: item.size,
+    ...(item.color ? { color: item.color } : {}),
     newSize: r.type === "exchange" ? item.size + 1 : undefined,
+    ...(r.type === "exchange" && item.color ? { newColor: item.color } : {}),
     reason: r.reason as ReturnRequest["reason"],
     status: r.status as ReturnRequest["status"],
     refund: r.type === "return" && r.status !== "rejected" ? item.price : 0,
@@ -144,8 +190,12 @@ export const seedRoles: Role[] = [
     permissions: {
       products: [...all],
       stock: [...all],
+      brands: [...all],
+      categories: [...all],
+      discounts: [...all],
       sale: [...all],
       orders: [...all],
+      customers: [...all],
       analytics: ["view"],
       returns: [...all],
       staff: [...all],
@@ -160,8 +210,12 @@ export const seedRoles: Role[] = [
     permissions: {
       products: [...all],
       stock: [...all],
+      brands: [...all],
+      categories: [...all],
+      discounts: [...all],
       sale: [...all],
       orders: [...all],
+      customers: [...all],
       analytics: ["view"],
       returns: [...all],
       staff: ["view"],
@@ -175,8 +229,12 @@ export const seedRoles: Role[] = [
     permissions: {
       products: ["view"],
       stock: ["view", "edit"],
+      brands: ["view"],
+      categories: ["view"],
+      discounts: ["view"],
       sale: ["view", "create", "edit"],
       orders: ["view", "create", "edit"],
+      customers: ["view", "create", "edit"],
       returns: ["view", "create"],
     },
   },
@@ -199,7 +257,7 @@ export const seedStaff: Staff[] = [
 
 const paymentMethods: PaymentMethod[] = ["cash", "cash", "cash", "card", "transfer"];
 
-export const seedSales: Sale[] = Array.from({ length: 14 }, (_, i) => {
+const rawSales: Sale[] = Array.from({ length: 14 }, (_, i) => {
   const daysAgo = Math.floor((13 - i) * 1.4);
   const cashier = seedStaff[i % seedStaff.length];
   const customer = i % 3 === 0 ? pick(seedCustomers) : null;
@@ -216,6 +274,7 @@ export const seedSales: Sale[] = Array.from({ length: 14 }, (_, i) => {
       name: product.name,
       image: product.image,
       size,
+      ...colorFor(product),
       qty: rand() < 0.85 ? 1 : 2,
       catalogPrice: product.price,
       unitPrice: Math.max(10000, product.price + customDelta),
@@ -240,6 +299,24 @@ export const seedSales: Sale[] = Array.from({ length: 14 }, (_, i) => {
     ).toISOString(),
   };
 }).reverse();
+
+// The register's discounts lower the catalogue price; a price the cashier changed keeps its difference.
+export const seedSales: Sale[] = rawSales.map((sale) => ({
+  ...sale,
+  items: sale.items.map((item) => {
+    const d = discounted(item.slug, item.size, sale.createdAt, "pos");
+    if (!d) return item;
+    const typed = item.unitPrice - item.catalogPrice;
+    return {
+      ...item,
+      catalogPrice: d.price,
+      unitPrice: Math.max(10000, d.price + typed),
+      discountId: d.discountId,
+      discountName: d.discountName,
+      listPrice: d.listPrice,
+    };
+  }),
+}));
 
 /**
  * A few log lines so the activity page isn't blank on a fresh browser. They

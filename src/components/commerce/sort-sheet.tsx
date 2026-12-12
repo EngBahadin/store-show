@@ -75,7 +75,7 @@ export function SortSheet({
         <Sheet open={open} onOpenChange={onOpenChange}>
           <SheetContent
             side="bottom"
-            className="rounded-t-2xl border-t border-border bg-card p-0 text-card-foreground max-w-md mx-auto"
+            className="rounded-t-lg border-t border-border bg-card p-0 text-card-foreground max-w-md mx-auto"
           >
             <div className="w-10 h-1 bg-border rounded-full mx-auto mt-3.5 mb-2" />
 
@@ -118,7 +118,7 @@ export function SortSheet({
       {/* 2. Desktop Dialog Modal (centered popup instead of full bottom sheet) */}
       <div className="hidden sm:block">
         <Dialog open={open} onOpenChange={onOpenChange}>
-          <DialogContent className="sm:max-w-xs bg-card border border-border text-card-foreground p-0 rounded-2xl overflow-hidden shadow-2xl">
+          <DialogContent className="sm:max-w-xs bg-card border border-border text-card-foreground p-0 rounded-lg overflow-hidden shadow-2xl">
             <DialogHeader className="p-4 border-b border-border text-start">
               <DialogTitle className="text-base font-bold text-foreground">
                 {locale === "ku" ? "ڕیزکردن" : locale === "ar" ? "ترتيب" : "Sort By"}

@@ -8,9 +8,9 @@ import { getProduct, isLifestylePhoto, productImage } from "@/data/products";
 import { useStock } from "@/lib/admin/stores";
 import { useAuth } from "@/lib/auth/google";
 import { useI18n } from "@/lib/i18n/provider";
-import { site } from "@/lib/site";
 import { useCart } from "@/lib/store/cart";
 import { useSeller } from "@/lib/store/seller-store";
+import { useStoreSettings } from "@/lib/store/store-settings";
 
 export default function CartPage() {
   const { href, locale, t, price, size } = useI18n();
@@ -21,6 +21,7 @@ export default function CartPage() {
     remove,
     clear,
     count,
+    priceOf,
     subtotal,
     deliveryFee,
     total,
@@ -29,10 +30,11 @@ export default function CartPage() {
   const { products: liveProducts } = useSeller();
   const { qtyOf } = useStock();
 
-  const progressToFreeDelivery = Math.min(
-    100,
-    Math.round((subtotal / site.freeDeliveryFrom) * 100),
-  );
+  const { settings } = useStoreSettings();
+  // 0 turns free delivery off, and the progress bar with it.
+  const freeFrom = settings.freeDeliveryFrom;
+  const progressToFreeDelivery =
+    freeFrom > 0 ? Math.min(100, Math.round((subtotal / freeFrom) * 100)) : 0;
 
   if (!hydrated || !authHydrated) {
     return (
@@ -46,7 +48,7 @@ export default function CartPage() {
   if (!user) {
     return (
       <div className="max-w-6xl mx-auto px-4 py-16 pb-24">
-        <div className="text-center space-y-4 bg-card border border-border rounded-2xl p-8 max-w-lg mx-auto shadow-xs">
+        <div className="text-center space-y-4 bg-card border border-border rounded-lg p-8 max-w-lg mx-auto shadow-xs">
           <div className="w-16 h-16 rounded-full bg-secondary flex items-center justify-center mx-auto">
             <ShoppingBag className="w-8 h-8 text-muted-foreground" />
           </div>
@@ -60,7 +62,7 @@ export default function CartPage() {
           </p>
           <Link
             href={`${href("/login")}?next=${encodeURIComponent(href("/cart/"))}`}
-            className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-full hover:opacity-90 transition-opacity"
+            className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-lg hover:opacity-90 transition-opacity"
           >
             {locale === "ku" ? "چوونەژوورەوە" : locale === "ar" ? "تسجيل الدخول" : "Sign in"}
           </Link>
@@ -76,7 +78,7 @@ export default function CartPage() {
           <ShoppingBag className="w-5 h-5 text-foreground" />
           <span>{t("cart.title")}</span>
           {count > 0 && (
-            <span className="text-xs bg-secondary text-muted-foreground px-2.5 py-0.5 rounded-full font-bold">
+            <span className="text-xs bg-secondary text-muted-foreground px-2.5 py-0.5 rounded-lg font-bold">
               {count === 1
                 ? t("cart.itemCount", { count })
                 : t("cart.itemCountPlural", { count })}
@@ -94,7 +96,7 @@ export default function CartPage() {
       </div>
 
       {items.length === 0 ? (
-        <div className="text-center py-20 space-y-4 bg-card border border-border rounded-2xl p-8 max-w-lg mx-auto shadow-xs">
+        <div className="text-center py-20 space-y-4 bg-card border border-border rounded-lg p-8 max-w-lg mx-auto shadow-xs">
           <div className="w-16 h-16 rounded-full bg-secondary flex items-center justify-center mx-auto">
             <ShoppingBag className="w-8 h-8 text-muted-foreground" />
           </div>
@@ -105,7 +107,7 @@ export default function CartPage() {
           <div className="pt-2">
             <Link
               href={href("/shop")}
-              className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-full hover:opacity-90 transition-opacity"
+              className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-lg hover:opacity-90 transition-opacity"
             >
               {t("cart.emptyCta")}
             </Link>
@@ -115,18 +117,19 @@ export default function CartPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Items */}
           <div className="lg:col-span-7">
-            <div className="border border-border rounded-2xl bg-card divide-y divide-border overflow-hidden shadow-xs">
+            <div className="border border-border rounded-lg bg-card divide-y divide-border overflow-hidden shadow-xs">
               {items.map((item) => {
                 const p = getProduct(item.slug);
                 if (!p) return null;
                 const live = liveProducts.find((x) => x.slug === p.slug) ?? p;
                 const maxQty = qtyOf(live, item.size);
+                const unit = priceOf(item.slug, item.size);
 
                 return (
                   <div key={`${item.slug}-${item.size}`} className="p-4 sm:p-5 flex gap-4 items-start">
                     <Link
                       href={href(`/product/${p.slug}`)}
-                      className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden border border-border/80 bg-white dark:bg-card shrink-0 group"
+                      className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-lg overflow-hidden border border-border/80 bg-white dark:bg-card shrink-0 group"
                     >
                       <Image
                         src={productImage(p)}
@@ -151,8 +154,16 @@ export default function CartPage() {
                         <span className="text-foreground font-semibold">{size(item.size)}</span>
                       </div>
                       <div className="text-xs sm:text-sm font-extrabold text-foreground mt-1.5">
-                        {p.price > 0 ? price(p.price * item.qty) : "—"}
+                        {unit && unit.price > 0 ? price(unit.price * item.qty) : "—"}
+                        {unit?.discount && (
+                          <span className="ms-1.5 text-[11px] font-medium text-muted-foreground line-through tabular-nums">
+                            {price(unit.base * item.qty)}
+                          </span>
+                        )}
                       </div>
+                      {unit?.discount && (
+                        <div className="mt-0.5 text-[10px] font-bold text-[#E01B24]">{unit.discount.name}</div>
+                      )}
 
                       <div className="flex items-center gap-4 mt-3">
                         <div className="flex items-center border border-border rounded-lg bg-secondary">
@@ -192,13 +203,14 @@ export default function CartPage() {
 
           {/* Summary */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="bg-card border border-border rounded-2xl p-4 space-y-2 shadow-xs">
+            {freeFrom > 0 && (
+            <div className="bg-card border border-border rounded-lg p-4 space-y-2 shadow-xs">
               <div className="flex justify-between text-xs font-medium">
                 <span className="text-foreground">
-                  {subtotal >= site.freeDeliveryFrom
+                  {subtotal >= freeFrom
                     ? t("cart.freeDeliveryEarned")
                     : t("cart.freeDeliveryLeft", {
-                        amount: price(site.freeDeliveryFrom - subtotal),
+                        amount: price(freeFrom - subtotal),
                       })}
                 </span>
                 <span className="font-bold text-foreground">{progressToFreeDelivery}%</span>
@@ -210,8 +222,9 @@ export default function CartPage() {
                 />
               </div>
             </div>
+            )}
 
-            <div className="border border-border rounded-2xl bg-card p-5 space-y-4 shadow-xs">
+            <div className="border border-border rounded-lg bg-card p-5 space-y-4 shadow-xs">
               <div className="space-y-2.5 text-xs text-muted-foreground">
                 <div className="flex justify-between">
                   <span>{t("cart.subtotal")}</span>
@@ -231,13 +244,13 @@ export default function CartPage() {
 
               <Link
                 href={href("/checkout")}
-                className="w-full h-12 bg-primary text-primary-foreground rounded-full font-bold text-sm flex items-center justify-center hover:opacity-90 transition-opacity"
+                className="w-full h-12 bg-primary text-primary-foreground rounded-lg font-bold text-sm flex items-center justify-center hover:opacity-90 transition-opacity"
               >
                 {locale === "ku" ? "پارەدان" : locale === "ar" ? "إتمام الطلب" : "Checkout"}
               </Link>
               <Link
                 href={href("/shop")}
-                className="w-full h-12 border border-border bg-secondary text-foreground rounded-full font-semibold text-sm flex items-center justify-center hover:bg-secondary/80 transition-colors"
+                className="w-full h-12 border border-border bg-secondary text-foreground rounded-lg font-semibold text-sm flex items-center justify-center hover:bg-secondary/80 transition-colors"
               >
                 {t("cart.continue")}
               </Link>

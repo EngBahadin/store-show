@@ -8,14 +8,11 @@ import { BrandMark, brandMarkKind } from "@/components/brand/brand-mark";
 import { EmptyState } from "@/components/commerce/empty-state";
 import { ProductCard } from "@/components/commerce/product-card";
 import { SortSheet, type SortOption } from "@/components/commerce/sort-sheet";
-import {
-  brands,
-  type BrandId,
-  type CategoryId,
-  type Gender,
-} from "@/data/products";
+import { type BrandId, type CategoryId, type Gender } from "@/data/products";
 import { useI18n } from "@/lib/i18n/provider";
+import { FALLBACK_BRAND, useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
+import { useDiscountPricing } from "@/lib/store/discounts";
 import { useSeller } from "@/lib/store/seller-store";
 
 function ShopContent() {
@@ -39,9 +36,21 @@ function ShopContent() {
   const [sortOpen, setSortOpen] = useState(false);
 
   const { products: rawProducts } = useSeller();
+  // Sale filter and price sort go by what shoppers pay; the cards apply the discount themselves.
+  const { priced } = useDiscountPricing();
   const { categories } = useCategories();
+  const { brands: allBrands } = useBrands();
+  // Only brands that are actually stocked are worth a filter chip.
+  const brands = useMemo(
+    () =>
+      allBrands.filter(
+        (b) => b.id !== FALLBACK_BRAND && rawProducts.some((p) => p.brand === b.id),
+      ),
+    [allBrands, rawProducts],
+  );
 
   const filteredProducts = useMemo(() => {
+    const priceOf = (p: (typeof rawProducts)[number]) => priced(p).price;
     const result = rawProducts.filter((p) => {
       if (
         search.trim() &&
@@ -59,17 +68,18 @@ function ShopContent() {
       if (selectedBrand !== "all" && p.brand !== selectedBrand) {
         return false;
       }
-      if (onlySale && !(p.compareAt && p.compareAt > p.price)) {
-        return false;
+      if (onlySale) {
+        const shown = priced(p);
+        if (!(shown.compareAt && shown.compareAt > shown.price)) return false;
       }
       return true;
     });
 
     switch (sortOption) {
       case "price-asc":
-        return result.sort((a, b) => (a.price || 999999) - (b.price || 999999));
+        return result.sort((a, b) => (priceOf(a) || 999999) - (priceOf(b) || 999999));
       case "price-desc":
-        return result.sort((a, b) => b.price - a.price);
+        return result.sort((a, b) => priceOf(b) - priceOf(a));
       case "popular":
         return result.sort((a, b) => b.popularity - a.popularity);
       case "newest":
@@ -81,6 +91,7 @@ function ShopContent() {
     }
   }, [
     rawProducts,
+    priced,
     search,
     selectedCategory,
     selectedGender,
@@ -121,13 +132,13 @@ function ShopContent() {
                   ? "بحث بالاسم أو الماركة..."
                   : "Search sneakers..."
             }
-            className="w-full bg-card border border-border rounded-full ps-10 pe-4 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
+            className="w-full bg-card border border-border rounded-lg ps-10 pe-4 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
           />
         </div>
 
         <button
           onClick={() => setSortOpen(true)}
-          className="h-10 px-3.5 rounded-full border border-border bg-card flex items-center gap-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors shrink-0 cursor-pointer"
+          className="h-10 px-3.5 rounded-lg border border-border bg-card flex items-center gap-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors shrink-0 cursor-pointer"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-muted-foreground" />
           <span className="hidden sm:inline">
@@ -140,7 +151,7 @@ function ShopContent() {
       <div className="flex gap-2 overflow-x-auto scrollbar-none pb-1">
         <button
           onClick={() => setSelectedCategory("all")}
-          className={`flex-none px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+          className={`flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
             selectedCategory === "all"
               ? "bg-primary text-primary-foreground border border-primary shadow-xs"
               : "border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary"
@@ -153,7 +164,7 @@ function ShopContent() {
           <button
             key={c.id}
             onClick={() => setSelectedCategory(c.id)}
-            className={`flex-none px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+            className={`flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               selectedCategory === c.id
                 ? "bg-primary text-primary-foreground border border-primary shadow-xs"
                 : "border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary"
@@ -166,7 +177,7 @@ function ShopContent() {
         {/* Sale Toggle Chip */}
         <button
           onClick={() => setOnlySale(!onlySale)}
-          className={`flex-none px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+          className={`flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
             onlySale
               ? "bg-[#E01B24] text-white"
               : "border border-[#E01B24]/40 text-[#E01B24] hover:bg-[#E01B24]/10"
@@ -218,8 +229,8 @@ function ShopContent() {
         })}
 
         {/* Brands Dropdown/Chips */}
-        {brands.slice(0, 5).map((b) => {
-          const kind = brandMarkKind(b.id);
+        {brands.map((b) => {
+          const kind = brandMarkKind(b.id, b.image);
           return (
             <button
               key={b.id}
@@ -246,6 +257,7 @@ function ShopContent() {
                 <>
                   <BrandMark
                     brand={b.id}
+                    image={b.image}
                     className={kind === "path" ? "size-6" : "h-5"}
                   />
                   <span className="sr-only">{b.name}</span>

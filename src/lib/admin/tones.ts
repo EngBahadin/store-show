@@ -1,3 +1,5 @@
+import type { DiscountStatus } from "@/lib/store/discounts";
+
 import type { ActivityAction, OrderStatus, ReturnStatus, SaleStatus } from "./types";
 
 /** Visual weight of a status chip. Always paired with a label, never colour alone. */
@@ -21,6 +23,13 @@ export const returnStatusTone: Record<ReturnStatus, Tone> = {
 export const saleStatusTone: Record<SaleStatus, Tone> = {
   completed: "success",
   voided: "danger",
+};
+
+export const discountStatusTone: Record<DiscountStatus, Tone> = {
+  active: "success",
+  scheduled: "info",
+  paused: "warning",
+  expired: "neutral",
 };
 
 export const activityTone: Record<ActivityAction, Tone> = {

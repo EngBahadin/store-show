@@ -7,16 +7,21 @@ import Link from "next/link";
 import { getBlur, isLifestylePhoto, productImage, type Product } from "@/data/products";
 import { discountPercent, formatPrice, formatSize } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
+import { useDiscountPricing } from "@/lib/store/discounts";
 import { useWishlist } from "@/lib/store/wishlist";
 
 interface ProductCardProps {
+  /** The catalogue product at its own price; live discounts are applied here. */
   product: Product;
   priority?: boolean;
 }
 
-export function ProductCard({ product, priority = false }: ProductCardProps) {
+export function ProductCard({ product: listed, priority = false }: ProductCardProps) {
   const { href, locale } = useI18n();
   const { has, toggle } = useWishlist();
+  const { priced } = useDiscountPricing();
+  // Price and compare-at price after any discount running on the website.
+  const product = priced(listed);
 
   const isFavorited = has(product.slug);
   const currency = locale === "en" ? "IQD" : "د.ع";
@@ -46,7 +51,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
       {/* Image container */}
       <Link
         href={href(`/product/${product.slug}`)}
-        className="relative w-full aspect-square bg-white dark:bg-card rounded-xl border border-border/80 overflow-hidden block shadow-xs"
+        className="relative w-full aspect-square bg-white dark:bg-card rounded-lg border border-border/80 overflow-hidden block shadow-xs"
       >
         <Image
           src={productImage(product)}
@@ -70,7 +75,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
             card and stopped meaning anything. */}
         <div className="absolute top-2.5 start-2.5 flex flex-col gap-1.5 z-10">
           {discount && !isSoldOut ? (
-            <span className="bg-[#E01B24] text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+            <span className="bg-[#E01B24] text-white text-[9px] font-bold px-2 py-0.5 rounded-lg shadow-xs">
               {`-${discount}%`}
             </span>
           ) : null}
@@ -79,7 +84,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
         {/* Sold out overlay */}
         {isSoldOut && (
           <div className="absolute inset-0 flex items-center justify-center p-2">
-            <span className="text-xs font-bold text-white border border-white/80 px-3 py-1 rounded-full bg-black/70 backdrop-blur-xs">
+            <span className="text-xs font-bold text-white border border-white/80 px-3 py-1 rounded-lg bg-black/70 backdrop-blur-xs">
               {locale === "ku"
                 ? "فرۆشراوە"
                 : locale === "ar"
@@ -121,7 +126,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
           {/* Last size left — beside the name so it doesn't cost the card an
               extra row; only shown when it's the single deciding factor. */}
           {onlySize && !isSoldOut && (
-            <span className="shrink-0 whitespace-nowrap text-[9px] sm:text-[10px] font-bold text-[#E01B24] bg-[#E01B24]/10 px-1.5 py-0.5 rounded-full">
+            <span className="shrink-0 whitespace-nowrap text-[9px] sm:text-[10px] font-bold text-[#E01B24] bg-[#E01B24]/10 px-1.5 py-0.5 rounded-lg">
               {locale === "ku"
                 ? `تەنها ${formatSize(onlySize)}`
                 : locale === "ar"

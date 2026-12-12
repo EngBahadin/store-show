@@ -24,6 +24,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ColorDot } from "@/components/admin/color-picker";
 import { StatusBadge } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -185,7 +186,7 @@ function buildOrderPinHtml(orderNumber: number, status: OrderStatus, selected: b
   const scale = selected ? " scale(1.12)" : "";
   return `
     <div style="position:absolute;left:0;top:0;transform:translate(-50%,-100%)${scale};transform-origin:50% 100%;display:flex;flex-direction:column;align-items:center;transition:transform 140ms ease;pointer-events:auto;">
-      <div style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:9999px;background:${bg};color:#ffffff;font-size:11px;font-weight:800;line-height:1;white-space:nowrap;border:2px solid #ffffff;box-shadow:${ring};">
+      <div style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:8px;background:${bg};color:#ffffff;font-size:11px;font-weight:800;line-height:1;white-space:nowrap;border:2px solid #ffffff;box-shadow:${ring};">
         <span style="width:7px;height:7px;border-radius:9999px;background:${color};flex-shrink:0;"></span>
         <span class="raven-pin-mono" dir="ltr">#${orderNumber}</span>
       </div>
@@ -671,7 +672,7 @@ export function OrderLocationPicker({
   };
 
   return (
-    <div className="rounded-xl border bg-muted/20 p-3.5 space-y-3">
+    <div className="rounded-lg border bg-muted/20 p-3.5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-sm font-semibold">
           <MapPin className="size-4 text-raven-red" />
@@ -720,7 +721,7 @@ export function OrderLocationPicker({
                 mapRef.current?.setView([city.lat, city.lng], 13, { animate: true });
               }}
               className={cn(
-                "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
+                "rounded-lg border px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
                 active
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted",
@@ -1147,7 +1148,7 @@ export function OrdersMapView({
   return (
     <div className="space-y-4">
       {/* Map Controls Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3.5 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3.5 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary" className="gap-1.5 tabular-nums">
             <MapPin className="size-3.5 text-raven-red" />
@@ -1209,7 +1210,7 @@ export function OrdersMapView({
         <div className="lg:col-span-8 space-y-2.5">
           <div
             className={cn(
-              "raven-leaflet-host relative h-[440px] lg:h-[600px] w-full overflow-hidden rounded-xl border bg-muted shadow-xs",
+              "raven-leaflet-host relative h-[440px] lg:h-[600px] w-full overflow-hidden rounded-lg border bg-muted shadow-xs",
               darkTileClass(layerStyle, isDark),
             )}
           >
@@ -1421,7 +1422,8 @@ function OrderPinDialog({
             {shown.map((item, idx) => (
               <li key={`${item.slug}-${item.size}-${idx}`} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
                 <span className="min-w-0 truncate font-medium">{item.name}</span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground tabular-nums">
+                  {item.color && <ColorDot color={item.color} className="size-2.5" />}
                   EU {fmtSize(item.size)} × {item.qty}
                 </span>
               </li>
@@ -1446,13 +1448,12 @@ function OrderPinDialog({
                       aria-pressed={active}
                       onClick={() => !active && onChangeStatus(order, status)}
                       className={cn(
-                        "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                        "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors",
                         active
                           ? "border-primary bg-primary text-primary-foreground"
                           : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                     >
-                      <span className="size-2 rounded-full" style={{ backgroundColor: STATUS_HEX[status] }} aria-hidden />
                       {a.orders.statuses[status]}
                     </button>
                   );
