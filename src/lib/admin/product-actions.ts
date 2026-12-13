@@ -151,7 +151,9 @@ export function useProductActions() {
       code: input.code.trim() || nextProductCode(products),
       price: input.price,
       compareAt: input.compareAt,
-      colorway: localized(input.colorway, fallbackCopy.colorway),
+      colorway: input.colorway.trim()
+        ? localized(input.colorway, fallbackCopy.colorway)
+        : { ...(colors?.[0]?.name ?? fallbackCopy.colorway) },
       description: localized(input.description, fallbackCopy.description),
       sizes,
       soldOutSizes,
@@ -218,6 +220,9 @@ export function useProductActions() {
     ]);
 
     const extras = (input.images ?? []).map((s) => s.trim()).filter(Boolean).slice(0, 4);
+    // A product whose color changed takes the new color's name as its colorway.
+    const newColor = colors?.[0];
+    const colorChanged = Boolean(newColor) && colorsOf(original)[0]?.id !== newColor?.id;
     updateProduct(original.slug, {
       name: input.name.trim(),
       code: input.code.trim() || original.code,
@@ -226,10 +231,13 @@ export function useProductActions() {
       brand: input.brand,
       category: input.category,
       gender: input.gender,
-      colorway: {
-        ...original.colorway,
-        [locale]: input.colorway.trim() || original.colorway[locale],
-      },
+      colorway:
+        colorChanged && newColor && !input.colorway.trim()
+          ? { ...newColor.name }
+          : {
+              ...original.colorway,
+              [locale]: input.colorway.trim() || original.colorway[locale],
+            },
       description: {
         ...original.description,
         [locale]: input.description.trim() || original.description[locale],

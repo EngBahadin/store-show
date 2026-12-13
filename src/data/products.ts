@@ -25,14 +25,20 @@ export type BrandItem = {
 };
 export type BuiltinCategoryId = "running" | "lifestyle" | "basketball" | "skate" | "walking";
 export type CategoryId = BuiltinCategoryId | (string & {});
-export type Gender = "men" | "women" | "unisex";
+export type Gender = "men" | "women" | "kids" | "unisex";
 
 /** Every gender, in the order filters list them. */
-export const GENDERS: readonly Gender[] = ["men", "women", "unisex"];
+export const GENDERS: readonly Gender[] = ["men", "women", "kids", "unisex"];
 export type Localized = Record<Locale, string>;
 export type CategoryItem = { id: CategoryId; label: Localized };
 /** One color a product is stocked in. Presets live in lib/colors; custom ones get a generated id. */
-export type ProductColor = { id: string; name: Localized; hex: string };
+export type ProductColor = {
+  id: string;
+  name: Localized;
+  hex: string;
+  /** The second tone of a two-tone colorway (red/black…); its swatch blends `hex` into this. */
+  hex2?: string;
+};
 
 export type Product = {
   slug: string; // matches basename in /public/products

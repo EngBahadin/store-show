@@ -60,7 +60,7 @@ function buildSlides(): Slide[] {
   const specs: { id: SlideId; href: string; cta: Record<Locale, string>; fallback: () => Product | undefined }[] = [
     {
       id: "new",
-      href: "/new-arrivals",
+      href: "/shop?sort=newest",
       cta: { en: "Shop now", ku: "ئێستا بکڕە", ar: "تسوق الآن" },
       fallback: () => newArrivals()[0],
     },

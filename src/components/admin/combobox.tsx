@@ -140,12 +140,15 @@ export function ComboboxField({
           aria-invalid={invalid || undefined}
           className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
         />
-        <Combobox.Clear
-          aria-label={a.common.close}
-          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <X className="size-3.5" />
-        </Combobox.Clear>
+        {/* Nothing picked and nothing typed: nothing to clear. */}
+        {(selected || trimmed) && (
+          <Combobox.Clear
+            aria-label={a.common.close}
+            className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </Combobox.Clear>
+        )}
         <Combobox.Trigger
           aria-label={a.combobox.open}
           className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

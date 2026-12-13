@@ -337,9 +337,9 @@ function ProductEditorForm({
                   value={[gender]}
                   onValueChange={(next) => next.length > 0 && setGender(next[next.length - 1] as Gender)}
                 >
-                  {(["men", "women", "unisex"] as const).map((g) => (
+                  {(["men", "women", "kids", "unisex"] as const).map((g) => (
                     <ToggleGroupItem key={g} value={g} className={pressed}>
-                      {g === "men" ? t("پیاوان", "Men", "رجال") : g === "women" ? t("ژنان", "Women", "نساء") : "Unisex"}
+                      {g === "men" ? t("پیاوان", "Men", "رجال") : g === "women" ? t("ژنان", "Women", "نساء") : g === "kids" ? t("منداڵان", "Kids", "أطفال") : "Unisex"}
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>

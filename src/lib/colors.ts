@@ -5,7 +5,7 @@ import type { Locale } from "@/lib/i18n/config";
  * The colors offered when setting up a product. Each carries its own name in
  * every language, so a product keeps reading right even if this list changes.
  */
-export const PRESET_COLORS: ProductColor[] = [
+const SOLID_COLORS: ProductColor[] = [
   { id: "black", hex: "#111111", name: { en: "Black", ku: "ڕەش", ar: "أسود" } },
   { id: "white", hex: "#ffffff", name: { en: "White", ku: "سپی", ar: "أبيض" } },
   { id: "red", hex: "#dc2626", name: { en: "Red", ku: "سوور", ar: "أحمر" } },
@@ -21,6 +21,60 @@ export const PRESET_COLORS: ProductColor[] = [
   { id: "yellow", hex: "#facc15", name: { en: "Yellow", ku: "زەرد", ar: "أصفر" } },
   { id: "orange", hex: "#f97316", name: { en: "Orange", ku: "پرتەقاڵی", ar: "برتقالي" } },
 ];
+
+/** Two-tone colorways. Each id is its two solid colors' ids joined by a dash. */
+const TWO_TONE_COLORS: ProductColor[] = [
+  {
+    id: "red-black",
+    hex: "#dc2626",
+    hex2: "#111111",
+    name: { en: "Red / Black", ku: "سوور / ڕەش", ar: "أحمر / أسود" },
+  },
+  {
+    id: "orange-white",
+    hex: "#f97316",
+    hex2: "#ffffff",
+    name: { en: "Orange / White", ku: "پرتەقاڵی / سپی", ar: "برتقالي / أبيض" },
+  },
+  {
+    id: "green-black",
+    hex: "#16a34a",
+    hex2: "#111111",
+    name: { en: "Green / Black", ku: "سەوز / ڕەش", ar: "أخضر / أسود" },
+  },
+  {
+    id: "green-grey",
+    hex: "#16a34a",
+    hex2: "#9ca3af",
+    name: { en: "Green / Grey", ku: "سەوز / خۆڵەمێشی", ar: "أخضر / رمادي" },
+  },
+  {
+    id: "grey-orange",
+    hex: "#9ca3af",
+    hex2: "#f97316",
+    name: { en: "Grey / Orange", ku: "خۆڵەمێشی / پرتەقاڵی", ar: "رمادي / برتقالي" },
+  },
+  {
+    id: "white-pink",
+    hex: "#ffffff",
+    hex2: "#ec4899",
+    name: { en: "White / Pink", ku: "سپی / پەمەیی", ar: "أبيض / وردي" },
+  },
+];
+
+export const PRESET_COLORS: ProductColor[] = [...SOLID_COLORS, ...TWO_TONE_COLORS];
+
+/** The CSS background for a color's swatch: flat, or a blend for a two-tone colorway. */
+export function colorSwatch(color: Pick<ProductColor, "hex" | "hex2">): string {
+  return color.hex2
+    ? `linear-gradient(135deg, ${color.hex} 0%, ${color.hex} 30%, ${color.hex2} 70%, ${color.hex2} 100%)`
+    : color.hex;
+}
+
+/** Whether a check mark drawn on the swatch should be dark. */
+export function isLightSwatch(color: Pick<ProductColor, "hex" | "hex2">): boolean {
+  return isLightColor(color.hex) && isLightColor(color.hex2 ?? color.hex);
+}
 
 /** The colors a product is stocked in, in the order they were added. */
 export const colorsOf = (product: Pick<Product, "colors">): ProductColor[] => product.colors ?? [];
@@ -40,14 +94,18 @@ export function isLightColor(hex: string) {
 }
 
 /** A color the admin typed in: the same name in every language until someone translates it. */
-export function customColor(name: string, hex: string): ProductColor {
+export function customColor(name: string, hex: string, hex2?: string): ProductColor {
   const label = name.trim();
   const slug = label
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   const name_: Localized = { en: label, ku: label, ar: label };
-  return { id: `c-${slug || "color"}-${Date.now().toString(36)}`, name: name_, hex };
+  const id = `c-${slug || "color"}-${Date.now().toString(36)}`;
+  // A second tone the same as the first is just a flat color.
+  return hex2 && hex2.toLowerCase() !== hex.toLowerCase()
+    ? { id, name: name_, hex, hex2 }
+    : { id, name: name_, hex };
 }
 
 /* ------------------------------------------------ placeholder color stock */
@@ -72,12 +130,18 @@ const COLOR_WORDS: Record<string, string[]> = {
  */
 export function placeholderColorsFor(product: Pick<Product, "slug" | "colorway">): ProductColor[] {
   const text = `${product.slug} ${product.colorway?.en ?? ""}`.toLowerCase();
-  const named = PRESET_COLORS.filter((c) =>
-    (COLOR_WORDS[c.id] ?? [c.id]).some((word) => new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(text)),
-  );
+  const mentions = (solidId: string) =>
+    (COLOR_WORDS[solidId] ?? [solidId]).some((word) =>
+      new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(text),
+    );
+  // A two-tone colorway whose two colors are both named ("True Red / Black") comes first.
+  const named = [
+    ...TWO_TONE_COLORS.filter((c) => c.id.split("-").every(mentions)),
+    ...SOLID_COLORS.filter((c) => mentions(c.id)),
+  ];
   const hash = hashOf(product.slug);
   const count = Math.max(named.length, 3 + (hash % 2));
-  const rest = PRESET_COLORS.map((_, i) => PRESET_COLORS[(i * 5 + hash) % PRESET_COLORS.length]).filter(
+  const rest = SOLID_COLORS.map((_, i) => SOLID_COLORS[(i * 5 + hash) % SOLID_COLORS.length]).filter(
     (c, i, all) => !named.includes(c) && all.indexOf(c) === i,
   );
   return [...named, ...rest].slice(0, count);

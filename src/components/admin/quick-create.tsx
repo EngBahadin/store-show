@@ -14,7 +14,7 @@ import {
   SelectInput,
   TextInput,
 } from "@/components/admin/ui";
-import { type BrandId, type CategoryId, type Gender, type Product, type ProductColor } from "@/data/products";
+import { GENDERS, type BrandId, type CategoryId, type Gender, type Product, type ProductColor } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { nextProductCode, rowsForColors, useProductActions, type SizeRow } from "@/lib/admin/product-actions";
 import { logActivity, useCustomers } from "@/lib/admin/stores";
@@ -206,7 +206,7 @@ export function QuickProductDialog({
         label={a.products.gender}
         value={gender}
         onChange={setGender}
-        options={(["men", "women", "unisex"] as const).map((g) => ({ value: g, label: a.products.genders[g] }))}
+        options={GENDERS.map((g) => ({ value: g, label: a.products.genders[g] }))}
       />
       <ProductColorsField value={colors} onChange={changeColors} />
       <div className="space-y-2">

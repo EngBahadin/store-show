@@ -52,8 +52,12 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group";
-import { ProductColorsField } from "@/components/admin/color-picker";
+import {
+  ProductColorSelect,
+  ProductColorsField,
+} from "@/components/admin/color-picker";
 import { ComboboxField } from "@/components/admin/combobox";
+import { ProductNameField } from "@/components/admin/product-name-field";
 import { SizeStockEditor } from "@/components/admin/size-stock-editor";
 import {
   Select,
@@ -66,6 +70,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
+  GENDERS,
   products as catalogue,
   resolveProductImageSrc,
   type BrandId,
@@ -104,7 +109,7 @@ export function ProductForm({
   const router = useRouter();
   const { a, locale, href } = useAdminI18n();
   const { can } = useSession();
-  const { deleteProduct } = useSeller();
+  const { products, deleteProduct } = useSeller();
   const { categories, addCategory } = useCategories();
   const { brands } = useBrands();
   const { rowsOf, createProduct, saveProduct } = useProductActions();
@@ -134,19 +139,54 @@ export function ProductForm({
     setSizeRows((rows) => rowsForColors(rows, colors, next));
     setColors(next);
   };
+  /** One color per product: the pairs already counted move to the new color. */
+  const changeColor = (next: ProductColor | null) => {
+    const after = next ? [next] : [];
+    setSizeRows((rows) =>
+      rowsForColors(rowsForColors(rows, colors, []), [], after),
+    );
+    setColors(after);
+  };
+  // Products saved before one-color-per-product keep their color list editor.
+  const multiColor = colors.length > 1;
   const [gender, setGender] = useState<Gender>(productToEdit?.gender ?? "men");
+  // A new product starts with no brand or category: the admin picks them.
   const [category, setCategory] = useState<CategoryId>(
-    productToEdit?.category ?? "lifestyle",
+    productToEdit?.category ?? "",
   );
-  const [brand, setBrand] = useState<BrandId>(productToEdit?.brand ?? "adidas");
-  const [colorway, setColorway] = useState(
-    productToEdit?.colorway[locale] ?? "",
-  );
+  const [brand, setBrand] = useState<BrandId>(productToEdit?.brand ?? "");
   const [description, setDescription] = useState(
     productToEdit?.description[locale] ?? "",
   );
   const [videoUrl, setVideoUrl] = useState(productToEdit?.videoUrl ?? "");
   const [featured, setFeatured] = useState(Boolean(productToEdit?.featured));
+  /** The existing product picked in the name search, whose details were copied. */
+  const [copiedFrom, setCopiedFrom] = useState<Product | null>(null);
+
+  /**
+   * A new color of an existing shoe: copy everything but the photos, the
+   * color and the stock, all still editable.
+   */
+  const copyFrom = (source: Product) => {
+    setCopiedFrom(source);
+    setName(source.name);
+    setPrice(source.price > 0 ? String(source.price) : "");
+    setCompareAt(source.compareAt ? String(source.compareAt) : "");
+    setBrand(source.brand);
+    setCategory(source.category);
+    setGender(source.gender);
+    setDescription(source.description[locale] ?? "");
+    setVideoUrl(source.videoUrl ?? "");
+    setFeatured(Boolean(source.featured));
+  };
+
+  const sameName = (p: Product) =>
+    p.name.trim().toLowerCase() === name.trim().toLowerCase() &&
+    p.slug !== productToEdit?.slug;
+  // Colors this shoe already exists in, as other products with the same name.
+  const takenColors = name.trim()
+    ? products.filter(sameName).flatMap((p) => (p.colors ?? []).map((c) => c.id))
+    : [];
 
   // 1 main image (required) + 4 optional images. A new product starts with none.
   const [mainImage, setMainImage] = useState<string>(
@@ -238,6 +278,14 @@ export function ProductForm({
       toast.error(`${a.products.mainImage}: ${a.common.required}`);
       return;
     }
+    if (!category) {
+      toast.error(`${a.products.category}: ${a.common.required}`);
+      return;
+    }
+    if (!brand) {
+      toast.error(`${a.products.brand}: ${a.common.required}`);
+      return;
+    }
     if (sizeRows.length === 0) {
       toast.error(a.products.needSizes);
       return;
@@ -252,7 +300,8 @@ export function ProductForm({
       brand,
       category,
       gender,
-      colorway,
+      // The colorway is named after the product's color when it is saved.
+      colorway: "",
       description,
       videoUrl,
       featured,
@@ -514,14 +563,45 @@ export function ProductForm({
                       {a.products.name}
                       <span className="text-destructive">*</span>
                     </FieldLabel>
-                    <Input
-                      id={`${id}-name`}
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Nike Air Force 1, HOKA Clifton 9..."
-                      required
-                      className="h-9"
-                    />
+                    {isEditing ? (
+                      <Input
+                        id={`${id}-name`}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="e.g. Nike Air Force 1, HOKA Clifton 9..."
+                        required
+                        className="h-9"
+                      />
+                    ) : (
+                      <>
+                        <ProductNameField
+                          id={`${id}-name`}
+                          value={name}
+                          onChange={(next) => {
+                            setName(next);
+                            // Renaming it away from the picked shoe drops the "copied from" note.
+                            setCopiedFrom((prev) =>
+                              prev &&
+                              next.trim().toLowerCase() !==
+                                prev.name.trim().toLowerCase()
+                                ? null
+                                : prev,
+                            );
+                          }}
+                          products={products}
+                          onPick={copyFrom}
+                          placeholder="e.g. Nike Air Force 1, HOKA Clifton 9..."
+                        />
+                        <FieldDescription className="text-xs">
+                          {copiedFrom
+                            ? a.products.copiedFrom.replace(
+                                "{name}",
+                                copiedFrom.name,
+                              )
+                            : a.products.nameSearchHint}
+                        </FieldDescription>
+                      </>
+                    )}
                   </Field>
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -584,14 +664,15 @@ export function ProductForm({
                     <Field className="gap-1.5">
                       <FieldLabel htmlFor={`${id}-category`}>
                         {a.products.category}
+                        <span className="text-destructive">*</span>
                       </FieldLabel>
                       <div className="flex items-center gap-2">
                         <div className="min-w-0 flex-1">
                           <ComboboxField
                             id={`${id}-category`}
-                            value={category}
+                            value={category || null}
                             onValueChange={(v) =>
-                              v && setCategory(v as CategoryId)
+                              setCategory((v ?? "") as CategoryId)
                             }
                             options={categoryOptions}
                             placeholder={a.products.searchCategory}
@@ -617,20 +698,27 @@ export function ProductForm({
                     <Field className="gap-1.5">
                       <FieldLabel htmlFor={`${id}-brand`}>
                         {a.products.brand}
+                        <span className="text-destructive">*</span>
                       </FieldLabel>
                       <Select
                         items={brands.map((b) => ({
                           value: b.id,
                           label: b.name,
                         }))}
-                        value={brand}
+                        value={brand || null}
                         onValueChange={(v) => v && setBrand(v as BrandId)}
                       >
                         <SelectTrigger
                           id={`${id}-brand`}
                           className="h-9 w-full"
                         >
-                          <SelectValue />
+                          <SelectValue
+                            placeholder={
+                              <span className="text-muted-foreground">
+                                {a.products.pickBrand}
+                              </span>
+                            }
+                          />
                         </SelectTrigger>
                         <SelectContent>
                           {brands.map((b) => (
@@ -643,35 +731,20 @@ export function ProductForm({
                     </Field>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Field className="gap-1.5">
-                      <FieldLabel htmlFor={`${id}-colorway`}>
-                        {a.products.colorway} ({a.common.optional})
-                      </FieldLabel>
-                      <Input
-                        id={`${id}-colorway`}
-                        value={colorway}
-                        onChange={(e) => setColorway(e.target.value)}
-                        placeholder="Core Black / Solar Red"
-                        className="h-9"
-                      />
-                    </Field>
-
-                    <Field className="gap-1.5">
-                      <FieldLabel htmlFor={`${id}-video`}>
-                        {a.products.videoUrl} ({a.common.optional})
-                      </FieldLabel>
-                      <Input
-                        id={`${id}-video`}
-                        type="url"
-                        dir="ltr"
-                        value={videoUrl}
-                        onChange={(e) => setVideoUrl(e.target.value)}
-                        placeholder="https://instagram.com/..."
-                        className="h-9 text-start"
-                      />
-                    </Field>
-                  </div>
+                  <Field className="gap-1.5">
+                    <FieldLabel htmlFor={`${id}-video`}>
+                      {a.products.videoUrl} ({a.common.optional})
+                    </FieldLabel>
+                    <Input
+                      id={`${id}-video`}
+                      type="url"
+                      dir="ltr"
+                      value={videoUrl}
+                      onChange={(e) => setVideoUrl(e.target.value)}
+                      placeholder="https://instagram.com/..."
+                      className="h-9 text-start"
+                    />
+                  </Field>
 
                   <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
                     <FieldSet className="gap-1.5">
@@ -688,7 +761,7 @@ export function ProductForm({
                         }
                         className="w-full"
                       >
-                        {(["men", "women", "unisex"] as const).map((g) => (
+                        {GENDERS.map((g) => (
                           <ToggleGroupItem
                             key={g}
                             value={g}
@@ -742,7 +815,16 @@ export function ProductForm({
             {/* Colors, then sizes with their pair count (per color, when there are colors) */}
             <Card>
               <CardContent className="space-y-4">
-                <ProductColorsField value={colors} onChange={changeColors} />
+                {multiColor ? (
+                  <ProductColorsField value={colors} onChange={changeColors} />
+                ) : (
+                  <ProductColorSelect
+                    id={`${id}-color`}
+                    value={colors[0] ?? null}
+                    onChange={changeColor}
+                    taken={takenColors}
+                  />
+                )}
                 <div className="space-y-2 border-t pt-4">
                   <div className="text-sm font-medium">
                     {a.products.sizesAndPairs}

@@ -31,15 +31,6 @@ export function SiteHeader() {
       label: locale === "ku" ? "فرۆشگا" : locale === "ar" ? "المتجر" : "Shop",
     },
     {
-      href: "/new-arrivals",
-      label:
-        locale === "ku"
-          ? "نوێهاتووەکان"
-          : locale === "ar"
-            ? "وصل حديثاً"
-            : "New Drops",
-    },
-    {
       href: "/about",
       label: locale === "ku" ? "دەربارە" : locale === "ar" ? "من نحن" : "About",
     },
@@ -86,10 +77,19 @@ export function SiteHeader() {
 
         {/* Right Side: Search, Wishlist, Cart, Theme, Language */}
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Search Button */}
+          {/* Search Button: opens the shop with its search box focused */}
           <Link
-            href={href("/shop")}
-            aria-label="Search"
+            href={`${href("/shop/")}#search`}
+            onClick={(e) => {
+              // Already on the shop: just jump into the search box.
+              const box = document.getElementById("shop-search");
+              if (box) {
+                e.preventDefault();
+                box.focus();
+                box.scrollIntoView({ block: "center", behavior: "smooth" });
+              }
+            }}
+            aria-label={locale === "ku" ? "گەڕان" : locale === "ar" ? "بحث" : "Search"}
             className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
           >
             <Search className="w-[18px] h-[18px]" />

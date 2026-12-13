@@ -2,6 +2,7 @@
 
 import { Minus, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
+import { toast } from "sonner";
 
 import { ColorTag } from "@/components/admin/color-picker";
 import { Button } from "@/components/ui/button";
@@ -108,8 +109,7 @@ export function SizeStockEditor({
     const unused = choices.filter((size) => !bySize.has(size));
     return (
       <div className="space-y-3">
-        {unused.length > 0 && (
-          <div role="group" aria-label={a.common.add} className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label={a.common.add} className="flex flex-wrap gap-1.5">
             {unused.map((size) => (
               <button
                 key={size}
@@ -122,8 +122,8 @@ export function SizeStockEditor({
                 {fmtSize(size)}
               </button>
             ))}
-          </div>
-        )}
+            <AddSizeControl variant="chip" taken={rows.map((r) => r.size)} onAdd={addSize} />
+        </div>
 
         {rows.length > 0 && (
           <div
@@ -235,9 +235,119 @@ export function SizeStockEditor({
             </div>
           );
         })}
+        <AddSizeControl variant="tile" taken={rows.map((r) => r.size)} onAdd={addSize} />
       </div>
 
       {summary}
+    </div>
+  );
+}
+
+/**
+ * Adds an EU size that isn't in the standard list (a half size like 42.5, or
+ * something outside 35–48): a button that turns into a small size input.
+ */
+function AddSizeControl({
+  variant,
+  taken,
+  onAdd,
+}: {
+  variant: "tile" | "chip";
+  taken: number[];
+  onAdd: (size: number) => void;
+}) {
+  const { a, size: fmtSize } = useAdminI18n();
+  const inputId = useId();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+
+  const close = () => {
+    setOpen(false);
+    setText("");
+  };
+
+  const submit = () => {
+    const parsed = parseFloat(toLatinDigits(text).replace(",", ".").replace("٫", "."));
+    // EU sizes go in half steps.
+    const size = Math.round(parsed * 2) / 2;
+    if (!Number.isFinite(size) || size < 15 || size > 55) {
+      toast.error(a.products.invalidSize);
+      return;
+    }
+    if (taken.includes(size)) {
+      toast.error(a.products.sizeExists.replace("{size}", fmtSize(size)));
+      return;
+    }
+    onAdd(size);
+    close();
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={cn(
+          "cursor-pointer border border-dashed border-primary/40 text-primary transition-colors hover:border-primary hover:bg-primary/5",
+          variant === "tile"
+            ? "flex h-[4.75rem] flex-col items-center justify-center gap-1 rounded-lg text-xs font-semibold"
+            : "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold",
+        )}
+      >
+        <Plus className={variant === "tile" ? "size-4" : "size-3"} />
+        {a.products.addEuSize}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-1 rounded-lg border border-primary/40 bg-primary/5 p-1.5",
+        variant === "tile" ? "h-[4.75rem] flex-col justify-center" : "h-7 rounded-md p-0.5",
+      )}
+    >
+      <label htmlFor={inputId} className="sr-only">
+        {a.products.addEuSize}
+      </label>
+      <Input
+        id={inputId}
+        autoFocus
+        inputMode="decimal"
+        dir="ltr"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          // Enter adds the size instead of submitting the product form.
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submit();
+          }
+          if (e.key === "Escape") close();
+        }}
+        placeholder={a.products.sizePlaceholder}
+        className={cn("bg-background text-center tabular-nums", variant === "tile" ? "h-7 w-full text-xs" : "h-6 w-20 text-xs")}
+      />
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={submit}
+          aria-label={a.common.add}
+          title={a.common.add}
+          className="flex size-6 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          <Plus className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={close}
+          aria-label={a.common.cancel}
+          title={a.common.cancel}
+          className="flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
     </div>
   );
 }

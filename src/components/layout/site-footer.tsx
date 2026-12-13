@@ -47,7 +47,7 @@ export function SiteFooter() {
                 </Link>
               </li>
               <li>
-                <Link href={href("/new-arrivals")} className="hover:text-foreground transition-colors">
+                <Link href={href("/shop?sort=newest")} className="hover:text-foreground transition-colors">
                   {locale === "ku" ? "نوێهاتووەکان" : locale === "ar" ? "وصل حديثاً" : "New Arrivals"}
                 </Link>
               </li>

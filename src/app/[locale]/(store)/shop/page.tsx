@@ -1,39 +1,43 @@
 "use client";
 
-import { Flame, Search, SlidersHorizontal, User, X } from "lucide-react";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { BrandMark, brandMarkKind } from "@/components/brand/brand-mark";
 import { EmptyState } from "@/components/commerce/empty-state";
 import { ProductCard } from "@/components/commerce/product-card";
-import { SortSheet, type SortOption } from "@/components/commerce/sort-sheet";
-import { type BrandId, type CategoryId, type Gender } from "@/data/products";
+import {
+  GENDER_FILTERS,
+  ShopFilters,
+  type GenderFilter,
+} from "@/components/commerce/shop-filters";
+import { SortSelect } from "@/components/commerce/sort-select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import type { ProductColor } from "@/data/products";
+import { colorsOf } from "@/lib/colors";
 import { useI18n } from "@/lib/i18n/provider";
 import { FALLBACK_BRAND, useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
 import { useDiscountPricing } from "@/lib/store/discounts";
 import { useSeller } from "@/lib/store/seller-store";
+import {
+  createQueryMatcher,
+  isSortOption,
+  sortProducts,
+  type SortOption,
+} from "@/lib/store/shop-filter";
+
+/** The search box's id: the header's search button focuses it. */
+const SHOP_SEARCH_ID = "shop-search";
+
+/** How long typing must pause before the query is written to the URL. */
+const QUERY_URL_DELAY = 300;
 
 function ShopContent() {
   const { locale } = useI18n();
+  const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
-
-  const initialSale = searchParams.get("sale") === "true";
-  const initialGender = searchParams.get("gender") as Gender | null;
-  const initialCategory = searchParams.get("category") as CategoryId | null;
-
-  const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<CategoryId | "all">(
-    initialCategory || "all",
-  );
-  const [selectedGender, setSelectedGender] = useState<Gender | "all">(
-    initialGender || "all",
-  );
-  const [selectedBrand, setSelectedBrand] = useState<BrandId | "all">("all");
-  const [onlySale, setOnlySale] = useState(initialSale);
-  const [sortOption, setSortOption] = useState<SortOption>("newest");
-  const [sortOpen, setSortOpen] = useState(false);
 
   const { products: rawProducts } = useSeller();
   // Sale filter and price sort go by what shoppers pay; the cards apply the discount themselves.
@@ -48,267 +52,309 @@ function ShopContent() {
       ),
     [allBrands, rawProducts],
   );
+  // Same for categories: a chip that can only ever show "no results" is noise.
+  const stockedCategories = useMemo(
+    () => categories.filter((c) => rawProducts.some((p) => p.category === c.id)),
+    [categories, rawProducts],
+  );
+  // Every colour something is stocked in, once each, in catalogue order.
+  const stockedColors = useMemo(() => {
+    const seen = new Map<string, ProductColor>();
+    for (const p of rawProducts) {
+      for (const c of colorsOf(p)) if (!seen.has(c.id)) seen.set(c.id, c);
+    }
+    return [...seen.values()];
+  }, [rawProducts]);
+
+  // ── Filters live in the URL ────────────────────────────────────────────
+  // So header/footer links (/shop?category=running, ?sale=true…) apply even
+  // when the shop is already open, the back button undoes a filter, and a
+  // filtered list can be shared. Gender, category, brand and color each take
+  // several values as a comma list (?brand=nike,adidas); unknown ones are
+  // ignored, and none chosen means all.
+  const { selectedGender, selectedCategory, selectedBrand, selectedColor } = useMemo(() => {
+    const list = (name: string, isKnown: (id: string) => boolean) =>
+      (searchParams.get(name) ?? "").split(",").filter((id) => id && isKnown(id));
+    return {
+      selectedGender: list("gender", (id) =>
+        (GENDER_FILTERS as readonly string[]).includes(id),
+      ) as GenderFilter[],
+      selectedCategory: list("category", (id) => categories.some((c) => c.id === id)),
+      selectedBrand: list("brand", (id) => allBrands.some((b) => b.id === id)),
+      selectedColor: list("color", (id) => stockedColors.some((c) => c.id === id)),
+    };
+  }, [searchParams, categories, allBrands, stockedColors]);
+  const onlySale = searchParams.get("sale") === "true";
+  const sortParam = searchParams.get("sort");
+  const sortOption: SortOption = isSortOption(sortParam) ? sortParam : "newest";
+  const urlQuery = searchParams.get("q") ?? "";
+
+  const setParams = useCallback(
+    (updates: Record<string, string | null>) => {
+      const params = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(updates)) {
+        if (value === null || value === "") params.delete(key);
+        else params.set(key, value);
+      }
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [router, pathname, searchParams],
+  );
+
+  // ── Search box ─────────────────────────────────────────────────────────
+  // The list filters on every keystroke; the URL catches up once typing
+  // pauses. If the URL's query changes from outside (a link, the back
+  // button), the box follows it — but not when the change is our own write,
+  // which would clobber letters typed in the meantime.
+  const [query, setQuery] = useState(urlQuery);
+  const [seenUrlQuery, setSeenUrlQuery] = useState(urlQuery);
+  const [writtenQuery, setWrittenQuery] = useState(urlQuery);
+  if (urlQuery !== seenUrlQuery) {
+    setSeenUrlQuery(urlQuery);
+    if (urlQuery !== writtenQuery) setQuery(urlQuery);
+  }
+
+  useEffect(() => {
+    const next = query.trim();
+    if (next === urlQuery) return;
+    const id = setTimeout(() => {
+      setWrittenQuery(next);
+      setParams({ q: next || null });
+    }, QUERY_URL_DELAY);
+    return () => clearTimeout(id);
+  }, [query, urlQuery, setParams]);
+
+  // The header's search button links here with #search: focus the box.
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (window.location.hash === "#search") inputRef.current?.focus();
+  }, []);
+
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const filteredProducts = useMemo(() => {
-    const priceOf = (p: (typeof rawProducts)[number]) => priced(p).price;
+    const matchesQuery = createQueryMatcher(query, allBrands, categories);
     const result = rawProducts.filter((p) => {
+      // Within one filter a product needs to match any chosen value; across
+      // filters it has to match them all.
+      if (selectedCategory.length > 0 && !selectedCategory.includes(p.category)) return false;
+      // Unisex pairs are for adults of either sex, so they show under Men and
+      // Women alike; Kids shows only pairs made for kids.
       if (
-        search.trim() &&
-        !p.name.toLowerCase().includes(search.toLowerCase()) &&
-        !p.code.toLowerCase().includes(search.toLowerCase())
+        selectedGender.length > 0 &&
+        !(selectedGender as readonly string[]).includes(p.gender) &&
+        !(p.gender === "unisex" && selectedGender.some((g) => g !== "kids"))
       ) {
         return false;
       }
-      if (selectedCategory !== "all" && p.category !== selectedCategory) {
-        return false;
-      }
-      if (selectedGender !== "all" && p.gender !== selectedGender && p.gender !== "unisex") {
-        return false;
-      }
-      if (selectedBrand !== "all" && p.brand !== selectedBrand) {
+      if (selectedBrand.length > 0 && !selectedBrand.includes(p.brand)) return false;
+      if (
+        selectedColor.length > 0 &&
+        !colorsOf(p).some((c) => selectedColor.includes(c.id))
+      ) {
         return false;
       }
       if (onlySale) {
         const shown = priced(p);
         if (!(shown.compareAt && shown.compareAt > shown.price)) return false;
       }
-      return true;
+      return matchesQuery(p);
     });
-
-    switch (sortOption) {
-      case "price-asc":
-        return result.sort((a, b) => (priceOf(a) || 999999) - (priceOf(b) || 999999));
-      case "price-desc":
-        return result.sort((a, b) => priceOf(b) - priceOf(a));
-      case "popular":
-        return result.sort((a, b) => b.popularity - a.popularity);
-      case "newest":
-      default:
-        return result.sort(
-          (a, b) =>
-            new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime(),
-        );
-    }
+    return sortProducts(result, sortOption, (p) => priced(p).price);
   }, [
     rawProducts,
     priced,
-    search,
+    allBrands,
+    categories,
+    query,
     selectedCategory,
     selectedGender,
     selectedBrand,
+    selectedColor,
     onlySale,
     sortOption,
   ]);
 
-  const hasActiveFilters =
-    search !== "" ||
-    selectedCategory !== "all" ||
-    selectedGender !== "all" ||
-    selectedBrand !== "all" ||
-    onlySale;
+  // How many filter values are on: shown on the phone's Filters button.
+  const activeFilterCount =
+    selectedCategory.length +
+    selectedGender.length +
+    selectedBrand.length +
+    selectedColor.length +
+    (onlySale ? 1 : 0);
+  const hasActiveFilters = query.trim() !== "" || activeFilterCount > 0;
+
+  const clearQuery = () => {
+    setQuery("");
+    inputRef.current?.focus();
+  };
 
   const resetFilters = () => {
-    setSearch("");
-    setSelectedCategory("all");
-    setSelectedGender("all");
-    setSelectedBrand("all");
-    setOnlySale(false);
+    setQuery("");
+    setWrittenQuery("");
+    // Keep the chosen sort: it orders the list, it doesn't narrow it.
+    setParams({ q: null, category: null, gender: null, brand: null, color: null, sale: null });
   };
+
+  const tr = (ku: string, ar: string, en: string) =>
+    locale === "ku" ? ku : locale === "ar" ? ar : en;
+
+  const filterPanel = (
+    <ShopFilters
+      values={{
+        gender: selectedGender,
+        category: selectedCategory,
+        brand: selectedBrand,
+        color: selectedColor,
+        sale: onlySale,
+      }}
+      categories={stockedCategories}
+      brands={brands}
+      colors={stockedColors}
+      onChange={setParams}
+      onReset={resetFilters}
+      hasActiveFilters={hasActiveFilters}
+    />
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-5 pb-24 text-foreground transition-colors">
       {/* Top Search & Sort Controls */}
       <div className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-muted-foreground absolute top-3.5 start-3.5" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={
-              locale === "ku"
-                ? "گەڕان بە ناو یان براند..."
-                : locale === "ar"
-                  ? "بحث بالاسم أو الماركة..."
-                  : "Search sneakers..."
+        <form
+          role="search"
+          className="relative flex-1"
+          onSubmit={(e) => {
+            // Enter applies the query right away and closes the phone keyboard.
+            e.preventDefault();
+            const next = query.trim();
+            if (next !== urlQuery) {
+              setWrittenQuery(next);
+              setParams({ q: next || null });
             }
-            className="w-full bg-card border border-border rounded-lg ps-10 pe-4 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
+            inputRef.current?.blur();
+          }}
+        >
+          <Search
+            aria-hidden
+            className="pointer-events-none w-4 h-4 text-muted-foreground absolute top-1/2 -translate-y-1/2 start-3.5"
           />
+          <input
+            ref={inputRef}
+            id={SHOP_SEARCH_ID}
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            dir="auto"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query) {
+                e.preventDefault();
+                clearQuery();
+              }
+            }}
+            aria-label={tr("گەڕان", "بحث", "Search")}
+            placeholder={tr(
+              "گەڕان بە ناو، براند یان کۆد...",
+              "ابحث بالاسم أو الماركة أو الرمز...",
+              "Search name, brand or code...",
+            )}
+            // 16px on phones: anything smaller makes iOS Safari zoom the page on focus.
+            className="w-full h-10 bg-card border border-border rounded-lg ps-10 pe-9 text-base sm:text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={clearQuery}
+              aria-label={tr("سڕینەوەی گەڕان", "مسح البحث", "Clear search")}
+              className="absolute top-1/2 -translate-y-1/2 end-2 w-6 h-6 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </form>
+
+        {/* Phones and tablets: the filters open in a sheet. */}
+        <button
+          type="button"
+          onClick={() => setFiltersOpen(true)}
+          className={`lg:hidden relative h-10 px-3.5 rounded-lg border flex items-center gap-1.5 text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
+            activeFilterCount > 0
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border bg-card text-foreground hover:bg-secondary"
+          }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">{tr("فلتەر", "تصفية", "Filters")}</span>
+          {activeFilterCount > 0 && (
+            <span className="inline-flex size-4 items-center justify-center rounded-full bg-primary-foreground text-[10px] font-bold text-primary">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
+
+        <SortSelect
+          value={sortOption}
+          onValueChange={(next) => setParams({ sort: next === "newest" ? null : next })}
+          className="shrink-0 max-sm:[&_[data-slot=select-value]]:hidden"
+        />
+      </div>
+
+      {/* Filter sidebar on the left side in every language, then the products.
+          RTL runs a row right to left, so there the row is reversed. */}
+      <div className="lg:flex lg:items-start lg:gap-6 rtl:flex-row-reverse">
+        <aside className="hidden lg:block w-64 shrink-0 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto scrollbar-none p-0.5">
+          {filterPanel}
+        </aside>
+        <div className="flex-1 min-w-0 space-y-4">
+          {/* Results count */}
+          <div className="text-xs text-muted-foreground" aria-live="polite">
+            {filteredProducts.length}{" "}
+            {tr("کاڵا دۆزرایەوە", "منتج", filteredProducts.length === 1 ? "pair found" : "pairs found")}
+          </div>
+
+          {/* Product Grid or Empty State */}
+          {filteredProducts.length === 0 ? (
+            <EmptyState type="no-results" query={query.trim()} />
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
+              {filteredProducts.map((product) => (
+                <ProductCard key={product.slug} product={product} />
+              ))}
+            </div>
+          )}
         </div>
 
-        <button
-          onClick={() => setSortOpen(true)}
-          className="h-10 px-3.5 rounded-lg border border-border bg-card flex items-center gap-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors shrink-0 cursor-pointer"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-muted-foreground" />
-          <span className="hidden sm:inline">
-            {locale === "ku" ? "ڕیزکردن" : "Sort"}
-          </span>
-        </button>
       </div>
 
-      {/* Category Filter Chips */}
-      <div className="flex gap-2 overflow-x-auto scrollbar-none pb-1">
-        <button
-          onClick={() => setSelectedCategory("all")}
-          className={`flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-            selectedCategory === "all"
-              ? "bg-primary text-primary-foreground border border-primary shadow-xs"
-              : "border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary"
-          }`}
-        >
-          {locale === "ku" ? "هەموو" : locale === "ar" ? "الكل" : "All"}
-        </button>
-
-        {categories.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => setSelectedCategory(c.id)}
-            className={`flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-              selectedCategory === c.id
-                ? "bg-primary text-primary-foreground border border-primary shadow-xs"
-                : "border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary"
-            }`}
-          >
-            {c.label[locale]}
-          </button>
-        ))}
-
-        {/* Sale Toggle Chip */}
-        <button
-          onClick={() => setOnlySale(!onlySale)}
-          className={`flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
-            onlySale
-              ? "bg-[#E01B24] text-white"
-              : "border border-[#E01B24]/40 text-[#E01B24] hover:bg-[#E01B24]/10"
-          }`}
-        >
-          <Flame className="w-3.5 h-3.5" />
-          <span>{locale === "ku" ? "داشکاندن" : "Sale"}</span>
-        </button>
-      </div>
-
-      {/* Gender & Brand Secondary Filters */}
-      <div className="flex flex-wrap gap-2 text-xs">
-        {/* Gender Chips */}
-        {(["men", "women"] as const).map((g) => {
-          const label =
-            g === "men"
-              ? locale === "ku"
-                ? "پیاوان"
-                : locale === "ar"
-                  ? "رجال"
-                  : "Men"
-              : locale === "ku"
-                ? "ژنان"
-                : locale === "ar"
-                  ? "نساء"
-                  : "Women";
-          return (
+      {/* Filters sheet for smaller screens */}
+      <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <SheetContent side="left" className="w-[88vw]! max-w-sm! gap-0 p-0 bg-card">
+          <SheetHeader className="sr-only">
+            <SheetTitle>{tr("فلتەر", "تصفية", "Filters")}</SheetTitle>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto p-4 pt-12">{filterPanel}</div>
+          <div className="border-t border-border p-4">
             <button
-              key={g}
-              onClick={() =>
-                setSelectedGender(selectedGender === g ? "all" : g)
-              }
-              title={label}
-              aria-pressed={selectedGender === g}
-              className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                selectedGender === g
-                  ? g === "men"
-                    ? "border-blue-600 bg-blue-600 text-white font-bold shadow-xs"
-                    : "border-pink-600 bg-pink-600 text-white font-bold shadow-xs"
-                  : g === "men"
-                    ? "border-blue-500/50 bg-card text-blue-600 dark:text-blue-400 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/30"
-                    : "border-pink-500/50 bg-card text-pink-600 dark:text-pink-400 hover:border-pink-500 hover:bg-pink-50 dark:hover:bg-pink-950/30"
-              }`}
+              type="button"
+              onClick={() => setFiltersOpen(false)}
+              className="h-10 w-full rounded-lg bg-primary text-xs font-bold text-primary-foreground cursor-pointer"
             >
-              <User className="size-3.5" />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-
-        {/* Brands Dropdown/Chips */}
-        {brands.map((b) => {
-          const kind = brandMarkKind(b.id, b.image);
-          return (
-            <button
-              key={b.id}
-              onClick={() =>
-                setSelectedBrand(selectedBrand === b.id ? "all" : b.id)
-              }
-              title={b.name}
-              aria-pressed={selectedBrand === b.id}
-              className={`flex h-8 items-center justify-center rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
-                kind === "path" ? "w-14" : kind === "image" ? "px-2" : "px-3"
-              } ${
-                selectedBrand === b.id
-                  ? "border-primary bg-primary text-primary-foreground font-bold shadow-xs"
-                  : "border-border bg-card text-muted-foreground hover:border-foreground/40 hover:text-foreground"
-              }`}
-            >
-              {/* nike/adidas/jordan render as a monochrome icon mark that
-                  follows the chip's own colour. hoka/skechers only exist as
-                  full-colour wordmark artwork, so they render on a small
-                  white plate that keeps the brand's real ink colour legible
-                  against the storefront's dark theme. Anything without
-                  artwork falls back to its plain name. */}
-              {kind ? (
-                <>
-                  <BrandMark
-                    brand={b.id}
-                    image={b.image}
-                    className={kind === "path" ? "size-6" : "h-5"}
-                  />
-                  <span className="sr-only">{b.name}</span>
-                </>
-              ) : (
-                b.name
+              {tr(
+                `پیشاندانی ${filteredProducts.length} کاڵا`,
+                `عرض ${filteredProducts.length} منتج`,
+                `Show ${filteredProducts.length} ${filteredProducts.length === 1 ? "pair" : "pairs"}`,
               )}
             </button>
-          );
-        })}
-
-        {hasActiveFilters && (
-          <button
-            onClick={resetFilters}
-            className="flex items-center gap-1 text-[11px] text-[#E01B24] px-2 py-1 hover:underline cursor-pointer"
-          >
-            <X className="w-3 h-3" />
-            <span>{locale === "ku" ? "سڕینەوە" : "Clear"}</span>
-          </button>
-        )}
-      </div>
-
-      {/* Results Count */}
-      <div className="flex justify-between items-center text-xs text-muted-foreground pt-1">
-        <span>
-          {filteredProducts.length}{" "}
-          {locale === "ku" ? "کاڵا دۆزرایەوە" : "pairs found"}
-        </span>
-      </div>
-
-      {/* Product Grid or Empty State */}
-      {filteredProducts.length === 0 ? (
-        <EmptyState
-          type="no-results"
-          query={search}
-        />
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
-          {filteredProducts.map((product) => (
-            <ProductCard key={product.slug} product={product} />
-          ))}
-        </div>
-      )}
-
-      {/* Sort Sheet Drawer */}
-      <SortSheet
-        open={sortOpen}
-        onOpenChange={setSortOpen}
-        currentSort={sortOption}
-        onSelectSort={setSortOption}
-      />
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
