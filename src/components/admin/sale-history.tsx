@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Tag,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -14,7 +15,7 @@ import Image from "next/image";
 
 import { ColorDot, ColorTag } from "@/components/admin/color-picker";
 import { DataTable, type Column } from "@/components/admin/data-table";
-import { SaleEditDialog } from "@/components/admin/sale-edit-dialog";
+import { AdjustmentList, useVoidSale } from "@/components/admin/sale-edit-form";
 import {
   ConfirmDialog,
   EmptyRows,
@@ -47,7 +48,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { productImage } from "@/data/products";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
-import { logActivity, useSales, useSession, useStock } from "@/lib/admin/stores";
+import { logActivity, useSales, useSession } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { saleStatusTone } from "@/lib/admin/tones";
 import {
@@ -63,24 +64,23 @@ import {
 import { useServerTable } from "@/lib/admin/use-server-table";
 import { colorName } from "@/lib/colors";
 import { formatNumber } from "@/lib/format";
-import { useSeller } from "@/lib/store/seller-store";
 
 const PAYMENT_METHODS: PaymentMethod[] = ["cash", "card", "transfer"];
 
 export function SaleHistory() {
-  const { a, locale, price, size: fmtSize } = useAdminI18n();
+  const router = useRouter();
+  const { a, locale, href, price, size: fmtSize } = useAdminI18n();
   const { can } = useSession();
   const sales = useSales();
-  const { products } = useSeller();
-  const { applyStock } = useStock();
+  const voidSale = useVoidSale();
 
   const [viewing, setViewing] = useState<Sale | null>(null);
   const [voiding, setVoiding] = useState<Sale | null>(null);
-  const [editing, setEditing] = useState<Sale | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
 
   const canEdit = can("sale", "edit");
   const canDelete = can("sale", "delete");
+  const openEditor = (s: Sale) => router.push(`${href("/admin/sale/edit/")}?id=${encodeURIComponent(s.id)}`);
 
   const kpis = useMemo(() => {
     const completed = sales.items.filter((s) => s.status === "completed");
@@ -125,33 +125,8 @@ export function SaleHistory() {
     paymentFilter !== "all" || table.query.search.trim() !== "";
 
   const handleVoidSale = (sale: Sale) => {
-    if (sale.status === "voided") return;
-    sales.update(sale.id, { status: "voided" });
-    logActivity({ module: "sale", action: "void", target: `#S-${sale.number}`, targetId: sale.id });
-
-    // Restore sold quantities back into stock
-    applyStock(
-      sale.items.flatMap((item) => {
-        const product = products.find((p) => p.slug === item.slug);
-        return product
-          ? [
-              {
-                product,
-                size: item.size,
-                color: item.color?.id,
-                delta: item.qty,
-                reason: "return" as const,
-                note: `Void #S-${sale.number}`,
-              },
-            ]
-          : [];
-      }),
-    );
-
-    toast.success(a.sale.voidedDone);
-    if (viewing?.id === sale.id) {
-      setViewing({ ...sale, status: "voided" });
-    }
+    voidSale(sale);
+    if (viewing?.id === sale.id) setViewing({ ...sale, status: "voided" });
   };
 
   const columns: Column<Sale>[] = [
@@ -280,7 +255,7 @@ export function SaleHistory() {
       header: <span className="sr-only">{a.common.actions}</span>,
       cell: (s) => (
         <RowActions
-          onEdit={canEdit ? () => setEditing(s) : undefined}
+          onEdit={canEdit ? () => openEditor(s) : undefined}
           onDelete={canDelete ? () => setDeleting(s.id) : undefined}
         >
           <IconAction label={a.sale.viewDetails} onClick={() => setViewing(s)}>
@@ -386,18 +361,8 @@ export function SaleHistory() {
             ? () => setVoiding(viewing)
             : undefined
         }
-        onEdit={viewing && canEdit ? () => setEditing(viewing) : undefined}
+        onEdit={viewing && canEdit ? () => openEditor(viewing) : undefined}
       />
-
-      {editing && (
-        <SaleEditDialog
-          sale={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(next) => {
-            if (viewing?.id === next.id) setViewing(next);
-          }}
-        />
-      )}
 
       <ConfirmDialog
         open={voiding !== null}
@@ -583,6 +548,13 @@ export function SaleReceiptSheet({
               <span className="tabular-nums">{price(finalTotal)}</span>
             </div>
           </div>
+
+          {sale.adjustments && sale.adjustments.length > 0 && (
+            <div className="rounded-lg border">
+              <div className="border-b px-3 py-2 text-xs font-semibold">{a.sale.adjustments}</div>
+              <AdjustmentList entries={sale.adjustments} />
+            </div>
+          )}
 
           {sale.note && (
             <div className="rounded-lg border p-3 text-xs">

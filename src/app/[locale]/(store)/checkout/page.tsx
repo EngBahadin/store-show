@@ -8,14 +8,17 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { OrderLocationPicker } from "@/components/admin/order-map";
-import { getProduct, isLifestylePhoto, productImage } from "@/data/products";
+import { isLifestylePhoto, productImage } from "@/data/products";
 import { DEFAULT_MAP_CENTER } from "@/lib/admin/locations";
 import type { OrderLocation } from "@/lib/admin/types";
 import { useAuth } from "@/lib/auth/google";
 import { useI18n } from "@/lib/i18n/provider";
-import { useCart } from "@/lib/store/cart";
+import { colorName, colorsOf, colorSwatch } from "@/lib/colors";
+import { formatNumber } from "@/lib/format";
+import { lineKey, useCart } from "@/lib/store/cart";
 import {
   normalizeIraqiPhone,
+  OutOfStockError,
   placeOrder,
   useSavedDelivery,
   type DeliveryDetails,
@@ -104,9 +107,10 @@ function CheckoutForm({
   price: (n: number) => string;
   size: (n: number) => string;
 }) {
-  const { t, href } = useI18n();
+  const { t, href, locale } = useI18n();
   const router = useRouter();
-  const { items, priceOf, subtotal, deliveryFee, total, note, setNote, clear } = useCart();
+  const { items, priceOf, productOf, subtotal, deliveryFee, total, note, setNote, clear } =
+    useCart();
 
   const [name, setName] = useState(initial.name);
   const [phone, setPhone] = useState(initial.phone);
@@ -152,9 +156,26 @@ function CheckoutForm({
           `Order #${order.number} placed`,
         ),
       );
-      router.replace(`${href("/profile/")}?tab=orders`);
-    } catch {
+      router.replace(`${href("/profile/order/")}?id=${encodeURIComponent(order.id)}`);
+    } catch (error) {
       setSubmitting(false);
+      if (error instanceof OutOfStockError) {
+        // The stock moved since the cart was filled: say which pair, and how many are left.
+        for (const s of error.shortages) {
+          const pair = `${s.name} · EU ${size(s.size)}${s.color ? ` · ${colorName(s.color, locale)}` : ""}`;
+          const left = formatNumber(s.available);
+          toast.error(
+            s.available === 0
+              ? tr(`${pair}: فرۆشراوە`, `${pair}: نفدت الكمية`, `${pair} is sold out`)
+              : tr(
+                  `${pair}: تەنها ${left} جووت ماوە`,
+                  `${pair}: تبقّى ${left} فقط`,
+                  `${pair}: only ${left} left`,
+                ),
+          );
+        }
+        return;
+      }
       toast.error(tr("هەڵەیەک ڕوویدا", "حدث خطأ", "Something went wrong"));
     }
   };
@@ -273,11 +294,12 @@ function CheckoutForm({
           </h2>
           <ul className="divide-y divide-border">
             {items.map((item) => {
-              const p = getProduct(item.slug);
+              const p = productOf(item.slug);
               if (!p) return null;
               const unit = priceOf(item.slug, item.size);
+              const color = colorsOf(p).find((c) => c.id === item.color);
               return (
-                <li key={`${item.slug}-${item.size}`} className="py-3 flex gap-3 items-center">
+                <li key={lineKey(item)} className="py-3 flex gap-3 items-center">
                   <div className="relative w-14 h-14 rounded-lg overflow-hidden border border-border bg-white dark:bg-card shrink-0">
                     <Image
                       src={productImage(p)}
@@ -289,8 +311,20 @@ function CheckoutForm({
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold truncate">{p.name}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {t("product.size")}: {size(item.size)} · ×{item.qty}
+                    <p className="text-[11px] text-muted-foreground flex items-center gap-1 flex-wrap">
+                      {t("product.size")}: {size(item.size)}
+                      {color && (
+                        <>
+                          {" · "}
+                          <span
+                            aria-hidden="true"
+                            className="inline-block size-2.5 rounded-full border border-black/20 dark:border-white/30"
+                            style={{ background: colorSwatch(color) }}
+                          />
+                          {colorName(color, locale)}
+                        </>
+                      )}
+                      {" · "}×{item.qty}
                     </p>
                   </div>
                   <span className="text-end text-xs font-bold">

@@ -30,13 +30,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   getBlur,
   isLifestylePhoto,
   PRODUCT_GALLERY_SIZE,
@@ -46,7 +39,7 @@ import {
   type Product,
 } from "@/data/products";
 import { useStock } from "@/lib/admin/stores";
-import { colorName, colorsOf, colorSwatch } from "@/lib/colors";
+import { colorName, colorSwatch } from "@/lib/colors";
 import { useAuth } from "@/lib/auth/google";
 import {
   discountPercent,
@@ -59,11 +52,19 @@ import type { Locale } from "@/lib/i18n/config";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { useI18n } from "@/lib/i18n/provider";
 import { useBrands } from "@/lib/store/brands";
-import { useCart } from "@/lib/store/cart";
+import { sameLine, useCart } from "@/lib/store/cart";
 import { useDiscountPricing } from "@/lib/store/discounts";
 import { useMountTime } from "@/lib/store/persisted";
 import { useRecentlyViewed } from "@/lib/store/recently-viewed";
 import { useSeller } from "@/lib/store/seller-store";
+import {
+  findVariant,
+  sameShoe,
+  useColorParam,
+  variantParam,
+  variantsOf,
+  type Variant,
+} from "@/lib/store/variants";
 import { useWishlist } from "@/lib/store/wishlist";
 import { cn } from "@/lib/utils";
 
@@ -110,8 +111,32 @@ export function ProductDetailClient({
   const { user } = useAuth();
   const { products: sellerProducts } = useSeller();
   const { nameOf: brandName } = useBrands();
-  const product =
+  /** The product this page is for; its other colors are variants shown alongside. */
+  const entry =
     sellerProducts.find((p) => p.slug === initialProduct.slug) ?? initialProduct;
+
+  // Every color of this shoe: products sharing its name, and each product's own colors.
+  const variants = useMemo(
+    () => variantsOf(entry, sellerProducts),
+    [entry, sellerProducts],
+  );
+  /** Pairs of one size of a variant: only its own color, never the colors added up. */
+  const variantStock = (v: Variant, size: number) =>
+    qtyOf(v.product, size, v.color?.id);
+  const variantTotal = (v: Variant) => totalOf(v.product, v.color?.id);
+
+  // The chosen color lives in ?color=, so a reload or a shared link reopens it.
+  // Without one, the page's own product in its first color that has pairs.
+  const [colorParam, setColorParam] = useColorParam();
+  const ownVariants = variants.filter((v) => v.product.slug === entry.slug);
+  const variant =
+    findVariant(variants, colorParam) ??
+    ownVariants.find((v) => variantTotal(v) > 0) ??
+    ownVariants[0] ??
+    variants[0];
+  /** The selected variant's product: its photos, price, sizes and stock fill the page. */
+  const product = variant.product;
+  const selectedColor = variant.color;
   const { priced, saleOf } = useDiscountPricing();
   const { has, toggle } = useWishlist();
   const { addView } = useRecentlyViewed();
@@ -161,15 +186,13 @@ export function ProductDetailClient({
 
   // No size is pre-selected: the add-to-cart button stays visibly inactive
   // until the buyer has actually chosen an EU size.
-  const [selectedSize, setSelectedSize] = useState<number | null>(null);
+  const [pickedSize, setPickedSize] = useState<number | null>(null);
   const [selectedQty, setSelectedQty] = useState(1);
-  // Picked from the color dropdown that opens once an EU size is chosen.
-  const [selectedColorId, setSelectedColorId] = useState<string | null>(null);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
 
   useEffect(() => {
-    addView(product.slug);
-  }, [addView, product.slug]);
+    addView(entry.slug);
+  }, [addView, entry.slug]);
 
   // Real clock, frozen at hydration (see useMountTime) — used only to render
   // an honest "added X ago" line straight from the product's own `addedAt`.
@@ -182,28 +205,24 @@ export function ProductDetailClient({
         : `Added ${formatRelativeTime(product.addedAt, now, locale)}`;
 
   const currency = locale === "en" ? "IQD" : "د.ع";
-  const isFavorited = has(product.slug);
+  const isFavorited = has(entry.slug);
 
-  // Pairs on hand per EU size, synced live with the admin stock store (0 = sold out).
-  const stockOf = (size: number) => qtyOf(product, size);
+  // Pairs on hand per EU size of the selected color, read live from the stock
+  // store (the seller panel's counts, synced across tabs). 0 = sold out.
+  const stockOf = (size: number) => variantStock(variant, size);
   const inCartOf = (size: number) =>
-    cartItems.find((i) => i.slug === product.slug && i.size === size)?.qty ?? 0;
+    cartItems.find((i) =>
+      sameLine(i, { slug: product.slug, size, color: selectedColor?.id }),
+    )?.qty ?? 0;
 
-  const totalPairs = totalOf(product);
+  const totalPairs = variantTotal(variant);
   const availableCount = product.sizes.filter((s) => stockOf(s) > 0).length;
-  const productColors = colorsOf(product);
-  const needsColor = productColors.length > 0;
-  const selectedColor =
-    productColors.find((c) => c.id === selectedColorId) ?? null;
-  const colorStockOf = (colorId: string) =>
-    selectedSize !== null ? qtyOf(product, selectedSize, colorId) : 0;
-  // Pairs of the chosen size, narrowed to the chosen color once one is picked.
-  const selectedStock =
-    selectedSize === null
-      ? 0
-      : selectedColor
-        ? colorStockOf(selectedColor.id)
-        : stockOf(selectedSize);
+  // A size stays chosen only while this color still has pairs of it.
+  const selectedSize =
+    pickedSize !== null && product.sizes.includes(pickedSize) && stockOf(pickedSize) > 0
+      ? pickedSize
+      : null;
+  const selectedStock = selectedSize === null ? 0 : stockOf(selectedSize);
   const inCartForSize = selectedSize !== null ? inCartOf(selectedSize) : 0;
   const remainingForSize = Math.max(0, selectedStock - inCartForSize);
   const safeQty =
@@ -211,21 +230,27 @@ export function ProductDetailClient({
       ? Math.min(Math.max(1, selectedQty), remainingForSize)
       : 0;
   const canAddMore =
-    selectedSize !== null &&
-    (!needsColor || selectedColor !== null) &&
-    remainingForSize > 0 &&
-    safeQty > 0;
+    selectedSize !== null && remainingForSize > 0 && safeQty > 0;
 
   const pairUnit = (count: number) =>
     count === 1 ? t("product.pair") : t("product.pairs");
 
+  const variantLabel = (v: Variant) =>
+    v.color ? colorName(v.color, locale) : v.product.colorway[locale];
+  const showColors = variants.length > 1 || selectedColor !== null;
+
   const handleSelectSize = (size: number) => {
-    setSelectedSize(size);
+    setPickedSize(size);
     setSelectedQty(1);
-    // Keep the color if it is still in stock for the new size, otherwise ask again.
-    setSelectedColorId((prev) =>
-      prev && qtyOf(product, size, prev) > 0 ? prev : null,
-    );
+  };
+
+  /** Shows another color in place: photos, price, sizes and stock all follow it. */
+  const selectVariant = (next: Variant) => {
+    if (next.id === variant.id) return;
+    setColorParam(variantParam(next, variants));
+    setActiveImageIdx(0);
+    setSelectedQty(1);
+    // The size carries over when the new color has it in stock (see selectedSize).
   };
 
   const showImage = (idx: number) =>
@@ -284,7 +309,11 @@ export function ProductDetailClient({
     );
   };
 
-  const similarItems = useMemo(() => relatedTo(product, 4), [product]);
+  // Other shoes, not other colors of this one: those are the color thumbnails.
+  const similarItems = useMemo(
+    () => relatedTo(entry, 8).filter((p) => !sameShoe(p, entry)).slice(0, 4),
+    [entry],
+  );
 
   // Price of the chosen size (the lowest one until a size is picked), after any running discount.
   const shown = priced(product, selectedSize ?? undefined);
@@ -296,16 +325,6 @@ export function ProductDetailClient({
 
   const handleAddToCart = () => {
     if (selectedSize === null) return;
-    if (needsColor && !selectedColor) {
-      toast.error(
-        locale === "ku"
-          ? "تکایە ڕەنگێک هەڵبژێرە"
-          : locale === "ar"
-            ? "يرجى اختيار اللون"
-            : "Please choose a color",
-      );
-      return;
-    }
     if (!canAddMore) {
       toast.error(
         t("product.maxStockToast", {
@@ -324,21 +343,26 @@ export function ProductDetailClient({
             ? "يرجى تسجيل الدخول بحساب Gmail أولاً"
             : "Please sign in with Gmail first",
       );
-      const next = encodeURIComponent(href(`/product/${product.slug}/`));
+      const next = encodeURIComponent(
+        `${href(`/product/${initialProduct.slug}/`)}?color=${encodeURIComponent(
+          variantParam(variant, variants),
+        )}`,
+      );
       router.push(`${href("/login")}?next=${next}`);
       return;
     }
-    add(product.slug, selectedSize, safeQty);
+    // The exact variant: this color's product, the size and the color itself.
+    add(product.slug, selectedSize, safeQty, selectedColor?.id);
     setSelectedQty(1);
-    const variant = `EU ${formatSize(selectedSize)}${
+    const picked = `EU ${formatSize(selectedSize)}${
       selectedColor ? ` · ${colorName(selectedColor, locale)}` : ""
     } × ${safeQty}`;
     toast.success(
       locale === "ku"
-        ? `${product.name} (${variant}) خرایە سەبەتەوە`
+        ? `${product.name} (${picked}) خرایە سەبەتەوە`
         : locale === "ar"
-          ? `تمت إضافة ${product.name} (${variant}) إلى السلة`
-          : `${product.name} (${variant}) added to cart`,
+          ? `تمت إضافة ${product.name} (${picked}) إلى السلة`
+          : `${product.name} (${picked}) added to cart`,
     );
   };
 
@@ -462,7 +486,7 @@ export function ProductDetailClient({
             <div className="absolute top-3.5 end-3.5 flex flex-col gap-2">
               <button
                 type="button"
-                onClick={() => toggle(product.slug)}
+                onClick={() => toggle(entry.slug)}
                 aria-label={
                   isFavorited
                     ? t("product.removeFromWishlist")
@@ -680,46 +704,86 @@ export function ProductDetailClient({
 
           {/* Colorway & Short Details */}
           <div className="p-3.5 rounded-lg bg-secondary/50 border border-border text-xs leading-relaxed space-y-1">
-            <p className="font-bold text-foreground">
-              {product.colorway[locale]}
-            </p>
+            {!selectedColor && (
+              <p className="font-bold text-foreground">
+                {product.colorway[locale]}
+              </p>
+            )}
             <p className="text-muted-foreground">{product.description[locale]}</p>
           </div>
 
-          {/* Colors this product comes in, with pairs left (of the chosen EU size, once one is picked) */}
-          {needsColor && selectedSize === null && (
-            <div className="space-y-2">
-              <span className="text-xs font-bold text-foreground">
-                {locale === "ku"
-                  ? "ڕەنگەکان"
-                  : locale === "ar"
-                    ? "الألوان"
-                    : "Colors"}
-              </span>
-              <ul className="flex flex-wrap gap-1.5">
-                {productColors.map((c) => {
-                  const pairs = totalOf(product, c.id);
+          {/* Colors of this shoe as photo thumbnails: picking one swaps the photos, sizes, stock and price */}
+          {showColors && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-xs font-bold text-foreground">
+                  {t("product.color")}:{" "}
+                  <span className="font-semibold">{variantLabel(variant)}</span>
+                  {totalPairs === 0 && (
+                    <span className="ms-2 text-[11px] font-bold text-destructive">
+                      {t("product.colorSoldOut")}
+                    </span>
+                  )}
+                </p>
+                {variants.length > 1 && (
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    {t("product.colorCount", { count: formatNumber(variants.length) })}
+                  </span>
+                )}
+              </div>
+              <div
+                role="radiogroup"
+                aria-label={t("product.color")}
+                className="flex flex-wrap gap-2"
+              >
+                {variants.map((v) => {
+                  const pairs = variantTotal(v);
+                  const isActive = v.id === variant.id;
+                  const label = variantLabel(v);
+                  const status =
+                    pairs > 0
+                      ? t("product.totalPairs", { count: formatNumber(pairs) })
+                      : t("product.outOfStock");
                   return (
-                    <li
-                      key={c.id}
+                    <button
+                      key={v.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isActive}
+                      aria-label={`${label} — ${status}`}
+                      title={`${label} · ${status}`}
+                      onClick={() => selectVariant(v)}
                       className={cn(
-                        "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-2.5 text-xs font-medium",
-                        pairs === 0 && "opacity-45 line-through",
+                        "relative size-16 sm:size-[72px] shrink-0 overflow-hidden rounded-lg border-2 bg-white dark:bg-secondary/30 transition-all cursor-pointer",
+                        isActive
+                          ? "border-primary ring-2 ring-primary/25"
+                          : "border-border hover:border-foreground/40",
+                        pairs === 0 && "slash-soldout",
+                        pairs === 0 && !isActive && "opacity-55",
                       )}
                     >
-                      <span
-                        aria-hidden="true"
-                        className="size-3.5 rounded-full border border-black/20 dark:border-white/30"
-                        style={{ background: colorSwatch(c) }}
+                      <Image
+                        src={productImage(v.product)}
+                        alt=""
+                        fill
+                        sizes="72px"
+                        className={
+                          isLifestylePhoto(v.product)
+                            ? "object-cover object-center"
+                            : "object-contain p-1.5"
+                        }
                       />
-                      {colorName(c, locale)}
-                      <span className="text-[10px] text-muted-foreground tabular-nums">
-                        {formatNumber(pairs)}
-                      </span>
-                    </li>
+                      {v.color && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-1 end-1 size-3.5 rounded-full border-2 border-background shadow-sm"
+                          style={{ background: colorSwatch(v.color) }}
+                        />
+                      )}
+                    </button>
                   );
                 })}
-              </ul>
+              </div>
             </div>
           )}
 
@@ -775,97 +839,6 @@ export function ProductDetailClient({
               stockOf={stockOf}
               inCartOf={inCartOf}
             />
-
-            {/* Color dropdown — appears once an EU size is clicked */}
-            {selectedSize !== null && needsColor && (
-              <div className="space-y-1.5">
-                <span className="text-xs font-bold text-foreground">
-                  {locale === "ku" ? "ڕەنگ" : locale === "ar" ? "اللون" : "Color"}
-                  <span className="ms-1.5 font-normal text-muted-foreground" dir="ltr">
-                    · EU {formatSize(selectedSize)}
-                  </span>
-                </span>
-                <Select
-                  items={productColors.map((c) => ({
-                    value: c.id,
-                    label: colorName(c, locale),
-                  }))}
-                  value={selectedColorId}
-                  onValueChange={(v) => {
-                    setSelectedColorId(v ?? null);
-                    setSelectedQty(1);
-                  }}
-                >
-                  <SelectTrigger
-                    aria-label={
-                      locale === "ku" ? "ڕەنگ" : locale === "ar" ? "اللون" : "Color"
-                    }
-                    className={cn(
-                      "h-11 w-full bg-card text-sm",
-                      !selectedColor && "border-primary/60 ring-2 ring-primary/15",
-                    )}
-                  >
-                    <SelectValue>
-                      {() =>
-                        selectedColor ? (
-                          <span className="flex items-center gap-2">
-                            <span
-                              aria-hidden="true"
-                              className="size-4 rounded-full border border-black/20 dark:border-white/30"
-                              style={{ background: colorSwatch(selectedColor) }}
-                            />
-                            <span className="font-semibold">
-                              {colorName(selectedColor, locale)}
-                            </span>
-                            <span className="text-xs text-muted-foreground tabular-nums">
-                              {formatNumber(colorStockOf(selectedColor.id))}{" "}
-                              {pairUnit(colorStockOf(selectedColor.id))}
-                            </span>
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">
-                            {locale === "ku"
-                              ? "ڕەنگێک هەڵبژێرە"
-                              : locale === "ar"
-                                ? "اختر اللون"
-                                : "Choose a color"}
-                          </span>
-                        )
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {productColors.map((c) => {
-                      const pairs = colorStockOf(c.id);
-                      return (
-                        <SelectItem key={c.id} value={c.id} disabled={pairs <= 0}>
-                          <span
-                            aria-hidden="true"
-                            className="size-3.5 rounded-full border border-black/20 dark:border-white/30"
-                            style={{ background: colorSwatch(c) }}
-                          />
-                          <span className={cn(pairs <= 0 && "line-through")}>
-                            {colorName(c, locale)}
-                          </span>
-                          <span
-                            className={cn(
-                              "ms-auto text-xs tabular-nums",
-                              pairs <= 0
-                                ? "text-muted-foreground"
-                                : pairs <= LOW_STOCK_PAIRS
-                                  ? "text-destructive"
-                                  : "text-success",
-                            )}
-                          >
-                            {pairs <= 0 ? t("product.outShort") : formatNumber(pairs)}
-                          </span>
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
 
             {/* Compact legend */}
             <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10px] text-muted-foreground pt-0.5">

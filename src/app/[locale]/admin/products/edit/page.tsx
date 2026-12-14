@@ -57,5 +57,9 @@ export default function EditProductPage() {
     );
   }
 
-  return <ProductForm key={product.slug} productToEdit={product} />;
+  return <ProductForm
+      key={product.slug}
+      productToEdit={product}
+      initialColor={searchParams.get("color")}
+    />;
 }

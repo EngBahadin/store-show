@@ -136,7 +136,10 @@
     "pickSizeHint": "اختر مقاساً أوروبياً لتحديد الكمية والإضافة إلى السلة",
     "lowStockLabel": "كمية محدودة",
     "quantityForSize": "الكمية (EU {size})",
-    "maxStockToast": "يتوفر {count} أزواج فقط من مقاس EU {size}"
+    "maxStockToast": "يتوفر {count} أزواج فقط من مقاس EU {size}",
+    "color": "اللون",
+    "colorCount": "{count} ألوان",
+    "colorSoldOut": "نفد هذا اللون"
   },
   "cart": {
     "title": "سلتك",

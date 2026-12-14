@@ -93,6 +93,14 @@ export type ReturnRequest = {
   newSize?: number;
   /** Exchanges only: the color of the replacement pair. */
   newColor?: ProductColor;
+  /** Exchanges only: the product swapped to, when it isn't the returned one. */
+  newSlug?: string;
+  /** Exchanges only: the replacement's name, copied like an order line's. */
+  newName?: string;
+  /** Exchanges only: the replacement's unit price (IQD), to work out the difference. */
+  newPrice?: number;
+  /** Exchanges only: what the customer pays (> 0) or gets back (< 0) for the swap. */
+  priceDiff?: number;
   reason: ReturnReason;
   status: ReturnStatus;
   /** Returns only: amount refunded in IQD. */
@@ -237,6 +245,26 @@ export type Sale = {
   status: SaleStatus;
   note: string;
   createdAt: string;
+  /** Returns and exchanges made after the sale, oldest first. */
+  adjustments?: SaleAdjustment[];
+};
+
+/**
+ * A change to a completed sale. A return takes pairs off the sale and puts
+ * them back on the shelf; an exchange swaps them for another size or color of
+ * the same product at the same price. Quantities are never edited directly.
+ */
+export type SaleAdjustment = {
+  id: string;
+  type: "return" | "exchange";
+  createdAt: string;
+  staffName: string;
+  /** The pairs that came back. */
+  item: SaleItem;
+  /** Exchanges only: the pairs that went out instead. */
+  newItem?: SaleItem;
+  /** Returns only: what the customer gets back (IQD). */
+  refund: number;
 };
 
 export function saleCatalogSubtotal(sale: Pick<Sale, "items">) {

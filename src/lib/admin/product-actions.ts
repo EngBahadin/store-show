@@ -42,6 +42,28 @@ export function rowsForColors(rows: SizeRow[], before: ProductColor[], after: Pr
   });
 }
 
+/**
+ * One color's sizes out of rows counted per size and color, as plain rows of
+ * that color's pairs: the sizes it has pairs of, plus any size that is sold
+ * out in every color (so it isn't dropped from the product).
+ */
+export function colorSizeRows(rows: SizeRow[], colorId: string): SizeRow[] {
+  return rows
+    .filter((r) => cellOf(r, colorId) > 0 || r.pairs === 0)
+    .map((r) => ({ size: r.size, pairs: cellOf(r, colorId) }));
+}
+
+/** Joins each color's own size list (see colorSizeRows) back into rows counted per size and color. */
+export function rowsFromColorSizes(colors: ProductColor[], byColor: Record<string, SizeRow[]>): SizeRow[] {
+  const sizes = [...new Set(colors.flatMap((c) => (byColor[c.id] ?? []).map((r) => r.size)))].sort((x, y) => x - y);
+  return sizes.map((size) => {
+    const cells = Object.fromEntries(
+      colors.map((c) => [c.id, byColor[c.id]?.find((r) => r.size === size)?.pairs ?? 0]),
+    );
+    return { size, colors: cells, pairs: colors.reduce((sum, c) => sum + cells[c.id], 0) };
+  });
+}
+
 /** Everything the product forms collect, apart from stock. */
 export type ProductInput = {
   name: string;
@@ -250,6 +272,7 @@ export function useProductActions() {
       soldOutSizes,
       colors,
       stock: sizes.length - soldOutSizes.length,
+      updatedAt: new Date().toISOString(),
     });
     logActivity({
       module: "products",

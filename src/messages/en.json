@@ -136,7 +136,10 @@
     "pickSizeHint": "Pick an EU size to choose quantity and add to cart",
     "lowStockLabel": "Low stock",
     "quantityForSize": "Quantity (EU {size})",
-    "maxStockToast": "Only {count} pairs of EU {size} available"
+    "maxStockToast": "Only {count} pairs of EU {size} available",
+    "color": "Color",
+    "colorCount": "{count} colors",
+    "colorSoldOut": "Sold out in this color"
   },
   "cart": {
     "title": "Your cart",

@@ -12,6 +12,7 @@ import { useAdminI18n } from "@/lib/admin/i18n";
 import { colorsOf } from "@/lib/colors";
 import { formatNumber, toLatinDigits } from "@/lib/format";
 import { useBrands } from "@/lib/store/brands";
+import { shoeKey } from "@/lib/store/variants";
 import { cn } from "@/lib/utils";
 
 type NameOption = {
@@ -56,7 +57,8 @@ export function ProductNameField({
   const options = useMemo(() => {
     const byName = new Map<string, Product[]>();
     for (const p of products) {
-      const key = normalise(p.name);
+      // The same rule the storefront uses to show them as one shoe's colors.
+      const key = shoeKey(p);
       if (!key) continue;
       byName.set(key, [...(byName.get(key) ?? []), p]);
     }

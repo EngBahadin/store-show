@@ -1,6 +1,16 @@
 "use client";
 
-import { FilterX, Lock, Pencil, Search, SearchX, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
+import {
+  FilterX,
+  Lock,
+  Pencil,
+  Search,
+  SearchX,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useState, type ReactNode } from "react";
 
@@ -67,7 +77,11 @@ import { Switch as SwitchControl } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import type { Tone } from "@/lib/admin/tones";
 import { toLatinDigits } from "@/lib/format";
@@ -94,9 +108,13 @@ export function PageHeader({
         <h1 className="font-heading text-xl sm:text-2xl font-bold tracking-tight text-foreground">
           {title}
         </h1>
-        {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+        {subtitle && (
+          <p className="text-sm text-muted-foreground">{subtitle}</p>
+        )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+      )}
     </div>
   );
 }
@@ -153,12 +171,15 @@ export function StatCard({
       size="sm"
       className={cn(
         "h-full",
-        href && "transition-colors hover:bg-muted/50 group-focus-visible/stat:ring-2 group-focus-visible/stat:ring-ring",
+        href &&
+          "transition-colors hover:bg-muted/50 group-focus-visible/stat:ring-2 group-focus-visible/stat:ring-ring",
       )}
     >
       <CardHeader>
         <CardDescription className="text-xs">{label}</CardDescription>
-        <CardTitle className="text-2xl font-bold tabular-nums">{value}</CardTitle>
+        <CardTitle className="text-2xl font-bold tabular-nums">
+          {value}
+        </CardTitle>
         {hasTrend && (
           <CardAction>
             <Badge
@@ -177,7 +198,9 @@ export function StatCard({
         )}
       </CardHeader>
       {hint && (
-        <CardContent className="text-xs text-muted-foreground -mt-1">{hint}</CardContent>
+        <CardContent className="text-xs text-muted-foreground -mt-1">
+          {hint}
+        </CardContent>
       )}
     </Card>
   );
@@ -238,7 +261,10 @@ export function RowActions({
   const { a } = useAdminI18n();
   return (
     // Rows are clickable (open the editor); keep these buttons from also doing that.
-    <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="flex items-center justify-end gap-0.5"
+      onClick={(e) => e.stopPropagation()}
+    >
       {children}
       {onEdit && (
         <IconAction label={a.common.edit} onClick={onEdit}>
@@ -314,7 +340,9 @@ export function SearchInput({
   };
 
   return (
-    <InputGroup className={cn("h-9 w-full min-w-0 sm:max-w-xs", FIELD_SURFACE, className)}>
+    <InputGroup
+      className={cn("h-9 w-full min-w-0 sm:max-w-xs", FIELD_SURFACE, className)}
+    >
       <InputGroupAddon>
         <Search />
       </InputGroupAddon>
@@ -409,10 +437,19 @@ export function FilterTabs<T extends string>({
 }) {
   return (
     <div className="overflow-x-auto scrollbar-none border-b">
-      <Tabs value={value} onValueChange={(next) => typeof next === "string" && onChange(next as T)}>
+      <Tabs
+        value={value}
+        onValueChange={(next) =>
+          typeof next === "string" && onChange(next as T)
+        }
+      >
         <TabsList variant="line" aria-label={label} className="h-10! gap-1 p-0">
           {options.map((opt) => (
-            <TabsTrigger key={opt.id} value={opt.id} className="group/tab h-full flex-none gap-1.5 px-3 text-xs sm:text-sm">
+            <TabsTrigger
+              key={opt.id}
+              value={opt.id}
+              className="group/tab h-full flex-none gap-1.5 px-3 text-xs sm:text-sm"
+            >
               {opt.label}
               {opt.count != null && (
                 <Badge
@@ -447,7 +484,12 @@ export function FilterRow({
     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
       {children}
       {onClear && (
-        <Button variant="ghost" size="sm" onClick={onClear} className="text-muted-foreground sm:ms-auto">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onClear}
+          className="text-muted-foreground sm:ms-auto"
+        >
           <FilterX data-icon="inline-start" />
           {a.common.clearFilters}
         </Button>
@@ -481,7 +523,9 @@ export function EmptyRows({
           <SearchX />
         </EmptyMedia>
         <EmptyTitle>{title ?? a.common.noResults}</EmptyTitle>
-        <EmptyDescription>{description ?? a.common.noResultsHint}</EmptyDescription>
+        <EmptyDescription>
+          {description ?? a.common.noResultsHint}
+        </EmptyDescription>
       </EmptyHeader>
     </Empty>
   );
@@ -505,7 +549,12 @@ export function BulkBar({
           {count}
         </Badge>
         {a.common.selected}
-        <Button variant="ghost" size="icon-xs" onClick={onClear} aria-label={a.common.close}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={onClear}
+          aria-label={a.common.close}
+        >
           <X />
         </Button>
       </div>
@@ -519,7 +568,8 @@ export function BulkBar({
 const toneStyles: Record<Tone, string> = {
   neutral: "text-muted-foreground",
   success: "border-success/40 bg-success/10 text-success",
-  warning: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  warning:
+    "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
   danger: "border-destructive/40 bg-destructive/10 text-destructive",
   info: "border-foreground/20 bg-secondary text-foreground",
 };
@@ -535,7 +585,10 @@ export function StatusBadge({
   className?: string;
 }) {
   return (
-    <Badge variant="outline" className={cn("font-semibold", toneStyles[tone], className)}>
+    <Badge
+      variant="outline"
+      className={cn("font-semibold", toneStyles[tone], className)}
+    >
       {children}
     </Badge>
   );
@@ -741,7 +794,7 @@ export function ChoicePills<T extends string>({
 }) {
   return (
     <FieldSet className="gap-1.5">
-      <FieldLegend variant="label" className="mb-0">
+      <FieldLegend variant="label" className="mb-3">
         {label}
       </FieldLegend>
       <ToggleGroup
@@ -782,7 +835,9 @@ export function Switch({
     <FieldRoot orientation="horizontal" className="rounded-lg border p-3">
       <FieldContent>
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        {hint && <FieldDescription className="text-xs">{hint}</FieldDescription>}
+        {hint && (
+          <FieldDescription className="text-xs">{hint}</FieldDescription>
+        )}
       </FieldContent>
       <SwitchControl id={id} checked={checked} onCheckedChange={onChange} />
     </FieldRoot>
@@ -830,10 +885,16 @@ export function FormDialog({
             onSubmit();
           }}
         >
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">{open && children}</div>
+          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            {open && children}
+          </div>
           <DialogFooter className="mx-0 mb-0 rounded-none">
             {onDelete && (
-              <Button variant="destructive" onClick={onDelete} className="sm:me-auto">
+              <Button
+                variant="destructive"
+                onClick={onDelete}
+                className="sm:me-auto"
+              >
                 <Trash2 data-icon="inline-start" />
                 {a.common.delete}
               </Button>
@@ -876,18 +937,28 @@ export function ConfirmDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogMedia
-            className={destructive ? "bg-destructive/10 text-destructive" : "bg-amber-500/10 text-amber-600 dark:text-amber-400"}
+            className={
+              destructive
+                ? "bg-destructive/10 text-destructive"
+                : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+            }
           >
             {icon ?? <Trash2 />}
           </AlertDialogMedia>
           <AlertDialogTitle>{title ?? a.common.confirmTitle}</AlertDialogTitle>
-          <AlertDialogDescription>{body ?? a.common.confirmBody}</AlertDialogDescription>
+          <AlertDialogDescription>
+            {body ?? a.common.confirmBody}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{a.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant={destructive ? "destructive" : "default"}
-            className={destructive ? "bg-destructive text-white hover:bg-destructive/90" : undefined}
+            className={
+              destructive
+                ? "bg-destructive text-white hover:bg-destructive/90"
+                : undefined
+            }
             onClick={() => {
               onConfirm();
               onOpenChange(false);

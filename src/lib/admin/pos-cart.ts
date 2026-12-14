@@ -52,6 +52,20 @@ function withPrice(price: ReturnType<typeof registerPrice>) {
   };
 }
 
+/** A sale line for `qty` pairs of a product, at today's register price (used for exchanges). */
+export function saleLineFor(product: Product, size: number, qty: number, color?: ProductColor): SaleItem {
+  return {
+    slug: product.slug,
+    code: product.code,
+    name: product.name,
+    image: product.image,
+    size,
+    ...(color ? { color } : {}),
+    qty,
+    ...withPrice(registerPrice(product, size)),
+  };
+}
+
 /** Whether a line holds this product, size and color (no color = a product without colors). */
 export const isLineFor = (line: CartLine, slug: string, size: number, colorId?: string) =>
   line.slug === slug && line.size === size && line.color?.id === colorId;

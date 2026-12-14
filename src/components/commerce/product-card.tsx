@@ -8,6 +8,8 @@ import { getBlur, isLifestylePhoto, productImage, type Product } from "@/data/pr
 import { discountPercent, formatPrice, formatSize } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { useDiscountPricing } from "@/lib/store/discounts";
+import { useCatalogue } from "@/lib/store/seller-store";
+import { productPath } from "@/lib/store/variants";
 import { useWishlist } from "@/lib/store/wishlist";
 
 interface ProductCardProps {
@@ -22,6 +24,10 @@ export function ProductCard({ product: listed, priority = false }: ProductCardPr
   const { priced } = useDiscountPricing();
   // Price and compare-at price after any discount running on the website.
   const product = priced(listed);
+  // A color the seller added later has no page of its own: it opens selected
+  // on the page of the same shoe.
+  const { products: catalogue } = useCatalogue();
+  const link = href(productPath(listed, catalogue) ?? `/product/${listed.slug}`);
 
   const isFavorited = has(product.slug);
   const currency = locale === "en" ? "IQD" : "د.ع";
@@ -50,7 +56,7 @@ export function ProductCard({ product: listed, priority = false }: ProductCardPr
     <div className="group relative flex flex-col gap-2">
       {/* Image container */}
       <Link
-        href={href(`/product/${product.slug}`)}
+        href={link}
         className="relative w-full aspect-square bg-white dark:bg-card rounded-lg border border-border/80 overflow-hidden block shadow-xs"
       >
         <Image
@@ -115,7 +121,7 @@ export function ProductCard({ product: listed, priority = false }: ProductCardPr
       <div className="flex flex-col gap-1 px-0.5">
         <div className="flex items-center gap-1.5 min-w-0">
           <Link
-            href={href(`/product/${product.slug}`)}
+            href={link}
             className={`text-xs sm:text-[13px] text-foreground font-medium leading-snug hover:underline transition-colors min-w-0 ${
               onlySize ? "truncate" : "line-clamp-2"
             }`}

@@ -161,6 +161,7 @@ function AdminTopBar() {
     "/admin/returns/new/": a.returns.add,
     "/admin/returns/edit/": a.returns.edit,
     "/admin/sale/cart/": a.sale.cartTitle,
+    "/admin/sale/edit/": a.sale.editSale,
     "/admin/discounts/new/": a.discounts.add,
     "/admin/discounts/edit/": a.discounts.edit,
     "/admin/discounts/view/": a.discounts.view,

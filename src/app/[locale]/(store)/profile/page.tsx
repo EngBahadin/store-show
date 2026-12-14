@@ -1,37 +1,23 @@
 "use client";
 
-import { Heart, LogOut, MapPin, Package, Phone } from "lucide-react";
+import { ChevronRight, Heart, LogOut, MapPin, Package, Phone } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { CancelOrderButton } from "@/components/commerce/cancel-order-button";
 import { ProductCard } from "@/components/commerce/product-card";
-import { allProducts, getProduct, isLifestylePhoto, productImage } from "@/data/products";
-import { orderPairs, orderTotal, type Order, type OrderStatus } from "@/lib/admin/types";
+import { allProducts } from "@/data/products";
+import { orderPairs, orderTotal, type Order } from "@/lib/admin/types";
 import { useAuth, type AuthUser } from "@/lib/auth/google";
-import type { Locale } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatIraqiPhone, useAccountOrders, useSavedDelivery } from "@/lib/store/checkout";
+import { ORDER_STATUS_CLASS, ORDER_STATUS_LABEL, orderDateLocale } from "@/lib/store/order-status";
 import { useWishlist } from "@/lib/store/wishlist";
 
 type Tab = "favorites" | "orders";
-
-const STATUS_LABEL: Record<OrderStatus, Record<Locale, string>> = {
-  pending: { ku: "چاوەڕوان", ar: "قيد الانتظار", en: "Pending" },
-  confirmed: { ku: "پشتڕاستکراوە", ar: "مؤكد", en: "Confirmed" },
-  shipped: { ku: "نێردراوە", ar: "تم الشحن", en: "Shipped" },
-  delivered: { ku: "گەیشتووە", ar: "تم التسليم", en: "Delivered" },
-  cancelled: { ku: "هەڵوەشێنراوە", ar: "ملغي", en: "Cancelled" },
-};
-
-const STATUS_CLASS: Record<OrderStatus, string> = {
-  pending: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-  confirmed: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
-  shipped: "bg-violet-500/15 text-violet-700 dark:text-violet-400",
-  delivered: "bg-green-500/15 text-green-700 dark:text-green-400",
-  cancelled: "bg-red-500/15 text-red-700 dark:text-red-400",
-};
 
 export default function ProfilePage() {
   const { t, href, locale } = useI18n();
@@ -73,8 +59,12 @@ export default function ProfilePage() {
     );
   }
 
-  // Mounted only on the client (after auth hydrates), so it may read the URL.
-  return <ProfileContent user={user} tr={tr} />;
+  // useSearchParams needs a Suspense boundary in a static export.
+  return (
+    <Suspense fallback={null}>
+      <ProfileContent user={user} tr={tr} />
+    </Suspense>
+  );
 }
 
 function ProfileContent({
@@ -89,8 +79,11 @@ function ProfileContent({
   const { orders, hydrated: ordersHydrated } = useAccountOrders(user.email);
   const { saved } = useSavedDelivery(user.email);
 
+  // From the router: window.location still holds the previous URL while a
+  // client-side navigation renders this page.
+  const searchParams = useSearchParams();
   const [tab, setTab] = useState<Tab>(() =>
-    new URLSearchParams(window.location.search).get("tab") === "orders"
+    searchParams.get("tab") === "orders"
       ? "orders"
       : "favorites",
   );
@@ -203,9 +196,9 @@ function ProfileContent({
           cta={tr("دەستپێکردنی کڕین", "ابدأ التسوق", "Start shopping")}
         />
       ) : (
-        <div className="space-y-4">
+        <div className="rounded-lg border border-border bg-card shadow-xs divide-y divide-border overflow-hidden">
           {orders.map((order) => (
-            <OrderCard key={order.id} order={order} tr={tr} />
+            <OrderRow key={order.id} order={order} email={user.email} tr={tr} />
           ))}
         </div>
       )}
@@ -213,78 +206,56 @@ function ProfileContent({
   );
 }
 
-function OrderCard({
+/** One order on one line: number, date, status, pairs and total, with its actions. */
+function OrderRow({
   order,
+  email,
   tr,
 }: {
   order: Order;
+  email: string;
   tr: (ku: string, ar: string, en: string) => string;
 }) {
-  const { locale, price, size, href } = useI18n();
+  const { locale, price, href } = useI18n();
   const pairs = orderPairs(order);
-  const date = new Date(order.createdAt).toLocaleDateString(
-    locale === "ku" ? "ckb-IQ" : locale === "ar" ? "ar-IQ" : "en-GB",
-    { year: "numeric", month: "short", day: "numeric" },
-  );
+  const date = new Date(order.createdAt).toLocaleDateString(orderDateLocale(locale), {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+  const detailHref = `${href("/profile/order/")}?id=${encodeURIComponent(order.id)}`;
 
   return (
-    <div className="rounded-lg border border-border bg-card shadow-xs overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 bg-secondary/50 border-b border-border">
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-extrabold" dir="ltr">
+    <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 sm:px-5 py-4">
+      <div className="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5">
+        <div className="min-w-0">
+          <p className="text-sm font-extrabold" dir="ltr">
             #{order.number}
-          </span>
-          <span className="text-[11px] text-muted-foreground">{date}</span>
+          </p>
+          <p className="text-[11px] text-muted-foreground">{date}</p>
         </div>
         <span
-          className={`text-[11px] font-bold px-2.5 py-1 rounded-lg ${STATUS_CLASS[order.status]}`}
+          className={`justify-self-end sm:justify-self-center text-[11px] font-bold px-2.5 py-1 rounded-lg ${ORDER_STATUS_CLASS[order.status]}`}
         >
-          {STATUS_LABEL[order.status][locale]}
+          {ORDER_STATUS_LABEL[order.status][locale]}
         </span>
+        <div className="col-span-2 sm:col-span-1 sm:text-end">
+          <p className="text-sm font-extrabold">{price(orderTotal(order))}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {tr(`${pairs} جووت`, `${pairs} زوج`, `${pairs} pair${pairs === 1 ? "" : "s"}`)}
+          </p>
+        </div>
       </div>
 
-      <ul className="divide-y divide-border">
-        {order.items.map((item) => {
-          const p = getProduct(item.slug);
-          return (
-            <li key={`${item.slug}-${item.size}`} className="px-5 py-3 flex items-center gap-3">
-              <Link
-                href={href(`/product/${item.slug}`)}
-                className="relative w-12 h-12 rounded-lg overflow-hidden border border-border bg-white dark:bg-card shrink-0"
-              >
-                {p && (
-                  <Image
-                    src={productImage(p)}
-                    alt={item.name}
-                    fill
-                    sizes="48px"
-                    className={isLifestylePhoto(p) ? "object-cover" : "object-contain p-1"}
-                  />
-                )}
-              </Link>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold truncate">{item.name}</p>
-                <p className="text-[11px] text-muted-foreground">
-                  {size(item.size)} · ×{item.qty}
-                </p>
-              </div>
-              <span className="text-xs font-semibold">{price(item.price * item.qty)}</span>
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-t border-border text-xs">
-        <span className="text-muted-foreground inline-flex items-center gap-1 min-w-0">
-          <MapPin className="w-3 h-3 shrink-0" />
-          <span className="truncate">
-            {[order.location?.city, order.location?.address].filter(Boolean).join(" · ")}
-          </span>
-        </span>
-        <span className="font-extrabold">
-          {tr(`${pairs} جووت`, `${pairs} زوج`, `${pairs} pair${pairs === 1 ? "" : "s"}`)} ·{" "}
-          {price(orderTotal(order))}
-        </span>
+      <div className="flex items-center gap-2 sm:shrink-0">
+        <CancelOrderButton order={order} email={email} className="flex-1 sm:flex-none" />
+        <Link
+          href={detailHref}
+          className="flex-1 sm:flex-none h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
+        >
+          {tr("بینینی وردەکاری", "عرض التفاصيل", "View details")}
+          <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
+        </Link>
       </div>
     </div>
   );

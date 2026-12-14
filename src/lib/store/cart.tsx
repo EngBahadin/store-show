@@ -9,17 +9,29 @@ import {
   type ReactNode,
 } from "react";
 
-import { getProduct } from "@/data/products";
+import { getProduct, type Product } from "@/data/products";
 import { useDiscountPricing, type PriceQuote } from "@/lib/store/discounts";
 import { createPersistedStore, usePersistedStore } from "@/lib/store/persisted";
 import { useCatalogue } from "@/lib/store/seller-store";
 import { deliveryFeeFor, useStoreSettings } from "@/lib/store/store-settings";
 
 export type CartItem = {
+  /** The product, which for a shoe sold as one product per color is also the color variant. */
   slug: string;
   size: number;
+  /** Color id, for products stocked in colors: pairs are counted per size and color. */
+  color?: string;
   qty: number;
 };
+
+/** What tells two cart lines apart: the product, the EU size and the color. */
+export type CartLine = Pick<CartItem, "slug" | "size" | "color">;
+
+export const sameLine = (a: CartLine, b: CartLine) =>
+  a.slug === b.slug && a.size === b.size && (a.color ?? null) === (b.color ?? null);
+
+/** A stable React key for a cart line. */
+export const lineKey = (line: CartLine) => `${line.slug}|${line.size}|${line.color ?? ""}`;
 
 type CartState = {
   items: CartItem[];
@@ -28,13 +40,15 @@ type CartState = {
 
 type CartContextValue = {
   items: CartItem[];
-  add: (slug: string, size: number, qty?: number) => void;
-  remove: (slug: string, size: number) => void;
-  setQty: (slug: string, size: number, qty: number) => void;
+  add: (slug: string, size: number, qty?: number, color?: string) => void;
+  remove: (line: CartLine) => void;
+  setQty: (line: CartLine, qty: number) => void;
   clear: () => void;
   count: number;
   /** One pair of a cart line: its price after any running discount, and the price it replaces. */
   priceOf: (slug: string, size: number) => PriceQuote | null;
+  /** The live product of a cart line (the seller's own products included). */
+  productOf: (slug: string) => Product | undefined;
   subtotal: number;
   deliveryFee: number;
   total: number;
@@ -67,39 +81,36 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // Purely ephemeral — the cart sheet should never reopen itself on reload.
   const [isOpen, setIsOpen] = useState(false);
 
-  const add = useCallback((slug: string, size: number, qty = 1) => {
+  const add = useCallback((slug: string, size: number, qty = 1, color?: string) => {
+    const line: CartLine = { slug, size, ...(color ? { color } : {}) };
     store.update((prev) => {
-      const index = prev.items.findIndex(
-        (i) => i.slug === slug && i.size === size,
-      );
+      const index = prev.items.findIndex((i) => sameLine(i, line));
       if (index > -1) {
         const next = [...prev.items];
         next[index] = { ...next[index], qty: next[index].qty + qty };
         return { ...prev, items: next };
       }
-      return { ...prev, items: [...prev.items, { slug, size, qty }] };
+      return { ...prev, items: [...prev.items, { ...line, qty }] };
     });
     setIsOpen(true);
   }, []);
 
-  const remove = useCallback((slug: string, size: number) => {
+  const remove = useCallback((line: CartLine) => {
     store.update((prev) => ({
       ...prev,
-      items: prev.items.filter((i) => !(i.slug === slug && i.size === size)),
+      items: prev.items.filter((i) => !sameLine(i, line)),
     }));
   }, []);
 
   const setQty = useCallback(
-    (slug: string, size: number, qty: number) => {
+    (line: CartLine, qty: number) => {
       if (qty <= 0) {
-        remove(slug, size);
+        remove(line);
         return;
       }
       store.update((prev) => ({
         ...prev,
-        items: prev.items.map((i) =>
-          i.slug === slug && i.size === size ? { ...i, qty } : i,
-        ),
+        items: prev.items.map((i) => (sameLine(i, line) ? { ...i, qty } : i)),
       }));
     },
     [remove],
@@ -121,12 +132,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // The seller's live prices (not the catalogue file's), less any discount running on the website.
   const { products } = useCatalogue();
   const { quoteOf } = useDiscountPricing("website");
+  const productOf = useCallback(
+    (slug: string) => products.find((p) => p.slug === slug) ?? getProduct(slug),
+    [products],
+  );
   const priceOf = useCallback(
     (slug: string, size: number) => {
-      const product = products.find((p) => p.slug === slug) ?? getProduct(slug);
+      const product = productOf(slug);
       return product ? quoteOf(product, size) : null;
     },
-    [products, quoteOf],
+    [productOf, quoteOf],
   );
 
   const subtotal = useMemo(
@@ -151,6 +166,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       clear,
       count,
       priceOf,
+      productOf,
       subtotal,
       deliveryFee,
       total,
@@ -168,6 +184,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       clear,
       count,
       priceOf,
+      productOf,
       subtotal,
       deliveryFee,
       total,

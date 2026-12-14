@@ -88,8 +88,29 @@ export function createPersistedStore<T extends object>({
     }
   }
 
+  /** Loads what is stored, the first time the browser needs it. */
+  function ensureHydrated() {
+    if (!snapshot.hydrated && typeof window !== "undefined") {
+      snapshot = { value: read(), hydrated: true };
+    }
+  }
+
+  // Another tab (the seller panel, a second storefront tab) wrote this key:
+  // take its value, so stock and prices are never read from a stale copy.
+  let syncing = false;
+  function syncAcrossTabs() {
+    if (syncing || typeof window === "undefined") return;
+    syncing = true;
+    window.addEventListener("storage", (event) => {
+      if (event.key !== key || !snapshot.hydrated) return;
+      snapshot = { value: read(), hydrated: true };
+      emit();
+    });
+  }
+
   return {
     subscribe(listener) {
+      syncAcrossTabs();
       listeners.add(listener);
       // React runs this after the commit that hydrated the markup, which makes
       // it the first safe moment to look at localStorage.
@@ -105,6 +126,9 @@ export function createPersistedStore<T extends object>({
     getServerSnapshot: () => serverSnapshot,
     peek: () => (snapshot.hydrated || typeof window === "undefined" ? snapshot.value : read()),
     update(updater) {
+      // Code outside React (checkout) can write before any component has read
+      // the store: build on what is stored, never on the empty initial value.
+      ensureHydrated();
       const value = updater(snapshot.value);
       if (value === snapshot.value) return;
       snapshot = { value, hydrated: true };

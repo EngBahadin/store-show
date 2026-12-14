@@ -3,6 +3,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
   ChevronsUpDown,
   Info,
   PackagePlus,
@@ -84,6 +85,16 @@ type Draft = {
   /** Color id, for products stocked in colors. */
   color?: string;
 };
+
+/**
+ * Columns of the stock list, shared by its header and every row so they line
+ * up: product, sizes (hidden on small screens) and a fixed-width total.
+ */
+const ROW_GRID =
+  "grid items-center gap-4 grid-cols-[minmax(0,1fr)_6rem] md:grid-cols-[14rem_minmax(0,1fr)_6rem]";
+/** The fixed-width Actions column at the end: Receive stock, then the chevron. */
+const ACTIONS_CELL =
+  "flex w-20 shrink-0 items-center justify-start gap-2 xl:w-48";
 
 const ALL_SIZES = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48];
 const reasons: StockReason[] = [
@@ -449,6 +460,8 @@ function StockAccordion({
   };
 
   const levelOf = (q: number) => (q === 0 ? "out" : q <= LOW_STOCK ? "low" : "ok");
+  /** Slugs of the products whose rows are open. */
+  const [open, setOpen] = useState<string[]>([]);
 
   let body: React.ReactNode;
   if (table.initialLoading) {
@@ -457,14 +470,16 @@ function StockAccordion({
     body = <EmptyRows />;
   } else {
     body = (
-      <Accordion multiple>
+      <Accordion multiple value={open} onValueChange={(v) => setOpen(v as string[])}>
         {rows.map((p) => {
           const colors = colorsOf(p);
+          const isOpen = open.includes(p.slug);
           return (
             <AccordionItem key={p.slug} value={p.slug} className="border-b">
-              <div className="flex items-center gap-2 pe-4 hover:bg-muted/40">
-                <AccordionTrigger className="min-w-0 flex-1 items-center gap-4 rounded-none py-3 ps-4 hover:no-underline">
-                  <span className="flex w-56 shrink-0 items-center gap-3">
+              {/* The trigger's header is stretched so every row shares the same columns. */}
+              <div className="flex items-center gap-4 pe-4 hover:bg-muted/40 *:first:min-w-0 *:first:flex-1">
+                <AccordionTrigger className={cn(ROW_GRID, "rounded-none py-3 ps-4 hover:no-underline **:data-[slot=accordion-trigger-icon]:hidden!")}>
+                  <span className="flex min-w-0 items-center gap-3">
                     <span className="relative size-10 shrink-0 overflow-hidden rounded-lg border bg-muted">
                       <Image
                         src={productImage(p)}
@@ -488,7 +503,7 @@ function StockAccordion({
                       )}
                     </span>
                   </span>
-                  <span className="hidden min-w-0 flex-1 flex-wrap gap-1 md:flex">
+                  <span className="hidden min-w-0 flex-wrap gap-1 md:flex">
                     {p.sizes.map((s) => {
                       const q = qtyOf(p, s);
                       const level = levelOf(q);
@@ -496,7 +511,7 @@ function StockAccordion({
                         <span
                           key={s}
                           className={cn(
-                            "inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[11px] tabular-nums",
+                            "inline-flex h-6 w-[4.5rem] shrink-0 items-center justify-center gap-1 rounded-md border px-1.5 text-[11px] tabular-nums",
                             level === "out" && "slash-soldout bg-muted/40 text-muted-foreground/60",
                             level === "low" && "border-amber-500/50 bg-amber-500/10",
                           )}
@@ -515,29 +530,52 @@ function StockAccordion({
                       );
                     })}
                   </span>
-                  <span className="ms-auto w-16 shrink-0 text-end text-sm font-extrabold tabular-nums">
+                  <span className="text-center text-sm font-extrabold tabular-nums">
                     {totalOf(p)}
                   </span>
                 </AccordionTrigger>
-                {onReceive && (
-                  <Button size="sm" variant="outline" onClick={() => onReceive(p)}>
-                    <PackagePlus data-icon="inline-start" />
-                    <span className="hidden whitespace-nowrap xl:inline">
-                      {a.stock.addStock}
-                    </span>
+                <span className={ACTIONS_CELL}>
+                  {onReceive && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onReceive(p)}
+                      aria-label={a.stock.addStock}
+                    >
+                      <PackagePlus data-icon="inline-start" />
+                      <span className="hidden whitespace-nowrap xl:inline">
+                        {a.stock.addStock}
+                      </span>
+                    </Button>
+                  )}
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={p.name}
+                    aria-expanded={isOpen}
+                    onClick={() =>
+                      setOpen((prev) =>
+                        isOpen ? prev.filter((s) => s !== p.slug) : [...prev, p.slug],
+                      )
+                    }
+                  >
+                    <ChevronDown
+                      className={cn("transition-transform", isOpen && "rotate-180")}
+                    />
                   </Button>
-                )}
+                </span>
               </div>
               <AccordionContent className="bg-muted/20 px-4 pt-3 pb-4">
                 {colors.length > 0 ? (
                   <SizeColorStock
                     product={p}
                     columns={2}
+                    align="end"
                     className="bg-background"
                     onAdjust={onAdjust && ((size, color) => onAdjust(p, size, color))}
                   />
                 ) : (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap justify-end gap-1.5">
                     {p.sizes.map((s) => {
                       const q = qtyOf(p, s);
                       const level = levelOf(q);
@@ -583,35 +621,35 @@ function StockAccordion({
 
   return (
     <div aria-busy={table.loading} className="text-xs">
-      <div className="flex items-center gap-4 border-b bg-muted/40 py-2 ps-4 pe-4 font-semibold text-muted-foreground">
-        <button
-          type="button"
-          onClick={() => sortBy("product")}
-          className={cn(
-            "inline-flex w-56 shrink-0 items-center gap-1 text-start",
-            query.sort?.id === "product" && "text-foreground",
-          )}
-        >
-          {a.stock.product}
-          {sortIcon("product")}
-        </button>
-        <span className="hidden flex-1 md:block">
-          {a.stock.size} · {a.stock.onHand}
-        </span>
-        <button
-          type="button"
-          onClick={() => sortBy("total")}
-          className={cn(
-            "ms-auto inline-flex items-center gap-1",
-            query.sort?.id === "total" && "text-foreground",
-          )}
-        >
-          {a.stock.totalPairs}
-          {sortIcon("total")}
-        </button>
-        {/* Room for the chevron and the Add stock button of each row. */}
-        {onReceive && <span className="w-9 xl:w-28" aria-hidden />}
-        <span className="w-4" aria-hidden />
+      <div className="flex items-center gap-4 border-b bg-muted/40 py-2 pe-4 font-semibold text-muted-foreground">
+        <div className={cn(ROW_GRID, "min-w-0 flex-1 ps-4")}>
+          <button
+            type="button"
+            onClick={() => sortBy("product")}
+            className={cn(
+              "inline-flex items-center gap-1 text-start",
+              query.sort?.id === "product" && "text-foreground",
+            )}
+          >
+            {a.stock.product}
+            {sortIcon("product")}
+          </button>
+          <span className="hidden md:block">
+            {a.stock.size} · {a.stock.onHand}
+          </span>
+          <button
+            type="button"
+            onClick={() => sortBy("total")}
+            className={cn(
+              "inline-flex items-center justify-center gap-1 whitespace-nowrap",
+              query.sort?.id === "total" && "text-foreground",
+            )}
+          >
+            {a.stock.totalPairs}
+            {sortIcon("total")}
+          </button>
+        </div>
+        <span className={cn(ACTIONS_CELL, "whitespace-nowrap")}>{a.common.actions}</span>
       </div>
       <div className={cn("transition-opacity", table.loading && !table.initialLoading && "opacity-60")}>
         {body}

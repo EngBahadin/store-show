@@ -75,6 +75,8 @@ export function coversProduct(d: Discount, p: Product): boolean {
   if (d.scope === "products") return d.products.includes(p.slug);
   if (d.excluded.includes(p.slug)) return false;
   if (d.scope === "all") return true;
+  // Filters with nothing picked match nothing, not the whole store.
+  if (d.brands.length === 0 && d.categories.length === 0 && d.genders.length === 0) return false;
   return (
     (d.brands.length === 0 || d.brands.includes(p.brand)) &&
     (d.categories.length === 0 || d.categories.includes(p.category)) &&

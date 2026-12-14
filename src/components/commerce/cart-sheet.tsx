@@ -10,13 +10,15 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { getProduct, isLifestylePhoto, productImage } from "@/data/products";
+import { isLifestylePhoto, productImage } from "@/data/products";
 import { useStock } from "@/lib/admin/stores";
 import { formatPrice, formatSize } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
-import { useCart } from "@/lib/store/cart";
+import { colorName, colorsOf, colorSwatch } from "@/lib/colors";
+import { lineKey, useCart } from "@/lib/store/cart";
 import { useSeller } from "@/lib/store/seller-store";
 import { useStoreSettings } from "@/lib/store/store-settings";
+import { productPath } from "@/lib/store/variants";
 
 export function CartSheet() {
   const { href, locale, t } = useI18n();
@@ -28,6 +30,7 @@ export function CartSheet() {
     remove,
     clear,
     priceOf,
+    productOf,
     subtotal,
     deliveryFee,
     total,
@@ -132,20 +135,22 @@ export function CartSheet() {
             </div>
           ) : (
             items.map((item) => {
-              const p = getProduct(item.slug);
+              const p = productOf(item.slug);
               if (!p) return null;
-              const live = liveProducts.find((x) => x.slug === p.slug) ?? p;
-              const maxQty = qtyOf(live, item.size);
+              // Pairs on hand of this line's own size and color.
+              const maxQty = qtyOf(p, item.size, item.color);
               const unit = priceOf(item.slug, item.size);
               const itemTotal = (unit?.price ?? p.price) * item.qty;
+              const color = colorsOf(p).find((c) => c.id === item.color);
+              const link = href(productPath(p, liveProducts, item.color) ?? `/product/${p.slug}`);
 
               return (
                 <div
-                  key={`${item.slug}-${item.size}`}
+                  key={lineKey(item)}
                   className="py-4 flex gap-3.5 items-start"
                 >
                   <Link
-                    href={href(`/product/${p.slug}`)}
+                    href={link}
                     onClick={() => setIsOpen(false)}
                     className="relative w-16 h-16 rounded-lg overflow-hidden border border-border/80 bg-white dark:bg-card shrink-0 shadow-xs"
                   >
@@ -164,18 +169,32 @@ export function CartSheet() {
 
                   <div className="flex-1 min-w-0">
                     <Link
-                      href={href(`/product/${p.slug}`)}
+                      href={link}
                       onClick={() => setIsOpen(false)}
                       className="text-xs font-bold text-foreground hover:underline truncate block"
                     >
                       {p.name}
                     </Link>
 
-                    <div className="text-[11px] text-muted-foreground mt-0.5">
-                      {locale === "ku" ? "قەبارە" : locale === "ar" ? "المقاس" : "Size"}:{" "}
-                      <span className="text-foreground font-semibold">
-                        {formatSize(item.size)}
+                    <div className="text-[11px] text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                      <span>
+                        {t("product.size")}:{" "}
+                        <span className="text-foreground font-semibold">
+                          {formatSize(item.size)}
+                        </span>
                       </span>
+                      {color && (
+                        <span className="inline-flex items-center gap-1">
+                          <span
+                            aria-hidden="true"
+                            className="size-2.5 rounded-full border border-black/20 dark:border-white/30"
+                            style={{ background: colorSwatch(color) }}
+                          />
+                          <span className="text-foreground font-semibold">
+                            {colorName(color, locale)}
+                          </span>
+                        </span>
+                      )}
                     </div>
 
                     <div className="text-xs font-bold text-foreground mt-1">
@@ -197,7 +216,7 @@ export function CartSheet() {
                     <div className="flex items-center gap-2 mt-2">
                       <div className="flex items-center border border-border rounded-md bg-secondary">
                         <button
-                          onClick={() => setQty(item.slug, item.size, item.qty - 1)}
+                          onClick={() => setQty(item, item.qty - 1)}
                           className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
                         >
                           <Minus className="w-3 h-3" />
@@ -207,7 +226,7 @@ export function CartSheet() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => setQty(item.slug, item.size, item.qty + 1)}
+                          onClick={() => setQty(item, Math.min(maxQty, item.qty + 1))}
                           disabled={item.qty >= maxQty}
                           aria-label={t("cart.increase")}
                           className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -217,7 +236,7 @@ export function CartSheet() {
                       </div>
 
                       <button
-                        onClick={() => remove(item.slug, item.size)}
+                        onClick={() => remove(item)}
                         className="text-muted-foreground hover:text-[#E01B24] p-1 transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

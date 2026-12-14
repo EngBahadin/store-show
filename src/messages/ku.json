@@ -136,7 +136,10 @@
     "pickSizeHint": "قەبارەیەکی ئەوروپی هەڵبژێرە بۆ دیاریکردنی بڕ و زیادکردن بۆ سەبەتە",
     "lowStockLabel": "بڕی کەم",
     "quantityForSize": "بڕ (EU {size})",
-    "maxStockToast": "تەنها {count} جووت لە قەبارەی EU {size} بەردەستە"
+    "maxStockToast": "تەنها {count} جووت لە قەبارەی EU {size} بەردەستە",
+    "color": "ڕەنگ",
+    "colorCount": "{count} ڕەنگ",
+    "colorSoldOut": "ئەم ڕەنگە فرۆشراوە"
   },
   "cart": {
     "title": "سەبەتەکەت",

@@ -17,12 +17,15 @@ export function SizeColorStock({
   product,
   onAdjust,
   columns = 1,
+  align = "start",
   className,
 }: {
   product: Product;
   onAdjust?: (size: number, colorId: string) => void;
   /** 2 lays the sizes out in two columns on wide screens, to keep long lists short. */
   columns?: 1 | 2;
+  /** "end" pushes each size's color chips to the end of its line. */
+  align?: "start" | "end";
   className?: string;
 }) {
   const { a, locale, size: fmtSize } = useAdminI18n();
@@ -60,7 +63,12 @@ export function SizeColorStock({
                 {total} {a.common.pairs}
               </span>
             </div>
-            <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+            <div
+              className={cn(
+                "flex min-w-0 flex-1 flex-wrap gap-1",
+                align === "end" && "justify-end",
+              )}
+            >
               {colors.map((c) => {
                 const n = qtyOf(product, size, c.id);
                 const label = `EU ${fmtSize(size)} · ${colorName(c, locale)} · ${n}`;

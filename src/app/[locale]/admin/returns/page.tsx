@@ -22,7 +22,7 @@ import {
   SearchInput,
   StatusBadge,
 } from "@/components/admin/ui";
-import { ColorDot } from "@/components/admin/color-picker";
+import { ExchangeLines } from "@/components/admin/exchange-pair";
 import { DataTable, type Column } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,7 +54,7 @@ const kinds: ReturnKind[] = ["return", "exchange"];
 
 export default function ReturnsPage() {
   const router = useRouter();
-  const { a, locale, href, price, size: fmtSize } = useAdminI18n();
+  const { a, locale, href, price } = useAdminI18n();
   const { can } = useSession();
   const returns = useReturns();
   const { items: orders } = useOrders();
@@ -82,7 +82,7 @@ export default function ReturnsPage() {
         searchText: (r) => {
           const order = orderById.get(r.orderId);
           const customer = order && customerById.get(order.customerId);
-          return `#${order?.number ?? ""} ${customer?.name ?? ""} ${r.slug}`;
+          return `#${order?.number ?? ""} ${customer?.name ?? ""} ${r.slug} ${r.newSlug ?? ""} ${r.newName ?? ""}`;
         },
         filters: {
           status: (r, value) => r.status === value,
@@ -150,25 +150,20 @@ export default function ReturnsPage() {
       label: a.returns.product,
       sortable: true,
       cell: (r) => (
-        <div className="min-w-[140px]">
-          <div className="font-semibold truncate max-w-[200px]">
-            {nameOf(r.slug)}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-1 text-[10px] text-muted-foreground tabular-nums">
-            {r.color && <ColorDot color={r.color} className="size-2.5" />}
-            {a.returns.size} {fmtSize(r.size)}
-            {r.type === "exchange" && r.newSize != null && (
-              <>
-                {" → "}
-                {r.newColor && r.newColor.id !== r.color?.id && (
-                  <ColorDot color={r.newColor} className="size-2.5" />
-                )}
-                <span className="font-bold text-foreground">
-                  {fmtSize(r.newSize)}
-                </span>
-              </>
-            )}
-          </div>
+        <div className="min-w-[160px]">
+          <ExchangeLines
+            from={{ slug: r.slug, name: nameOf(r.slug), size: r.size, color: r.color }}
+            to={
+              r.type === "exchange" && r.newSize != null
+                ? {
+                    slug: r.newSlug ?? r.slug,
+                    name: r.newName ?? nameOf(r.newSlug ?? r.slug),
+                    size: r.newSize,
+                    color: r.newColor,
+                  }
+                : undefined
+            }
+          />
         </div>
       ),
     },
@@ -197,7 +192,11 @@ export default function ReturnsPage() {
       hideBelow: "sm",
       cell: (r) => (
         <span className="tabular-nums whitespace-nowrap">
-          {r.type === "return" ? price(r.refund) : "—"}
+          {r.type === "return"
+            ? price(r.refund)
+            : r.priceDiff
+              ? `${r.priceDiff > 0 ? "+" : "−"}${price(Math.abs(r.priceDiff))}`
+              : "—"}
         </span>
       ),
     },

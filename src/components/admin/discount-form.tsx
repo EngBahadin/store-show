@@ -26,10 +26,21 @@ import {
 } from "@/components/admin/ui";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { GENDERS, productImage, type Gender, type Product } from "@/data/products";
+import {
+  GENDERS,
+  productImage,
+  type Gender,
+  type Product,
+} from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { logActivity, useSession, useStock } from "@/lib/admin/stores";
 import { newId } from "@/lib/admin/types";
@@ -90,16 +101,25 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
   const [note, setNote] = useState(discount?.note ?? "");
   const [kind, setKind] = useState<DiscountKind>(discount?.kind ?? "percent");
   const [value, setValue] = useState(discount?.value ?? 10);
-  const [scope, setScope] = useState<DiscountScope>(discount?.scope ?? "filters");
+  const [scope, setScope] = useState<DiscountScope>(
+    discount?.scope ?? "products",
+  );
   const [brandIds, setBrandIds] = useState<string[]>(discount?.brands ?? []);
-  const [categoryIds, setCategoryIds] = useState<string[]>(discount?.categories ?? []);
+  const [categoryIds, setCategoryIds] = useState<string[]>(
+    discount?.categories ?? [],
+  );
   const [genders, setGenders] = useState<Gender[]>(discount?.genders ?? []);
   const [picked, setPicked] = useState<string[]>(discount?.products ?? []);
-  const [sizes, setSizes] = useState<number[]>(discount?.sizes ?? []);
   const [excluded, setExcluded] = useState<string[]>(discount?.excluded ?? []);
-  const [channels, setChannels] = useState<DiscountChannel[]>(discount?.channels ?? [...DISCOUNT_CHANNELS]);
-  const [startsAt, setStartsAt] = useState(() => toLocalInput(discount?.startsAt ?? null));
-  const [endsAt, setEndsAt] = useState(() => toLocalInput(discount?.endsAt ?? null));
+  const [channels, setChannels] = useState<DiscountChannel[]>(
+    discount?.channels ?? [...DISCOUNT_CHANNELS],
+  );
+  const [startsAt, setStartsAt] = useState(() =>
+    toLocalInput(discount?.startsAt ?? null),
+  );
+  const [endsAt, setEndsAt] = useState(() =>
+    toLocalInput(discount?.endsAt ?? null),
+  );
   const [enabled, setEnabled] = useState(discount?.enabled ?? true);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -119,7 +139,8 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
       categories: scope === "filters" ? categoryIds : [],
       genders: scope === "filters" ? genders : [],
       products: scope === "products" ? picked : [],
-      sizes,
+      // Sizes are no longer picked in the form: a discount covers every size.
+      sizes: [],
       excluded: scope === "products" ? [] : excluded,
       channels,
       startsAt: fromLocalInput(startsAt),
@@ -128,22 +149,31 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
       createdAt: discount?.createdAt ?? "",
       updatedAt: discount?.updatedAt ?? "",
     }),
-    [discount, name, note, kind, value, scope, brandIds, categoryIds, genders, picked, sizes, excluded, channels, startsAt, endsAt, enabled],
-  );
-
-  // Every EU size in the catalogue, for the size chips.
-  const sizeOptions = useMemo(
-    () =>
-      [...new Set(products.flatMap((p) => p.sizes))]
-        .sort((x, y) => x - y)
-        .map((s) => ({ value: s, label: fmtSize(s) })),
-    [products, fmtSize],
+    [
+      discount,
+      name,
+      note,
+      kind,
+      value,
+      scope,
+      brandIds,
+      categoryIds,
+      genders,
+      picked,
+      excluded,
+      channels,
+      startsAt,
+      endsAt,
+      enabled,
+    ],
   );
 
   /** Products the rules match before exclusions: the ones worth offering to leave out. */
   const excludable = useMemo(() => {
     const open = { ...draft, excluded: [] };
-    return products.filter((p) => coversProduct(open, p) || excluded.includes(p.slug));
+    return products.filter(
+      (p) => coversProduct(open, p) || excluded.includes(p.slug),
+    );
   }, [products, draft, excluded]);
 
   const covered = useMemo(
@@ -154,7 +184,8 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
     [products, draft],
   );
   const coveredPairs = covered.reduce(
-    (sum, row) => sum + row.sizes.reduce((n, s) => n + qtyOf(row.product, s), 0),
+    (sum, row) =>
+      sum + row.sizes.reduce((n, s) => n + qtyOf(row.product, s), 0),
     0,
   );
 
@@ -173,14 +204,24 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
   const status = discountStatus(draft, now);
 
   const listHref = href("/admin/discounts/");
-  const viewHref = (discountId: string) => `${href("/admin/discounts/view/")}?id=${encodeURIComponent(discountId)}`;
+  const viewHref = (discountId: string) =>
+    `${href("/admin/discounts/view/")}?id=${encodeURIComponent(discountId)}`;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return void toast.error(a.discounts.needName);
     if (!(value > 0)) return void toast.error(a.discounts.needValue);
-    if (kind === "percent" && (value < 1 || value > 99)) return void toast.error(a.discounts.percentRange);
-    if (scope === "products" && picked.length === 0) return void toast.error(a.discounts.needProducts);
+    if (kind === "percent" && (value < 1 || value > 99))
+      return void toast.error(a.discounts.percentRange);
+    if (scope === "products" && picked.length === 0)
+      return void toast.error(a.discounts.needProducts);
+    if (
+      scope === "filters" &&
+      brandIds.length === 0 &&
+      categoryIds.length === 0 &&
+      genders.length === 0
+    )
+      return void toast.error(a.discounts.needFilters);
     if (channels.length === 0) return void toast.error(a.discounts.needChannel);
     if (draft.startsAt && draft.endsAt && draft.endsAt <= draft.startsAt) {
       return void toast.error(a.discounts.badDates);
@@ -201,19 +242,31 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
         action: "update",
         target: saved.name,
         targetId: saved.id,
-        ...(discount.name !== saved.name && { from: discount.name, to: saved.name }),
+        ...(discount.name !== saved.name && {
+          from: discount.name,
+          to: saved.name,
+        }),
       });
       toast.success(a.common.saved);
     } else {
       create(saved);
-      logActivity({ module: "discounts", action: "create", target: saved.name, targetId: saved.id });
+      logActivity({
+        module: "discounts",
+        action: "create",
+        target: saved.name,
+        targetId: saved.id,
+      });
       toast.success(a.common.created);
     }
     router.push(viewHref(saved.id));
   };
 
   const valueLabel =
-    kind === "percent" ? a.discounts.percentValue : kind === "amount" ? a.discounts.amountValue : a.discounts.fixedValue;
+    kind === "percent"
+      ? a.discounts.percentValue
+      : kind === "amount"
+        ? a.discounts.amountValue
+        : a.discounts.fixedValue;
 
   return (
     <>
@@ -228,7 +281,9 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
           </Link>
           <PageHeader
             title={isEditing ? a.discounts.edit : a.discounts.add}
-            subtitle={isEditing ? a.discounts.editSubtitle : a.discounts.newSubtitle}
+            subtitle={
+              isEditing ? a.discounts.editSubtitle : a.discounts.newSubtitle
+            }
             actions={
               <>
                 {discount && (
@@ -242,7 +297,11 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                     {a.discounts.view}
                   </Button>
                 )}
-                <Button type="button" variant="outline" onClick={() => router.push(listHref)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => router.push(listHref)}
+                >
                   {a.common.cancel}
                 </Button>
                 {discount && can("discounts", "delete") && (
@@ -256,7 +315,9 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                     {a.common.delete}
                   </Button>
                 )}
-                <Button type="submit">{isEditing ? a.discounts.save : a.discounts.create}</Button>
+                <Button type="submit">
+                  {isEditing ? a.discounts.save : a.discounts.create}
+                </Button>
               </>
             }
           />
@@ -278,7 +339,11 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                   placeholder={a.discounts.namePlaceholder}
                   hint={a.discounts.nameHint}
                 />
-                <TextArea label={`${a.discounts.note} (${a.common.optional})`} value={note} onChange={setNote} />
+                <TextArea
+                  label={`${a.discounts.note} (${a.common.optional})`}
+                  value={note}
+                  onChange={setNote}
+                />
               </CardContent>
             </Card>
 
@@ -295,12 +360,15 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                   onChange={(next) => {
                     setKind(next);
                     // A percentage of 50000 makes no sense, nor an amount of 15: start over.
-                    if ((next === "percent") !== (kind === "percent")) setValue(next === "percent" ? 10 : 5000);
+                    if ((next === "percent") !== (kind === "percent"))
+                      setValue(next === "percent" ? 10 : 5000);
                   }}
-                  options={(["percent", "amount", "fixed"] as const).map((k) => ({
-                    value: k,
-                    label: a.discounts.kinds[k],
-                  }))}
+                  options={(["percent", "amount", "fixed"] as const).map(
+                    (k) => ({
+                      value: k,
+                      label: a.discounts.kinds[k],
+                    }),
+                  )}
                 />
                 <div className="max-w-xs">
                   <NumberInput
@@ -319,14 +387,24 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
             <Card>
               <CardHeader>
                 <CardTitle>{a.discounts.appliesTo}</CardTitle>
-                <CardDescription>{a.discounts.scopeHints[scope]}</CardDescription>
+                <CardDescription>
+                  {a.discounts.scopeHints[scope]}
+                </CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
                 <ChoicePills
                   label={a.discounts.appliesTo}
                   value={scope}
                   onChange={setScope}
-                  options={(["all", "filters", "products"] as const).map((s) => ({
+                  // "Whole store" is no longer offered; it stays only on an
+                  // older discount that was saved with it, until changed.
+                  options={(
+                    [
+                      ...(discount?.scope === "all" ? (["all"] as const) : []),
+                      "filters",
+                      "products",
+                    ] as const
+                  ).map((s) => ({
                     value: s,
                     label: a.discounts.scopes[s],
                   }))}
@@ -336,19 +414,28 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                   <div className="space-y-4 rounded-lg border bg-muted/20 p-4">
                     <ChipMultiSelect
                       label={a.discounts.brands}
-                      options={brands.map((b) => ({ value: b.id as string, label: b.name }))}
+                      options={brands.map((b) => ({
+                        value: b.id as string,
+                        label: b.name,
+                      }))}
                       value={brandIds}
                       onChange={setBrandIds}
                     />
                     <ChipMultiSelect
                       label={a.discounts.categories}
-                      options={categories.map((c) => ({ value: c.id as string, label: c.label[locale] }))}
+                      options={categories.map((c) => ({
+                        value: c.id as string,
+                        label: c.label[locale],
+                      }))}
                       value={categoryIds}
                       onChange={setCategoryIds}
                     />
                     <ChipMultiSelect
                       label={a.discounts.genders}
-                      options={GENDERS.map((g) => ({ value: g, label: a.products.genders[g] }))}
+                      options={GENDERS.map((g) => ({
+                        value: g,
+                        label: a.products.genders[g],
+                      }))}
                       value={genders}
                       onChange={setGenders}
                     />
@@ -357,24 +444,20 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
 
                 {scope === "products" && (
                   <Field label={a.discounts.products} required>
-                    <ProductPicker products={products} value={picked} onChange={setPicked} />
+                    <ProductPicker
+                      products={products}
+                      value={picked}
+                      onChange={setPicked}
+                    />
                   </Field>
                 )}
 
-                <div className="border-t pt-4">
-                  <ChipMultiSelect
-                    label={a.discounts.sizes}
-                    options={sizeOptions}
-                    value={sizes}
-                    onChange={setSizes}
-                    anyLabel={a.discounts.allSizes}
-                  />
-                  <p className="mt-1.5 text-xs text-muted-foreground">{a.discounts.sizesHint}</p>
-                </div>
-
                 {scope !== "products" && (
                   <div className="border-t pt-4">
-                    <Field label={`${a.discounts.excluded} (${a.common.optional})`} hint={a.discounts.excludedHint}>
+                    <Field
+                      label={`${a.discounts.excluded} (${a.common.optional})`}
+                      hint={a.discounts.excludedHint}
+                    >
                       <ProductPicker
                         products={excludable}
                         value={excluded}
@@ -415,13 +498,21 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                           checked={checked}
                           onCheckedChange={(on) =>
                             setChannels((prev) =>
-                              on ? DISCOUNT_CHANNELS.filter((x) => x === c || prev.includes(x)) : prev.filter((x) => x !== c),
+                              on
+                                ? DISCOUNT_CHANNELS.filter(
+                                    (x) => x === c || prev.includes(x),
+                                  )
+                                : prev.filter((x) => x !== c),
                             )
                           }
                         />
                         <span className="min-w-0">
-                          <span className="block text-sm font-medium">{a.discounts.channelNames[c]}</span>
-                          <span className="block text-xs text-muted-foreground">{a.discounts.channelHints[c]}</span>
+                          <span className="block text-sm font-medium">
+                            {a.discounts.channelNames[c]}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {a.discounts.channelHints[c]}
+                          </span>
                         </span>
                       </label>
                     );
@@ -442,7 +533,11 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                     hint={a.discounts.endHint}
                     value={endsAt}
                     onChange={setEndsAt}
-                    invalid={Boolean(draft.startsAt && draft.endsAt && draft.endsAt <= draft.startsAt)}
+                    invalid={Boolean(
+                      draft.startsAt &&
+                      draft.endsAt &&
+                      draft.endsAt <= draft.startsAt,
+                    )}
                   />
                 </div>
 
@@ -467,17 +562,29 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <DiscountStatusBadge status={status} />
                   <DiscountValueBadge discount={{ kind, value }} />
-                  {name.trim() && <span className="truncate text-sm font-semibold">{name.trim()}</span>}
+                  {name.trim() && (
+                    <span className="truncate text-sm font-semibold">
+                      {name.trim()}
+                    </span>
+                  )}
                 </div>
 
                 <dl className="grid grid-cols-2 gap-3">
                   <div className="rounded-lg border p-3">
-                    <dt className="text-[11px] text-muted-foreground">{a.discounts.coveredProducts}</dt>
-                    <dd className="text-xl font-bold tabular-nums">{covered.length}</dd>
+                    <dt className="text-[11px] text-muted-foreground">
+                      {a.discounts.coveredProducts}
+                    </dt>
+                    <dd className="text-xl font-bold tabular-nums">
+                      {covered.length}
+                    </dd>
                   </div>
                   <div className="rounded-lg border p-3">
-                    <dt className="text-[11px] text-muted-foreground">{a.discounts.coveredPairs}</dt>
-                    <dd className="text-xl font-bold tabular-nums">{coveredPairs}</dd>
+                    <dt className="text-[11px] text-muted-foreground">
+                      {a.discounts.coveredPairs}
+                    </dt>
+                    <dd className="text-xl font-bold tabular-nums">
+                      {coveredPairs}
+                    </dd>
                   </div>
                 </dl>
 
@@ -485,7 +592,10 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                   <Alert className="border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200">
                     <TriangleAlert />
                     <AlertDescription className="text-xs text-current">
-                      {a.discounts.overlap.replace("{count}", String(overlapping))}
+                      {a.discounts.overlap.replace(
+                        "{count}",
+                        String(overlapping),
+                      )}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -493,23 +603,36 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                 {covered.length === 0 ? (
                   <Alert>
                     <Info />
-                    <AlertDescription className="text-xs">{a.discounts.nothingCovered}</AlertDescription>
+                    <AlertDescription className="text-xs">
+                      {a.discounts.nothingCovered}
+                    </AlertDescription>
                   </Alert>
                 ) : (
                   <ul className="divide-y rounded-lg border">
-                    {covered.slice(0, PREVIEW_ROWS).map(({ product, sizes: onSizes }) => (
-                      <PreviewRow
-                        key={product.slug}
-                        product={product}
-                        sale={applyDiscount({ kind, value }, product.price)}
-                        sizes={onSizes.length === product.sizes.length ? null : onSizes}
-                        price={price}
-                        sizeLabel={(list) => sizesText(list, fmtSize, a.discounts.sizesList)}
-                      />
-                    ))}
+                    {covered
+                      .slice(0, PREVIEW_ROWS)
+                      .map(({ product, sizes: onSizes }) => (
+                        <PreviewRow
+                          key={product.slug}
+                          product={product}
+                          sale={applyDiscount({ kind, value }, product.price)}
+                          sizes={
+                            onSizes.length === product.sizes.length
+                              ? null
+                              : onSizes
+                          }
+                          price={price}
+                          sizeLabel={(list) =>
+                            sizesText(list, fmtSize, a.discounts.sizesList)
+                          }
+                        />
+                      ))}
                     {covered.length > PREVIEW_ROWS && (
                       <li className="px-3 py-2 text-center text-xs text-muted-foreground">
-                        {a.discounts.moreProducts.replace("{count}", String(covered.length - PREVIEW_ROWS))}
+                        {a.discounts.moreProducts.replace(
+                          "{count}",
+                          String(covered.length - PREVIEW_ROWS),
+                        )}
                       </li>
                     )}
                   </ul>
@@ -528,7 +651,12 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
           body={a.discounts.deleteBody}
           onConfirm={() => {
             remove(discount.id);
-            logActivity({ module: "discounts", action: "delete", target: discount.name, targetId: discount.id });
+            logActivity({
+              module: "discounts",
+              action: "delete",
+              target: discount.name,
+              targetId: discount.id,
+            });
             toast.success(a.common.deleted);
             router.push(listHref);
           }}
@@ -556,12 +684,23 @@ function PreviewRow({
   return (
     <li className="flex items-center gap-3 px-3 py-2">
       <span className="relative size-10 shrink-0 overflow-hidden rounded-md border bg-white dark:bg-card">
-        <Image src={productImage(product)} alt="" fill sizes="40px" className="object-contain p-0.5" />
+        <Image
+          src={productImage(product)}
+          alt=""
+          fill
+          sizes="40px"
+          className="object-contain p-0.5"
+        />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-semibold">{product.name}</span>
+        <span className="block truncate text-xs font-semibold">
+          {product.name}
+        </span>
         {sizes && (
-          <span className="block truncate text-[11px] text-muted-foreground" dir="ltr">
+          <span
+            className="block truncate text-[11px] text-muted-foreground"
+            dir="ltr"
+          >
             {sizeLabel(sizes)}
           </span>
         )}
@@ -571,9 +710,13 @@ function PreviewRow({
           <span className="text-xs text-muted-foreground">—</span>
         ) : (
           <>
-            <span className="block text-xs font-bold text-destructive">{price(sale)}</span>
+            <span className="block text-xs font-bold text-destructive">
+              {price(sale)}
+            </span>
             {sale < product.price && (
-              <span className="block text-[10px] text-muted-foreground line-through">{price(product.price)}</span>
+              <span className="block text-[10px] text-muted-foreground line-through">
+                {price(product.price)}
+              </span>
             )}
           </>
         )}

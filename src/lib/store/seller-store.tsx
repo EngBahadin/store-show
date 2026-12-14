@@ -11,6 +11,7 @@ import {
 import {
   catalogueDate,
   FRESHNESS_WINDOW_DAYS,
+  lastUpdated,
   products as initialProducts,
   type Product,
 } from "@/data/products";
@@ -76,14 +77,7 @@ export function SellerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateProduct = useCallback(
-    (slug: string, updates: Partial<Product>) => {
-      store.update((prev) => ({
-        ...prev,
-        products: prev.products.map((p) =>
-          p.slug === slug ? { ...p, ...updates } : p,
-        ),
-      }));
-    },
+    (slug: string, updates: Partial<Product>) => updateCatalogueProduct(slug, updates),
     [],
   );
 
@@ -158,7 +152,7 @@ export function SellerProvider({ children }: { children: ReactNode }) {
 
   const staleCount = useMemo(() => {
     const cutoff = now - FRESHNESS_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-    return products.filter((p) => new Date(p.addedAt).getTime() <= cutoff)
+    return products.filter((p) => new Date(lastUpdated(p)).getTime() <= cutoff)
       .length;
   }, [products, now]);
 
@@ -215,7 +209,15 @@ export function useSeller() {
 
 /** The live catalogue (with the seller's edits), read outside React: checkout, the register. */
 export function getCatalogue(): Product[] {
-  return store.getSnapshot().value.products;
+  return store.peek().products;
+}
+
+/** Changes one product of the live catalogue, from inside or outside React. */
+export function updateCatalogueProduct(slug: string, updates: Partial<Product>) {
+  store.update((prev) => ({
+    ...prev,
+    products: prev.products.map((p) => (p.slug === slug ? { ...p, ...updates } : p)),
+  }));
 }
 
 /** The live catalogue for components that sit above <SellerProvider> (the cart). */

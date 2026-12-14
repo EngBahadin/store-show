@@ -64,6 +64,8 @@ export type Product = {
   rating: number; // 0-5
   reviews: number;
   addedAt: string; // ISO date for "newest" sorting
+  /** ISO date the seller last saved the product from the admin; missing = never since it was added. */
+  updatedAt?: string;
   popularity: number; // for "popular" sorting
   featured?: boolean;
   videoUrl?: string; // Optional video clip link
@@ -933,6 +935,11 @@ export const catalogueDate: string = products.reduce(
 const FRESHNESS_CUTOFF =
   new Date(catalogueDate).getTime() -
   FRESHNESS_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+
+/** When the listing was last touched by the seller: its last save, or when it was added. */
+export function lastUpdated(product: Pick<Product, "addedAt" | "updatedAt">): string {
+  return product.updatedAt ?? product.addedAt;
+}
 
 /** Added within the freshness window — drives the "New" badge. */
 export function isNewArrival(product: Pick<Product, "addedAt">): boolean {

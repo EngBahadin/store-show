@@ -53,8 +53,8 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group";
 import {
+  ColorTag,
   ProductColorSelect,
-  ProductColorsField,
 } from "@/components/admin/color-picker";
 import { ComboboxField } from "@/components/admin/combobox";
 import { ProductNameField } from "@/components/admin/product-name-field";
@@ -71,6 +71,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   GENDERS,
+  productImage,
   products as catalogue,
   resolveProductImageSrc,
   type BrandId,
@@ -82,15 +83,19 @@ import {
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { compressImageFile } from "@/lib/admin/image";
 import {
+  colorSizeRows,
   rowsForColors,
+  rowsFromColorSizes,
   useProductActions,
   type SizeRow,
 } from "@/lib/admin/product-actions";
 import { logActivity, useSession } from "@/lib/admin/stores";
+import { colorName, colorsOf } from "@/lib/colors";
 import { discountPercent, toLatinDigits } from "@/lib/format";
 import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
+import { sameShoe, variantsOf, type Variant } from "@/lib/store/variants";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_SIZES = [38, 39, 40, 41, 42, 43, 44];
@@ -103,8 +108,11 @@ function onlyDigits(input: string) {
 
 export function ProductForm({
   productToEdit,
+  initialColor,
 }: {
   productToEdit?: Product | null;
+  /** For a product stocked in several colors: the color to open on (`?color=`). */
+  initialColor?: string | null;
 }) {
   const router = useRouter();
   const { a, locale, href } = useAdminI18n();
@@ -125,30 +133,57 @@ export function ProductForm({
   const [compareAt, setCompareAt] = useState(
     productToEdit?.compareAt ? String(productToEdit.compareAt) : "",
   );
-  // Each size with its own pair count.
-  const [sizeRows, setSizeRows] = useState<SizeRow[]>(() =>
-    productToEdit
-      ? rowsOf(productToEdit)
-      : DEFAULT_SIZES.map((size) => ({ size, pairs: 1 })),
-  );
-  // Colors the product is stocked in; each size row then counts pairs per color.
+  // The color the product comes in (one per product); the pairs stay with it if it changes.
   const [colors, setColors] = useState<ProductColor[]>(
     productToEdit?.colors ?? [],
   );
-  const changeColors = (next: ProductColor[]) => {
-    setSizeRows((rows) => rowsForColors(rows, colors, next));
-    setColors(next);
-  };
-  /** One color per product: the pairs already counted move to the new color. */
-  const changeColor = (next: ProductColor | null) => {
-    const after = next ? [next] : [];
-    setSizeRows((rows) =>
-      rowsForColors(rowsForColors(rows, colors, []), [], after),
-    );
-    setColors(after);
-  };
-  // Products saved before one-color-per-product keep their color list editor.
+  const changeColor = (next: ProductColor | null) =>
+    setColors(next ? [next] : []);
+  // Products saved before one-color-per-product carry several colors: their
+  // stock is edited one color at a time, picked in "Colors of this shoe".
   const multiColor = colors.length > 1;
+  // Each size with its own pair count (the size editor is the same with or without a color).
+  const [sizeRows, setSizeRows] = useState<SizeRow[]>(() =>
+    productToEdit
+      ? rowsOf(productToEdit).map(({ size, pairs }) => ({ size, pairs }))
+      : DEFAULT_SIZES.map((size) => ({ size, pairs: 1 })),
+  );
+  // Several colors: each color's own sizes and pairs.
+  const [colorSizes, setColorSizes] = useState<Record<string, SizeRow[]>>(
+    () => {
+      if (!productToEdit || !multiColor) return {};
+      const rows = rowsOf(productToEdit);
+      return Object.fromEntries(
+        colors.map((c) => [c.id, colorSizeRows(rows, c.id)]),
+      );
+    },
+  );
+  const [activeColorId, setActiveColorId] = useState(
+    () =>
+      colors.find((c) => c.id === initialColor)?.id ?? colors[0]?.id ?? "",
+  );
+  const activeColor = colors.find((c) => c.id === activeColorId) ?? null;
+  const editorRows = multiColor
+    ? (colorSizes[activeColorId] ?? [])
+    : sizeRows;
+  const setEditorRows = (next: SizeRow[]) =>
+    multiColor
+      ? setColorSizes((prev) => ({ ...prev, [activeColorId]: next }))
+      : setSizeRows(next);
+  /** Several colors: replaces the picked color with another; its sizes and pairs move with it. */
+  const replaceActiveColor = (next: ProductColor | null) => {
+    if (!next || next.id === activeColorId) return;
+    if (colors.some((c) => c.id === next.id)) {
+      toast.error(`${colorName(next, locale)}: ${a.colors.alreadyAdded}`);
+      return;
+    }
+    setColors((prev) => prev.map((c) => (c.id === activeColorId ? next : c)));
+    setColorSizes((prev) => {
+      const { [activeColorId]: moved = [], ...rest } = prev;
+      return { ...rest, [next.id]: moved };
+    });
+    setActiveColorId(next.id);
+  };
   const [gender, setGender] = useState<Gender>(productToEdit?.gender ?? "men");
   // A new product starts with no brand or category: the admin picks them.
   const [category, setCategory] = useState<CategoryId>(
@@ -180,13 +215,37 @@ export function ProductForm({
     setFeatured(Boolean(source.featured));
   };
 
+  // The storefront shows products of the same shoe as its colors (lib/store/variants).
   const sameName = (p: Product) =>
-    p.name.trim().toLowerCase() === name.trim().toLowerCase() &&
-    p.slug !== productToEdit?.slug;
+    sameShoe(p, { name }) && p.slug !== productToEdit?.slug;
   // Colors this shoe already exists in, as other products with the same name.
   const takenColors = name.trim()
     ? products.filter(sameName).flatMap((p) => (p.colors ?? []).map((c) => c.id))
     : [];
+  // Editing: every color this shoe comes in, so the seller sees them all and picks one.
+  // This product shows with its colors as changed in the form, not as saved.
+  const shoeColors = productToEdit
+    ? variantsOf(
+        { ...productToEdit, colors },
+        products.map((p) =>
+          p.slug === productToEdit.slug ? { ...p, colors } : p,
+        ),
+      )
+    : [];
+  const pickShoeColor = (variant: Variant) => {
+    if (!productToEdit) return;
+    if (variant.product.slug === productToEdit.slug) {
+      if (multiColor && variant.color) setActiveColorId(variant.color.id);
+      return;
+    }
+    // Another product of the same shoe: open it, with its own photos and stock.
+    const color = variant.color && colorsOf(variant.product).length > 1
+      ? `&color=${encodeURIComponent(variant.color.id)}`
+      : "";
+    router.push(
+      `${href("/admin/products/edit/")}?slug=${encodeURIComponent(variant.product.slug)}${color}`,
+    );
+  };
 
   // 1 main image (required) + 4 optional images. A new product starts with none.
   const [mainImage, setMainImage] = useState<string>(
@@ -286,7 +345,11 @@ export function ProductForm({
       toast.error(`${a.products.brand}: ${a.common.required}`);
       return;
     }
-    if (sizeRows.length === 0) {
+    // Pairs are stored per size and color whenever the product has a color.
+    const stockRows = multiColor
+      ? rowsFromColorSizes(colors, colorSizes)
+      : rowsForColors(sizeRows, [], colors);
+    if (stockRows.length === 0) {
       toast.error(a.products.needSizes);
       return;
     }
@@ -311,7 +374,7 @@ export function ProductForm({
     };
 
     if (isEditing && productToEdit) {
-      saveProduct(productToEdit, input, sizeRows, locale);
+      saveProduct(productToEdit, input, stockRows, locale);
       toast.success(a.common.saved);
       router.push(
         `${href("/admin/products/view/")}?slug=${encodeURIComponent(productToEdit.slug)}`,
@@ -319,7 +382,7 @@ export function ProductForm({
       return;
     }
 
-    createProduct(input, sizeRows);
+    createProduct(input, stockRows);
     toast.success(a.common.created);
     router.push(href("/admin/products/"));
   };
@@ -815,8 +878,26 @@ export function ProductForm({
             {/* Colors, then sizes with their pair count (per color, when there are colors) */}
             <Card>
               <CardContent className="space-y-4">
+                {productToEdit && (multiColor || shoeColors.length > 1) && (
+                  <ShoeColorPicker
+                    variants={shoeColors}
+                    isActive={(v) =>
+                      v.product.slug === productToEdit.slug &&
+                      (!multiColor || v.color?.id === activeColorId)
+                    }
+                    onPick={pickShoeColor}
+                  />
+                )}
                 {multiColor ? (
-                  <ProductColorsField value={colors} onChange={changeColors} />
+                  // Changes the picked color; a fresh select per color keeps its custom colors right.
+                  <ProductColorSelect
+                    key={activeColorId}
+                    id={`${id}-color`}
+                    value={activeColor}
+                    onChange={replaceActiveColor}
+                    taken={[...takenColors, ...colors.map((c) => c.id)]}
+                    allowNone={false}
+                  />
                 ) : (
                   <ProductColorSelect
                     id={`${id}-color`}
@@ -826,13 +907,17 @@ export function ProductForm({
                   />
                 )}
                 <div className="space-y-2 border-t pt-4">
-                  <div className="text-sm font-medium">
+                  <div className="flex items-center justify-between gap-2 text-sm font-medium">
                     {a.products.sizesAndPairs}
+                    {multiColor && activeColor && (
+                      <ColorTag color={activeColor} className="text-xs" />
+                    )}
                   </div>
                   <SizeStockEditor
-                    rows={sizeRows}
-                    onChange={setSizeRows}
-                    colors={colors}
+                    // A fresh editor per color, so a half-typed custom size doesn't carry over.
+                    key={multiColor ? activeColorId : "sizes"}
+                    rows={editorRows}
+                    onChange={setEditorRows}
                     hideSummary
                   />
                 </div>
@@ -933,6 +1018,75 @@ export function ProductForm({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Every color a shoe comes in, each with its photo; exactly one is picked.
+ * Picking another product's color opens that product, with its own photos and
+ * stock; picking one of this product's colors shows that color's sizes.
+ */
+function ShoeColorPicker({
+  variants,
+  isActive,
+  onPick,
+}: {
+  variants: Variant[];
+  isActive: (variant: Variant) => boolean;
+  onPick: (variant: Variant) => void;
+}) {
+  const { a } = useAdminI18n();
+  return (
+    <div className="space-y-2">
+      <div>
+        <div className="text-sm font-medium">{a.colors.shoeColors}</div>
+        <p className="text-xs text-muted-foreground">
+          {a.colors.shoeColorsHint}
+        </p>
+      </div>
+      <div
+        role="radiogroup"
+        aria-label={a.colors.shoeColors}
+        className="flex flex-wrap gap-1.5"
+      >
+        {variants.map((variant) => {
+          const active = isActive(variant);
+          const { color } = variant;
+          return (
+            <button
+              key={variant.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onPick(variant)}
+              className={cn(
+                "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border ps-0.5 pe-3 text-xs font-medium transition-colors",
+                active
+                  ? "border-primary bg-primary/10 ring-1 ring-primary"
+                  : "bg-muted/40 hover:border-foreground/40",
+              )}
+            >
+              <span className="relative size-8 shrink-0 overflow-hidden rounded-full border bg-background">
+                <Image
+                  src={productImage(variant.product)}
+                  alt=""
+                  fill
+                  sizes="32px"
+                  className="object-contain p-0.5"
+                />
+              </span>
+              {color ? (
+                <ColorTag color={color} />
+              ) : (
+                <span className="text-muted-foreground">
+                  {a.colors.noColor}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { BrandMark, brandMarkKind } from "@/components/brand/brand-mark";
 import { DataTable, type Column } from "@/components/admin/data-table";
+import { SoldCell } from "@/components/admin/sold-cell";
 import {
   ConfirmDialog,
   Field,
@@ -27,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import type { BrandItem } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { compressImageFile } from "@/lib/admin/image";
+import { useSoldBy } from "@/lib/admin/sold-by";
 import { logActivity, useSession } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
@@ -59,6 +61,7 @@ export default function BrandsPage() {
     return map;
   }, [products]);
   const countOf = (id: string) => counts.get(id) ?? 0;
+  const sold = useSoldBy("brand");
 
   const source = useMemo(
     () =>
@@ -70,15 +73,17 @@ export default function BrandsPage() {
         sorters: {
           name: (b) => b.name,
           products: (b) => counts.get(b.id) ?? 0,
+          sales: (b) => sold.sales.get(b.id) ?? 0,
+          orders: (b) => sold.orders.get(b.id) ?? 0,
         },
       }),
-    [brands, counts],
+    [brands, counts, sold],
   );
   const table = useServerTable({ source, filterKeys: ["use"], defaults: { sort: { id: "name", desc: false } } });
   const filter = (table.query.filters.use ?? "all") as Filter;
 
   if (!can("brands")) return <NoAccess />;
-  if (!hydrated || !productsHydrated) return <LoadingRows />;
+  if (!hydrated || !productsHydrated || !sold.hydrated) return <LoadingRows />;
 
   const canEdit = can("brands", "edit");
   const canDelete = can("brands", "delete");
@@ -150,6 +155,22 @@ export default function BrandsPage() {
           <span className="tabular-nums text-muted-foreground">0</span>
         );
       },
+    },
+    {
+      key: "sales",
+      header: a.brands.sales,
+      label: a.brands.sales,
+      sortable: true,
+      hideBelow: "sm",
+      cell: (b) => <SoldCell n={sold.sales.get(b.id) ?? 0} />,
+    },
+    {
+      key: "orders",
+      header: a.brands.orders,
+      label: a.brands.orders,
+      sortable: true,
+      hideBelow: "sm",
+      cell: (b) => <SoldCell n={sold.orders.get(b.id) ?? 0} />,
     },
     {
       key: "actions",

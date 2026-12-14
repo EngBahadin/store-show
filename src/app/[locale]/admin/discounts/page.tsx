@@ -15,6 +15,7 @@ import {
   useDiscountUsage,
 } from "@/components/admin/discount-parts";
 import { DataTable, type Column } from "@/components/admin/data-table";
+import { dayBounds, DateRangeFilter } from "@/components/admin/date-range-filter";
 import {
   ConfirmDialog,
   FilterTabs,
@@ -79,7 +80,18 @@ export default function DiscountsPage() {
     () =>
       createLocalSource(discounts, {
         searchText: (d) => `${d.name} ${d.note}`,
-        filters: { status: (d, value) => discountStatus(d, now) === value },
+        filters: {
+          status: (d, value) => discountStatus(d, now) === value,
+          // A discount matches when the window it runs in overlaps the picked days.
+          from: (d, value) => {
+            const { start } = dayBounds(value, undefined);
+            return start === null || !d.endsAt || new Date(d.endsAt).getTime() >= start;
+          },
+          to: (d, value) => {
+            const { end } = dayBounds(undefined, value);
+            return end === null || !d.startsAt || new Date(d.startsAt).getTime() <= end;
+          },
+        },
         sorters: {
           name: (d) => d.name,
           status: (d) => statusOrder[discountStatus(d, now)],
@@ -92,7 +104,7 @@ export default function DiscountsPage() {
   );
   const table = useServerTable({
     source,
-    filterKeys: ["status"],
+    filterKeys: ["status", "from", "to"],
     defaults: { sort: { id: "status", desc: false } },
   });
   const filter = (table.query.filters.status ?? "all") as Filter;
@@ -237,7 +249,14 @@ export default function DiscountsPage() {
             ...DISCOUNT_STATUSES.map((s) => ({ id: s as Filter, label: a.discounts.statuses[s], count: counts[s] })),
           ]}
         />
-        <SearchInput value={table.query.search} onChange={table.setSearch} />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <SearchInput value={table.query.search} onChange={table.setSearch} />
+          <DateRangeFilter
+            from={table.query.filters.from ?? ""}
+            to={table.query.filters.to ?? ""}
+            onChange={(range) => table.setQuery({ filters: range })}
+          />
+        </div>
       </div>
 
       <Panel>

@@ -4,13 +4,15 @@ import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { getProduct, isLifestylePhoto, productImage } from "@/data/products";
+import { isLifestylePhoto, productImage } from "@/data/products";
 import { useStock } from "@/lib/admin/stores";
 import { useAuth } from "@/lib/auth/google";
 import { useI18n } from "@/lib/i18n/provider";
-import { useCart } from "@/lib/store/cart";
+import { colorName, colorsOf, colorSwatch } from "@/lib/colors";
+import { lineKey, useCart } from "@/lib/store/cart";
 import { useSeller } from "@/lib/store/seller-store";
 import { useStoreSettings } from "@/lib/store/store-settings";
+import { productPath } from "@/lib/store/variants";
 
 export default function CartPage() {
   const { href, locale, t, price, size } = useI18n();
@@ -22,6 +24,7 @@ export default function CartPage() {
     clear,
     count,
     priceOf,
+    productOf,
     subtotal,
     deliveryFee,
     total,
@@ -119,16 +122,18 @@ export default function CartPage() {
           <div className="lg:col-span-7">
             <div className="border border-border rounded-lg bg-card divide-y divide-border overflow-hidden shadow-xs">
               {items.map((item) => {
-                const p = getProduct(item.slug);
+                const p = productOf(item.slug);
                 if (!p) return null;
-                const live = liveProducts.find((x) => x.slug === p.slug) ?? p;
-                const maxQty = qtyOf(live, item.size);
+                // Pairs on hand of this line's own size and color.
+                const maxQty = qtyOf(p, item.size, item.color);
                 const unit = priceOf(item.slug, item.size);
+                const color = colorsOf(p).find((c) => c.id === item.color);
+                const link = href(productPath(p, liveProducts, item.color) ?? `/product/${p.slug}`);
 
                 return (
-                  <div key={`${item.slug}-${item.size}`} className="p-4 sm:p-5 flex gap-4 items-start">
+                  <div key={lineKey(item)} className="p-4 sm:p-5 flex gap-4 items-start">
                     <Link
-                      href={href(`/product/${p.slug}`)}
+                      href={link}
                       className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-lg overflow-hidden border border-border/80 bg-white dark:bg-card shrink-0 group"
                     >
                       <Image
@@ -144,14 +149,27 @@ export default function CartPage() {
 
                     <div className="flex-1 min-w-0">
                       <Link
-                        href={href(`/product/${p.slug}`)}
+                        href={link}
                         className="text-xs sm:text-sm font-bold text-foreground hover:underline truncate block"
                       >
                         {p.name}
                       </Link>
-                      <div className="text-[11px] text-muted-foreground mt-1">
-                        {t("product.size")}:{" "}
-                        <span className="text-foreground font-semibold">{size(item.size)}</span>
+                      <div className="text-[11px] text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <span>
+                          {t("product.size")}:{" "}
+                          <span className="text-foreground font-semibold">{size(item.size)}</span>
+                        </span>
+                        {color && (
+                          <span className="inline-flex items-center gap-1">
+                            {t("product.color")}:
+                            <span
+                              aria-hidden="true"
+                              className="size-2.5 rounded-full border border-black/20 dark:border-white/30"
+                              style={{ background: colorSwatch(color) }}
+                            />
+                            <span className="text-foreground font-semibold">{colorName(color, locale)}</span>
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs sm:text-sm font-extrabold text-foreground mt-1.5">
                         {unit && unit.price > 0 ? price(unit.price * item.qty) : "—"}
@@ -168,7 +186,7 @@ export default function CartPage() {
                       <div className="flex items-center gap-4 mt-3">
                         <div className="flex items-center border border-border rounded-lg bg-secondary">
                           <button
-                            onClick={() => setQty(item.slug, item.size, item.qty - 1)}
+                            onClick={() => setQty(item, item.qty - 1)}
                             aria-label={t("cart.decrease")}
                             className="w-8 h-8 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
                           >
@@ -178,7 +196,7 @@ export default function CartPage() {
                             {item.qty}
                           </span>
                           <button
-                            onClick={() => setQty(item.slug, item.size, item.qty + 1)}
+                            onClick={() => setQty(item, Math.min(maxQty, item.qty + 1))}
                             disabled={item.qty >= maxQty}
                             aria-label={t("cart.increase")}
                             className="w-8 h-8 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -187,7 +205,7 @@ export default function CartPage() {
                           </button>
                         </div>
                         <button
-                          onClick={() => remove(item.slug, item.size)}
+                          onClick={() => remove(item)}
                           aria-label={t("cart.remove")}
                           className="text-muted-foreground hover:text-[#E01B24] p-1.5 transition-colors cursor-pointer"
                         >

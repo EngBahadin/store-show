@@ -1,7 +1,7 @@
 "use client";
 
 import { History, ShoppingBag, ShoppingCart } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { SaleHistory } from "@/components/admin/sale-history";
@@ -24,7 +24,9 @@ export default function SalePage() {
   const cart = usePosCart();
 
   const canCreate = can("sale", "create");
-  const [tab, setTab] = useState<string>(canCreate ? "pos" : "history");
+  // ?tab=history: coming back from a sale's edit page.
+  const tabParam = useSearchParams().get("tab");
+  const [tab, setTab] = useState<string>(tabParam === "history" || !canCreate ? "history" : "pos");
 
   if (!can("sale")) return <NoAccess />;
   if (!sales.hydrated || !stock.hydrated || !cart.hydrated)

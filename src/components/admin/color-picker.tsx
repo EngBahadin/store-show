@@ -69,12 +69,15 @@ export function ProductColorSelect({
   value,
   onChange,
   taken = [],
+  allowNone = true,
 }: {
   id?: string;
   value: ProductColor | null;
   onChange: (next: ProductColor | null) => void;
   /** Ids of colors other products with this name already come in. */
   taken?: string[];
+  /** Offer "No color" (off when the color is one of several on the product). */
+  allowNone?: boolean;
 }) {
   const { a, locale } = useAdminI18n();
   const [adding, setAdding] = useState(false);
@@ -85,7 +88,7 @@ export function ProductColorSelect({
 
   const options = [...PRESET_COLORS, ...customs];
   const items = [
-    { value: NO_COLOR, label: a.colors.noColor },
+    ...(allowNone ? [{ value: NO_COLOR, label: a.colors.noColor }] : []),
     ...options.map((c) => ({ value: c.id, label: colorName(c, locale) })),
   ];
 
@@ -120,10 +123,14 @@ export function ProductColorSelect({
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={NO_COLOR}>
-              <span className="text-muted-foreground">{a.colors.noColor}</span>
-            </SelectItem>
-            <SelectSeparator />
+            {allowNone && (
+              <>
+                <SelectItem value={NO_COLOR}>
+                  <span className="text-muted-foreground">{a.colors.noColor}</span>
+                </SelectItem>
+                <SelectSeparator />
+              </>
+            )}
             {options.map((color) => (
               <SelectItem key={color.id} value={color.id}>
                 <ColorTag color={color} />

@@ -26,7 +26,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { ColorTag } from "@/components/admin/color-picker";
+import { ColorDot, ColorTag } from "@/components/admin/color-picker";
 import { ConfirmDialog, PageHeader, StatusBadge } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,16 +45,15 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  getProduct,
-  isLifestylePhoto,
   isNewArrival,
+  lastUpdated,
   PRODUCT_GALLERY_SIZE,
   productGallerySlots,
   productImage,
   type Product,
   type ProductColor,
 } from "@/data/products";
-import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
+import { formatDate, formatDateTime, useAdminI18n } from "@/lib/admin/i18n";
 import {
   logActivity,
   useCustomers,
@@ -75,6 +74,7 @@ import { localeMeta, locales, type Locale } from "@/lib/i18n/config";
 import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
+import { productPath, variantsOf } from "@/lib/store/variants";
 import { cn } from "@/lib/utils";
 
 const isSoldOut = (p: Product) =>
@@ -84,7 +84,7 @@ export function ProductDetailView({ product }: { product: Product }) {
   const router = useRouter();
   const { a, locale, href, price, size: fmtSize } = useAdminI18n();
   const { can } = useSession();
-  const { deleteProduct } = useSeller();
+  const { products: catalogue, deleteProduct } = useSeller();
   const { labelOf } = useCategories();
   const { nameOf } = useBrands();
   const { qtyOf, totalOf, movements } = useStock();
@@ -106,6 +106,8 @@ export function ProductDetailView({ product }: { product: Product }) {
   const [activeTab, setActiveTab] = useState<string>("info");
   /** EU size picked in Specifications; the color chips then show that size's pairs. */
   const [specSize, setSpecSize] = useState<number | null>(null);
+  /** Color card picked in Specifications (a variant id); the size list then shows that color's pairs. */
+  const [specColor, setSpecColor] = useState<string | null>(null);
 
   const safePhotoIdx = slots[activePhoto] ? activePhoto : 0;
   const activeSrc = slots[safePhotoIdx] ?? productImage(product);
@@ -113,7 +115,8 @@ export function ProductDetailView({ product }: { product: Product }) {
 
   const canEdit = can("products", "edit");
   const canDelete = can("products", "delete");
-  const hasStorefrontPage = Boolean(getProduct(product.slug));
+  // Its own page, or — for a color added here — the page of the same shoe with this color selected.
+  const storefrontPath = productPath(product, catalogue);
 
   const brandName = nameOf(product.brand);
   const categoryName = labelOf(product.category, locale);
@@ -126,11 +129,51 @@ export function ProductDetailView({ product }: { product: Product }) {
     : null;
   const savings = onSale ? product.compareAt! - product.price : 0;
   const isNew = isNewArrival(product);
-  const photoStyle = isLifestylePhoto(product) ? "lifestyle" : "studio";
 
   const totalPairs = totalOf(product);
   const stockValue = product.price > 0 ? totalPairs * product.price : 0;
   const colors = colorsOf(product);
+  /** Every color of this shoe — its own colors and the products sharing its name — each with its photo. */
+  const colorVariants = useMemo(
+    () => variantsOf(product, catalogue),
+    [product, catalogue],
+  );
+  const showColorVariants =
+    colorVariants.length > 1 || colorVariants.some((v) => v.color);
+  const specVariant = colorVariants.find((v) => v.id === specColor) ?? null;
+  /** The product and color the size list counts: the picked color card, or this whole product. */
+  const sizeProduct = specVariant?.product ?? product;
+  const sizeColor = specVariant?.color?.id;
+  /** Slugs of every color product of this shoe: the history tabs cover them all. */
+  const shoeSlugs = useMemo(
+    () => new Set(colorVariants.map((v) => v.product.slug)),
+    [colorVariants],
+  );
+  const productBySlug = useMemo(
+    () => new Map(colorVariants.map((v) => [v.product.slug, v.product])),
+    [colorVariants],
+  );
+  /** The color a history line is for: its own, or the color of a single-color product. */
+  const lineColor = (slug: string, color?: ProductColor) => {
+    if (color) return color;
+    const own = colorsOf(productBySlug.get(slug) ?? product);
+    return own.length === 1 ? own[0] : undefined;
+  };
+  /** The color product (variant) a history line belongs to. */
+  const variantIdOf = (slug: string, color?: ProductColor) => {
+    const c = lineColor(slug, color);
+    return (
+      colorVariants.find(
+        (v) => v.product.slug === slug && (!v.color || v.color.id === c?.id),
+      ) ?? colorVariants.find((v) => v.product.slug === slug)
+    )?.id;
+  };
+  const lineImage = (slug: string) =>
+    productImage(productBySlug.get(slug) ?? product);
+  /** Variant id picked in the history color filter; null = every color. */
+  const [activityColor, setActivityColor] = useState<string | null>(null);
+  const inActivityColor = (slug: string, color?: ProductColor) =>
+    activityColor === null || variantIdOf(slug, color) === activityColor;
   /** "EU 42", or "EU 42 · Black" for a pair of a given color. */
   const variant = (size: number, color?: ProductColor) =>
     `EU ${fmtSize(size)}${color ? ` · ${colorName(color, locale)}` : ""}`;
@@ -144,38 +187,73 @@ export function ProductDetailView({ product }: { product: Product }) {
     [orders],
   );
 
-  const orderLines = useMemo(() => {
+  // History of every color product of the shoe, newest first.
+  const shoeOrderLines = useMemo(() => {
     return orders
       .flatMap((order) =>
         order.items
-          .filter((item) => item.slug === product.slug)
-          .map((item, idx) => ({ key: `${order.id}-${idx}`, order, item })),
+          .map((item, idx) => ({ key: `${order.id}-${idx}`, order, item }))
+          .filter(({ item }) => shoeSlugs.has(item.slug)),
       )
       .sort((x, y) => y.order.createdAt.localeCompare(x.order.createdAt));
-  }, [orders, product.slug]);
+  }, [orders, shoeSlugs]);
 
-  const saleLines = useMemo(() => {
+  const shoeSaleLines = useMemo(() => {
     return sales
       .flatMap((sale) =>
         sale.items
-          .filter((item) => item.slug === product.slug)
-          .map((item, idx) => ({ key: `${sale.id}-${idx}`, sale, item })),
+          .map((item, idx) => ({ key: `${sale.id}-${idx}`, sale, item }))
+          .filter(({ item }) => shoeSlugs.has(item.slug)),
       )
       .sort((x, y) => y.sale.createdAt.localeCompare(x.sale.createdAt));
-  }, [sales, product.slug]);
+  }, [sales, shoeSlugs]);
 
-  const productMovements = useMemo(
-    () => movements.filter((m) => m.slug === product.slug),
-    [movements, product.slug],
+  const shoeMovements = useMemo(
+    () => movements.filter((m) => shoeSlugs.has(m.slug)),
+    [movements, shoeSlugs],
   );
 
-  const productReturns = useMemo(
+  const shoeReturns = useMemo(
     () =>
       returns
-        .filter((r) => r.slug === product.slug)
+        .filter((r) => shoeSlugs.has(r.slug))
         .sort((x, y) => y.createdAt.localeCompare(x.createdAt)),
-    [returns, product.slug],
+    [returns, shoeSlugs],
   );
+
+  // Narrowed to the color picked above the list.
+  const orderLines = shoeOrderLines.filter(({ item }) =>
+    inActivityColor(item.slug, item.color),
+  );
+  const saleLines = shoeSaleLines.filter(({ item }) =>
+    inActivityColor(item.slug, item.color),
+  );
+  const productMovements = shoeMovements.filter((m) =>
+    inActivityColor(m.slug, m.color),
+  );
+  const productReturns = shoeReturns.filter((r) =>
+    inActivityColor(r.slug, r.color),
+  );
+
+  /** How many lines of the open history tab each color product has. */
+  const activityCountByVariant = (() => {
+    const keys: { slug: string; color?: ProductColor }[] =
+      activeTab === "orders"
+        ? shoeOrderLines.map((l) => l.item)
+        : activeTab === "sales"
+          ? shoeSaleLines.map((l) => l.item)
+          : activeTab === "stock"
+            ? shoeMovements
+            : activeTab === "returns"
+              ? shoeReturns
+              : [];
+    const counts = new Map<string, number>();
+    for (const k of keys) {
+      const id = variantIdOf(k.slug, k.color);
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return { counts, total: keys.length };
+  })();
 
   const tabs = [
     { id: "info", label: a.products.infoTab, icon: Info, count: null },
@@ -238,13 +316,13 @@ export function ProductDetailView({ product }: { product: Product }) {
           subtitle={a.products.viewSubtitle}
           actions={
             <>
-              {hasStorefrontPage && (
+              {storefrontPath && (
                 <Button
                   variant="outline"
                   nativeButton={false}
                   render={
                     <Link
-                      href={href(`/product/${product.slug}/`)}
+                      href={href(storefrontPath)}
                       target="_blank"
                       rel="noopener noreferrer"
                     />
@@ -579,31 +657,6 @@ export function ProductDetailView({ product }: { product: Product }) {
                     value={<span className="font-mono">{product.code}</span>}
                   />
                   <SpecRow
-                    label={a.products.slug}
-                    value={
-                      <span
-                        className="font-mono text-[11px] text-muted-foreground break-all"
-                        dir="ltr"
-                      >
-                        {product.slug}
-                      </span>
-                    }
-                  />
-                  <SpecRow
-                    label={a.products.rating}
-                    value={
-                      <span className="inline-flex items-center gap-1 tabular-nums">
-                        <Star className="size-3.5 fill-amber-500 text-amber-500" />
-                        <span className="font-bold">
-                          {product.rating.toFixed(1)}
-                        </span>
-                        <span className="text-muted-foreground">
-                          ({formatNumber(product.reviews)} {a.products.reviews})
-                        </span>
-                      </span>
-                    }
-                  />
-                  <SpecRow
                     label={a.products.popularity}
                     value={
                       <span className="tabular-nums font-semibold">
@@ -616,46 +669,102 @@ export function ProductDetailView({ product }: { product: Product }) {
                     value={formatDate(product.addedAt, locale)}
                   />
                   <SpecRow
-                    label={a.products.photoType}
-                    value={a.products.photoTypes[photoStyle]}
+                    label={a.products.lastUpdate}
+                    value={formatDateTime(lastUpdated(product), locale)}
                   />
                   <SpecRow
                     label={a.products.featured}
                     value={product.featured ? a.common.yes : a.common.no}
                   />
-                  {colors.length > 0 && (
+                  {showColorVariants && (
                     <div className="sm:col-span-2 flex flex-col gap-1.5 pt-1">
                       <dt className="text-muted-foreground">
                         {a.colors.title}
                         <span className="ms-1.5 tabular-nums">
-                          ({colors.length})
+                          ({colorVariants.length})
                         </span>
                         {specSize !== null && (
                           <span className="ms-1.5 font-semibold text-foreground tabular-nums">
                             · EU {fmtSize(specSize)}
                           </span>
                         )}
+                        {specVariant &&
+                          specVariant.product.slug !== product.slug && (
+                            <Link
+                              href={`${href("/admin/products/view/")}?slug=${encodeURIComponent(specVariant.product.slug)}`}
+                              className="ms-2 inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+                            >
+                              {a.products.viewProduct}
+                              <ChevronRight className="size-3 rtl:rotate-180" />
+                            </Link>
+                          )}
                       </dt>
                       <dd className="flex flex-wrap gap-1.5">
-                        {colors.map((c) => {
+                        {colorVariants.map((v) => {
                           const pairs =
                             specSize !== null
-                              ? qtyOf(product, specSize, c.id)
-                              : totalOf(product, c.id);
+                              ? v.product.sizes.includes(specSize)
+                                ? qtyOf(v.product, specSize, v.color?.id)
+                                : 0
+                              : totalOf(v.product, v.color?.id);
+                          const name = v.color
+                            ? colorName(v.color, locale)
+                            : v.product.colorway[locale] || v.product.name;
+                          const tile = (
+                            <>
+                              <span className="relative size-9 shrink-0 overflow-hidden rounded-md bg-muted/40">
+                                <Image
+                                  src={productImage(v.product)}
+                                  alt={name}
+                                  fill
+                                  sizes="36px"
+                                  className={cn(
+                                    "object-contain p-0.5",
+                                    pairs === 0 && "opacity-50 grayscale",
+                                  )}
+                                />
+                              </span>
+                              <span className="flex min-w-0 flex-col leading-tight">
+                                <span className="flex min-w-0 max-w-28 items-center gap-1 text-[11px] font-medium">
+                                  {v.color ? (
+                                    <ColorTag color={v.color} className="min-w-0" />
+                                  ) : (
+                                    <span className="truncate">{name}</span>
+                                  )}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "text-[10px] tabular-nums",
+                                    pairs === 0
+                                      ? "text-destructive"
+                                      : "text-muted-foreground",
+                                  )}
+                                >
+                                  {pairs} {a.common.pairs}
+                                </span>
+                              </span>
+                            </>
+                          );
+                          const selected = specColor === v.id;
                           return (
-                            <span
-                              key={c.id}
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() =>
+                                setSpecColor(selected ? null : v.id)
+                              }
+                              aria-pressed={selected}
+                              title={name}
                               className={cn(
-                                "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium",
-                                pairs === 0 &&
-                                  "border-dashed text-muted-foreground",
+                                "inline-flex cursor-pointer items-center gap-2 rounded-lg border p-1 pe-2.5 text-start transition-colors",
+                                selected
+                                  ? "border-primary bg-primary/5"
+                                  : "border-border hover:border-foreground/40 hover:bg-muted/40",
+                                pairs === 0 && !selected && "border-dashed",
                               )}
                             >
-                              <ColorTag color={c} />
-                              <span className="text-[10px] font-normal text-muted-foreground tabular-nums">
-                                {pairs} {a.common.pairs}
-                              </span>
-                            </span>
+                              {tile}
+                            </button>
                           );
                         })}
                       </dd>
@@ -663,14 +772,22 @@ export function ProductDetailView({ product }: { product: Product }) {
                   )}
                   <div className="sm:col-span-2 flex flex-col gap-1.5 pt-1">
                     <dt className="text-muted-foreground">
-                      {colors.length > 0 ? a.colors.bySize : a.products.sizes}
+                      {colors.length > 0 || specVariant
+                        ? a.colors.bySize
+                        : a.products.sizes}
+                      {specVariant?.color && (
+                        <span className="ms-1.5 inline-flex align-middle font-semibold text-foreground">
+                          <ColorTag color={specVariant.color} />
+                        </span>
+                      )}
                       <span className="ms-1.5 tabular-nums">
-                        ({formatNumber(totalPairs)} {a.common.pairs})
+                        ({formatNumber(totalOf(sizeProduct, sizeColor))}{" "}
+                        {a.common.pairs})
                       </span>
                     </dt>
                     <dd className="flex flex-wrap gap-1">
-                      {product.sizes.map((size) => {
-                        const qty = qtyOf(product, size);
+                      {sizeProduct.sizes.map((size) => {
+                        const qty = qtyOf(sizeProduct, size, sizeColor);
                         const selected = specSize === size;
                         return (
                           <button
@@ -771,6 +888,34 @@ export function ProductDetailView({ product }: { product: Product }) {
       {/* Activity tabs: orders, in-store sales, stock log and returns */}
       {activeTab !== "info" && (
         <Card className="gap-0 overflow-hidden py-0">
+          {showColorVariants && (
+            <div className="flex gap-2 overflow-x-auto scrollbar-none border-b bg-muted/20 p-3">
+              <ColorFilterChip
+                active={activityColor === null}
+                onClick={() => setActivityColor(null)}
+                label={a.colors.allColors}
+                count={activityCountByVariant.total}
+              />
+              {colorVariants.map((v) => (
+                <ColorFilterChip
+                  key={v.id}
+                  active={activityColor === v.id}
+                  onClick={() =>
+                    setActivityColor(activityColor === v.id ? null : v.id)
+                  }
+                  image={productImage(v.product)}
+                  color={v.color ?? undefined}
+                  label={
+                    v.color
+                      ? colorName(v.color, locale)
+                      : v.product.colorway[locale] || v.product.name
+                  }
+                  current={v.product.slug === product.slug}
+                  count={activityCountByVariant.counts.get(v.id) ?? 0}
+                />
+              ))}
+            </div>
+          )}
           <div>
             {activeTab === "orders" &&
               (orderLines.length === 0 ? (
@@ -785,7 +930,8 @@ export function ProductDetailView({ product }: { product: Product }) {
                     return (
                       <ActivityRow
                         key={key}
-                        icon={ShoppingBag}
+                        image={lineImage(item.slug)}
+                        color={lineColor(item.slug, item.color)}
                         href={
                           can("orders")
                             ? `${href("/admin/orders/view/")}?id=${encodeURIComponent(order.id)}`
@@ -801,7 +947,7 @@ export function ProductDetailView({ product }: { product: Product }) {
                         }
                         meta={[
                           formatDate(order.createdAt, locale),
-                          variant(item.size, item.color),
+                          variant(item.size),
                           `×${item.qty}`,
                         ]}
                         amount={price(item.price * item.qty)}
@@ -827,7 +973,8 @@ export function ProductDetailView({ product }: { product: Product }) {
                   {saleLines.slice(0, 20).map(({ key, sale, item }) => (
                     <ActivityRow
                       key={key}
-                      icon={ReceiptText}
+                      image={lineImage(item.slug)}
+                      color={lineColor(item.slug, item.color)}
                       title={
                         <>
                           <span className="font-mono">#S-{sale.number}</span>
@@ -840,7 +987,7 @@ export function ProductDetailView({ product }: { product: Product }) {
                       }
                       meta={[
                         formatDate(sale.createdAt, locale),
-                        variant(item.size, item.color),
+                        variant(item.size),
                         `×${item.qty} · ${price(item.unitPrice)}`,
                       ]}
                       amount={price(item.unitPrice * item.qty)}
@@ -862,11 +1009,12 @@ export function ProductDetailView({ product }: { product: Product }) {
                   {productMovements.slice(0, 20).map((m) => (
                     <ActivityRow
                       key={m.id}
-                      icon={Boxes}
+                      image={lineImage(m.slug)}
+                      color={lineColor(m.slug, m.color)}
                       title={<span>{a.stock.reasons[m.reason]}</span>}
                       meta={[
                         formatDate(m.createdAt, locale),
-                        variant(m.size, m.color),
+                        variant(m.size),
                         m.note || null,
                       ]}
                       amount={
@@ -897,7 +1045,8 @@ export function ProductDetailView({ product }: { product: Product }) {
                     return (
                       <ActivityRow
                         key={r.id}
-                        icon={ArrowLeftRight}
+                        image={lineImage(r.slug)}
+                        color={lineColor(r.slug, r.color)}
                         title={
                           <>
                             <span>{a.returns.types[r.type]}</span>
@@ -910,7 +1059,7 @@ export function ProductDetailView({ product }: { product: Product }) {
                         }
                         meta={[
                           formatDate(r.createdAt, locale),
-                          `${variant(r.size, r.color)}${r.newSize != null ? ` → ${variant(r.newSize, r.newColor ?? r.color)}` : ""}`,
+                          `${variant(r.size)}${r.newSize != null ? ` → ${variant(r.newSize, r.newColor && r.newColor.id !== lineColor(r.slug, r.color)?.id ? r.newColor : undefined)}` : ""}`,
                           a.returns.reasons[r.reason],
                         ]}
                         status={
@@ -1015,6 +1164,58 @@ function SpecRow({
   );
 }
 
+/** A color to narrow the history tabs to: its photo, swatch, name and how many lines it has. */
+function ColorFilterChip({
+  active,
+  onClick,
+  label,
+  count,
+  image,
+  color,
+  current,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  count: number;
+  image?: string;
+  color?: ProductColor;
+  current?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border bg-card pe-2.5 text-xs font-medium transition-colors",
+        image ? "ps-1" : "ps-2.5",
+        active
+          ? "border-primary ring-2 ring-primary/20"
+          : "hover:border-foreground/40",
+        count === 0 && !active && "opacity-60",
+      )}
+    >
+      {image && (
+        <span className="relative size-9 shrink-0 overflow-hidden rounded-md bg-muted/40">
+          <Image src={image} alt="" fill sizes="36px" className="object-contain p-0.5" />
+          {current && (
+            <span className="absolute inset-x-0 bottom-0 h-0.5 bg-primary" />
+          )}
+        </span>
+      )}
+      {color && <ColorDot color={color} />}
+      <span className="max-w-28 truncate">{label}</span>
+      <Badge
+        variant={active ? "default" : "secondary"}
+        className="h-4.5 px-1.5 text-[10px] tabular-nums"
+      >
+        {count}
+      </Badge>
+    </button>
+  );
+}
+
 function ActivityEmpty({
   icon: Icon,
   text,
@@ -1032,16 +1233,18 @@ function ActivityEmpty({
   );
 }
 
-/** One line of the activity list: what happened, when and for which size, and its amount/status. */
+/** One line of the activity list: the color's photo, what happened, when and for which size, and its amount/status. */
 function ActivityRow({
-  icon: Icon,
+  image,
+  color,
   title,
   meta,
   amount,
   status,
   href,
 }: {
-  icon: LucideIcon;
+  image: string;
+  color?: ProductColor;
   title: React.ReactNode;
   meta: (string | null | undefined)[];
   amount?: React.ReactNode;
@@ -1050,12 +1253,32 @@ function ActivityRow({
 }) {
   const body = (
     <>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-        <Icon className="size-4" />
+      <span className="relative size-11 shrink-0 rounded-lg border bg-muted/40">
+        <Image
+          src={image}
+          alt=""
+          fill
+          sizes="44px"
+          className="rounded-lg object-contain p-1"
+        />
+        {color && (
+          <ColorDot
+            color={color}
+            className="absolute -bottom-1 -end-1 size-3.5 ring-2 ring-background"
+          />
+        )}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2 text-xs font-bold">
           {title}
+          {color && (
+            <Badge
+              variant="outline"
+              className="h-5 max-w-36 shrink-0 gap-1 px-1.5 text-[10px] font-medium"
+            >
+              <ColorTag color={color} />
+            </Badge>
+          )}
         </div>
         <div className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
           {meta.filter(Boolean).join(" · ")}
