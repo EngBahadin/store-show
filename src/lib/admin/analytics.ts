@@ -1,4 +1,4 @@
-import type { Product } from "@/data/products";
+import type { Product, ProductColor } from "@/data/products";
 import { formatNumber } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
 
@@ -178,6 +178,8 @@ export type TxnLine = {
   slug: string;
   name: string;
   size: number;
+  /** The pair's color, for products stocked in colors. */
+  color?: ProductColor;
   qty: number;
   /** qty × the unit price actually charged. */
   revenue: number;
@@ -232,6 +234,7 @@ export function toTransactions(
         slug: i.slug,
         name: i.name,
         size: i.size,
+        color: i.color,
         qty: i.qty,
         revenue: i.qty * i.price,
         discountId: i.discountId,
@@ -271,6 +274,7 @@ export function toTransactions(
         slug: i.slug,
         name: i.name,
         size: i.size,
+        color: i.color,
         qty: i.qty,
         revenue: i.qty * i.unitPrice,
         discountId: i.discountId,
@@ -399,6 +403,8 @@ export type Group<K extends string | number = string> = {
   pairs: number;
   /** Orders and sales, not lines. */
   count: number;
+  /** The color a group stands for (the color breakdown). */
+  color?: ProductColor;
 };
 
 const live = (txns: readonly Txn[]) => txns.filter((x) => x.live);
@@ -510,7 +516,7 @@ export function topProducts(txns: readonly Txn[], limit = 8): Group[] {
     .slice(0, limit);
 }
 
-export type Dimension = "brand" | "category" | "gender";
+export type Dimension = "brand" | "category" | "gender" | "color";
 
 /** Records whose product, city… is no longer known are filed under this key. */
 export const UNKNOWN = "__unknown";
@@ -519,6 +525,22 @@ export const OTHER = "__other";
 
 export function byDimension(txns: readonly Txn[], products: readonly Product[], dimension: Dimension): Group[] {
   const bySlug = new Map(products.map((p) => [p.slug, p]));
+  if (dimension === "color") {
+    // A pair's own color, or the one color its product comes in.
+    const colorOf = (l: TxnLine): ProductColor | undefined => {
+      if (l.color) return l.color;
+      const own = bySlug.get(l.slug)?.colors ?? [];
+      return own.length === 1 ? own[0] : undefined;
+    };
+    const groups = tallyLines(txns, (l) => colorOf(l)?.id ?? UNKNOWN);
+    for (const x of live(txns))
+      for (const l of x.lines) {
+        const c = colorOf(l);
+        const g = c && groups.get(c.id);
+        if (g && !g.color) g.color = c;
+      }
+    return [...groups.values()].sort(byRevenue);
+  }
   return [...tallyLines(txns, (l) => {
     const p = bySlug.get(l.slug);
     return p ? String(p[dimension]) : UNKNOWN;

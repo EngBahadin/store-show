@@ -14,12 +14,13 @@ import {
   type BarRow,
   type KpiTileProps,
 } from "@/components/admin/charts";
+import { SortHead, useLocalSort } from "@/components/admin/data-table";
+import { ColorTag } from "@/components/admin/color-picker";
 import { EmptyRows, FilterChips, LoadingRows, NoAccess, PageHeader, Panel } from "@/components/admin/ui";
 import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -63,6 +64,7 @@ import {
 } from "@/lib/admin/analytics";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { useCustomers, useOrders, useReturns, useSales, useSession } from "@/lib/admin/stores";
+import { colorName } from "@/lib/colors";
 import { formatNumber } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
 import { useBrands } from "@/lib/store/brands";
@@ -76,7 +78,7 @@ const BUILD_NOW = Date.UTC(2026, 11, 3);
 
 const RANGES: RangeId[] = ["7d", "30d", "90d", "12m"];
 const SOURCES: SourceId[] = ["all", "orders", "pos"];
-const DIMENSIONS: Dimension[] = ["brand", "category", "gender"];
+const DIMENSIONS: Dimension[] = ["brand", "category", "gender", "color"];
 
 type Metric = "revenue" | "orders" | "pairs";
 type Busy = "weekday" | "hour";
@@ -284,6 +286,10 @@ export default function AnalyticsPage() {
   const best = topProducts(cur, 8);
 
   const dimensionName = (key: string) => {
+    if (dimension === "color") {
+      const c = dimensionRows.find((g) => g.key === key)?.color;
+      return c ? colorName(c, locale) : a.colors.noColor;
+    }
     if (key === UNKNOWN) return a.analytics.unknown;
     if (dimension === "brand") return nameOf(key);
     if (dimension === "category") return labelOf(key, locale);
@@ -376,6 +382,7 @@ export default function AnalyticsPage() {
                   formatMetric(previous[i]),
                   changeText(current[i], previous[i]),
                 ],
+                values: [i, current[i], previous[i], current[i] == null ? null : pctChange(current[i] ?? 0, previous[i])],
               }))
               .reverse()}
           />
@@ -406,6 +413,7 @@ export default function AnalyticsPage() {
               rows={statusRows.map((r) => ({
                 key: r.id,
                 cells: [r.label, count(r.value), percentOf(r.value, statusTotal)],
+                values: [r.label, r.value, r.value],
               }))}
             />
           }
@@ -437,6 +445,7 @@ export default function AnalyticsPage() {
                   count(g.pairs),
                   price(g.revenue),
                 ],
+                values: [g.name ?? g.key, g.pairs, g.revenue],
               }))}
             />
           }
@@ -467,7 +476,10 @@ export default function AnalyticsPage() {
               columns={[a.analytics.dimensions[dimension], a.analytics.units, a.analytics.revenue, a.analytics.share]}
               rows={dimensionRows.map((g) => ({
                 key: g.key,
-                cells: [dimensionName(g.key), count(g.pairs), price(g.revenue), percentOf(g.revenue, dimensionRevenue)],
+                cells: [
+                  g.color ? <ColorTag key="name" color={g.color} /> : dimensionName(g.key),
+                  count(g.pairs), price(g.revenue), percentOf(g.revenue, dimensionRevenue)],
+                values: [dimensionName(g.key), g.pairs, g.revenue, g.revenue],
               }))}
             />
           }
@@ -529,6 +541,7 @@ export default function AnalyticsPage() {
                 price(g.revenue),
                 price(g.savings),
               ],
+              values: [discountName(g), g.count, g.pairs, g.revenue, g.savings],
             }))}
           />
         }
@@ -560,6 +573,7 @@ export default function AnalyticsPage() {
               rows={sizeRows.map((r) => ({
                 key: r.id,
                 cells: [r.label, count(r.value), percentOf(r.value, t.pairs)],
+                values: [Number(r.id), r.value, r.value],
               }))}
             />
           }
@@ -593,7 +607,7 @@ export default function AnalyticsPage() {
           table={
             <ChartTable
               columns={[busy === "weekday" ? a.analytics.day : a.analytics.byHour, countLabel]}
-              rows={busyRows.map((r) => ({ key: r.id, cells: [r.label, count(r.value)] }))}
+              rows={busyRows.map((r, i) => ({ key: r.id, cells: [r.label, count(r.value)], values: [i, r.value] }))}
             />
           }
         >
@@ -622,6 +636,7 @@ export default function AnalyticsPage() {
                 rows={payments.map((g) => ({
                   key: g.key,
                   cells: [a.sale.payments[g.key], count(g.count), price(g.revenue), percentOf(g.revenue, paymentRevenue)],
+                  values: [a.sale.payments[g.key], g.count, g.revenue, g.revenue],
                 }))}
               />
             }
@@ -644,6 +659,7 @@ export default function AnalyticsPage() {
                 rows={staff.map((g) => ({
                   key: g.key,
                   cells: [g.name ?? "—", count(g.count), count(g.pairs), price(g.revenue)],
+                  values: [g.name ?? null, g.count, g.pairs, g.revenue],
                 }))}
               />
             }
@@ -670,6 +686,7 @@ export default function AnalyticsPage() {
                 rows={cities.map((g) => ({
                   key: g.key,
                   cells: [cityName(g.key), count(g.count), price(g.revenue)],
+                  values: [cityName(g.key), g.count, g.revenue],
                 }))}
               />
             }
@@ -713,6 +730,7 @@ export default function AnalyticsPage() {
                 rows={rs.byReason.map((r) => ({
                   key: r.key,
                   cells: [a.returns.reasons[r.key], count(r.count), percentOf(r.count, rs.total)],
+                  values: [a.returns.reasons[r.key], r.count, r.count],
                 }))}
               />
             }
@@ -738,50 +756,7 @@ export default function AnalyticsPage() {
         {customersTop.length === 0 ? (
           <EmptyRows title={a.analytics.noCustomers} description="" />
         ) : (
-          <Table className="text-xs">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead scope="col" className="px-4 text-xs font-semibold text-muted-foreground">
-                  {a.analytics.customer}
-                </TableHead>
-                <TableHead scope="col" className="px-4 text-end text-xs font-semibold text-muted-foreground">
-                  {a.customers.purchases}
-                </TableHead>
-                <TableHead scope="col" className="px-4 text-end text-xs font-semibold text-muted-foreground">
-                  {a.analytics.spent}
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  className="hidden px-4 text-end text-xs font-semibold text-muted-foreground sm:table-cell"
-                >
-                  {a.analytics.lastPurchase}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {customersTop.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell className="px-4 font-medium">
-                    {can("customers") ? (
-                      <Link
-                        href={`${href("/admin/customers/view/")}?id=${encodeURIComponent(c.id)}`}
-                        className="hover:underline"
-                      >
-                        <bdi>{c.name || a.customers.unknown}</bdi>
-                      </Link>
-                    ) : (
-                      <bdi>{c.name || a.customers.unknown}</bdi>
-                    )}
-                  </TableCell>
-                  <TableCell className="px-4 text-end tabular-nums">{count(c.count)}</TableCell>
-                  <TableCell className="px-4 text-end font-semibold tabular-nums">{price(c.spent)}</TableCell>
-                  <TableCell className="hidden px-4 text-end tabular-nums text-muted-foreground sm:table-cell">
-                    {formatStamp(c.last, locale)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <TopCustomersTable rows={customersTop} />
         )}
       </Panel>
 
@@ -789,5 +764,55 @@ export default function AnalyticsPage() {
         {a.analytics.excluded} {a.analytics.timezone}
       </p>
     </>
+  );
+}
+
+/** Best customers of the period, with the shared header sort menu. */
+function TopCustomersTable({ rows }: { rows: ReturnType<typeof topCustomers> }) {
+  const { a, locale, href, price } = useAdminI18n();
+  const { can } = useSession();
+  const count = (v: number) => formatNumber(v);
+  const { sort, setSort, rows: sorted } = useLocalSort(rows, {
+    name: (c) => c.name || null,
+    count: (c) => c.count,
+    spent: (c) => c.spent,
+    last: (c) => c.last,
+  });
+  return (
+    <Table className="text-xs">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <SortHead id="name" sort={sort} onSort={setSort}>{a.analytics.customer}</SortHead>
+          <SortHead id="count" sort={sort} onSort={setSort} className="text-end">{a.customers.purchases}</SortHead>
+          <SortHead id="spent" sort={sort} onSort={setSort} className="text-end">{a.analytics.spent}</SortHead>
+          <SortHead id="last" sort={sort} onSort={setSort} className="hidden text-end sm:table-cell">
+            {a.analytics.lastPurchase}
+          </SortHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {sorted.map((c) => (
+          <TableRow key={c.id}>
+            <TableCell className="px-4 font-medium">
+              {can("customers") ? (
+                <Link
+                  href={`${href("/admin/customers/view/")}?id=${encodeURIComponent(c.id)}`}
+                  className="hover:underline"
+                >
+                  <bdi>{c.name || a.customers.unknown}</bdi>
+                </Link>
+              ) : (
+                <bdi>{c.name || a.customers.unknown}</bdi>
+              )}
+            </TableCell>
+            <TableCell className="px-4 text-end tabular-nums">{count(c.count)}</TableCell>
+            <TableCell className="px-4 text-end font-semibold tabular-nums">{price(c.spent)}</TableCell>
+            <TableCell className="hidden px-4 text-end tabular-nums text-muted-foreground sm:table-cell">
+              {formatStamp(c.last, locale)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }

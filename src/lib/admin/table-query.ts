@@ -108,16 +108,27 @@ export function paramsToQuery(
 
 /* ------------------------------------------------------------ sources */
 
-type Comparable = string | number | null | undefined;
+export type Comparable = string | number | null | undefined;
 
 const normalise = (text: string) => toLatinDigits(text).toLowerCase();
 
-function compare(a: Comparable, b: Comparable) {
+export function compare(a: Comparable, b: Comparable) {
   if (a == null && b == null) return 0;
   if (a == null) return 1;
   if (b == null) return -1;
   if (typeof a === "number" && typeof b === "number") return a - b;
   return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+}
+
+/** Stable sort of in-memory rows by one key; equal keys keep their order. */
+export function sortRows<T>(rows: readonly T[], sort: SortState, sorters: Record<string, (row: T) => Comparable>): T[] {
+  const sortBy = sort && sorters[sort.id];
+  if (!sort || !sortBy) return [...rows];
+  const dir = sort.desc ? -1 : 1;
+  return rows
+    .map((row, index) => ({ row, index, key: sortBy(row) }))
+    .sort((x, y) => compare(x.key, y.key) * dir || x.index - y.index)
+    .map((entry) => entry.row);
 }
 
 function wait(ms: number, signal: AbortSignal) {
@@ -162,15 +173,7 @@ export function createLocalSource<T>(
     const needle = normalise(query.search.trim());
     if (needle && searchText) rows = rows.filter((row) => normalise(searchText(row)).includes(needle));
 
-    const sortBy = query.sort && sorters[query.sort.id];
-    if (query.sort && sortBy) {
-      const dir = query.sort.desc ? -1 : 1;
-      // Stable: equal keys keep their original order.
-      rows = rows
-        .map((row, index) => ({ row, index, key: sortBy(row) }))
-        .sort((x, y) => compare(x.key, y.key) * dir || x.index - y.index)
-        .map((entry) => entry.row);
-    }
+    rows = sortRows(rows, query.sort, sorters);
 
     const start = query.page * query.pageSize;
     return { rows: rows.slice(start, start + query.pageSize), total: rows.length };

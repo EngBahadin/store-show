@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { CustomerForm } from "@/components/admin/customer-form";
+import { SortHead, useLocalSort } from "@/components/admin/data-table";
 import { NotFoundCard } from "@/components/admin/not-found-card";
 import { SaleReceiptSheet } from "@/components/admin/sale-history";
 import {
@@ -27,7 +28,6 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -62,6 +62,31 @@ export default function ViewCustomerPage() {
     () => allOrders.filter((o) => o.customerId === id).sort((x, y) => y.createdAt.localeCompare(x.createdAt)),
     [allOrders, id],
   );
+  const saleTable = useLocalSort(
+    sales,
+    {
+      number: (s) => s.number,
+      date: (s) => s.createdAt,
+      items: (s) => salePairs(s),
+      payment: (s) => a.sale.payments[s.paymentMethod],
+      cashier: (s) => s.staffName,
+      total: (s) => saleTotal(s),
+      status: (s) => a.sale.statuses[s.status],
+    },
+    { id: "date", desc: true },
+  );
+  const orderTable = useLocalSort(
+    orders,
+    {
+      number: (o) => o.number,
+      date: (o) => o.createdAt,
+      items: (o) => orderPairs(o),
+      channel: (o) => a.orders.channels[o.channel],
+      total: (o) => orderTotal(o),
+      status: (o) => a.orders.statuses[o.status],
+    },
+    { id: "date", desc: true },
+  );
 
   if (!can("customers")) return <NoAccess />;
   if (!customers.hydrated || !ordersHydrated || !salesHydrated) return <LoadingRows />;
@@ -87,6 +112,8 @@ export default function ViewCustomerPage() {
 
   const canEdit = can("customers", "edit");
   const canDelete = can("customers", "delete");
+  const saleSort = { sort: saleTable.sort, onSort: saleTable.setSort };
+  const orderSort = { sort: orderTable.sort, onSort: orderTable.setSort };
   const orderHref = (orderId: string) => `${href("/admin/orders/view/")}?id=${encodeURIComponent(orderId)}`;
 
   return (
@@ -171,20 +198,20 @@ export default function ViewCustomerPage() {
           sales.length === 0 ? (
             <EmptyRows title={a.customers.noSales} description="" />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{a.sale.saleNumber}</TableHead>
-                  <TableHead>{a.common.date}</TableHead>
-                  <TableHead className="hidden sm:table-cell">{a.sale.items}</TableHead>
-                  <TableHead className="hidden md:table-cell">{a.sale.paymentMethod}</TableHead>
-                  <TableHead className="hidden lg:table-cell">{a.sale.cashier}</TableHead>
-                  <TableHead>{a.common.total}</TableHead>
-                  <TableHead>{a.common.status}</TableHead>
+            <Table className="text-xs [&_td]:px-4 [&_td]:py-3">
+              <TableHeader className="bg-muted/40">
+                <TableRow className="hover:bg-transparent">
+                  <SortHead id="number" {...saleSort}>{a.sale.saleNumber}</SortHead>
+                  <SortHead id="date" {...saleSort}>{a.common.date}</SortHead>
+                  <SortHead id="items" {...saleSort} className="hidden sm:table-cell">{a.sale.items}</SortHead>
+                  <SortHead id="payment" {...saleSort} className="hidden md:table-cell">{a.sale.paymentMethod}</SortHead>
+                  <SortHead id="cashier" {...saleSort} className="hidden lg:table-cell">{a.sale.cashier}</SortHead>
+                  <SortHead id="total" {...saleSort}>{a.common.total}</SortHead>
+                  <SortHead id="status" {...saleSort}>{a.common.status}</SortHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sales.map((s) => (
+                {saleTable.rows.map((s) => (
                   <TableRow key={s.id} className="cursor-pointer" onClick={() => setReceipt(s)}>
                     <TableCell className="font-mono font-bold" dir="ltr">
                       #S-{s.number}
@@ -207,19 +234,19 @@ export default function ViewCustomerPage() {
         ) : orders.length === 0 ? (
           <EmptyRows title={a.customers.noOrders} description="" />
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{a.orders.order}</TableHead>
-                <TableHead>{a.common.date}</TableHead>
-                <TableHead className="hidden sm:table-cell">{a.orders.items}</TableHead>
-                <TableHead className="hidden md:table-cell">{a.orders.channel}</TableHead>
-                <TableHead>{a.common.total}</TableHead>
-                <TableHead>{a.common.status}</TableHead>
+          <Table className="text-xs [&_td]:px-4 [&_td]:py-3">
+            <TableHeader className="bg-muted/40">
+              <TableRow className="hover:bg-transparent">
+                <SortHead id="number" {...orderSort}>{a.orders.order}</SortHead>
+                <SortHead id="date" {...orderSort}>{a.common.date}</SortHead>
+                <SortHead id="items" {...orderSort} className="hidden sm:table-cell">{a.orders.items}</SortHead>
+                <SortHead id="channel" {...orderSort} className="hidden md:table-cell">{a.orders.channel}</SortHead>
+                <SortHead id="total" {...orderSort}>{a.common.total}</SortHead>
+                <SortHead id="status" {...orderSort}>{a.common.status}</SortHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {orders.map((o) => (
+              {orderTable.rows.map((o) => (
                 <TableRow key={o.id} className="cursor-pointer" onClick={() => router.push(orderHref(o.id))}>
                   <TableCell>
                     <Link

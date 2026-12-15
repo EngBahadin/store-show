@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
+import { SortHead, useLocalSort } from "@/components/admin/data-table";
 import { EmptyRows, IconAction } from "@/components/admin/ui";
 import {
   Card,
@@ -25,6 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAdminI18n } from "@/lib/admin/i18n";
+import type { Comparable } from "@/lib/admin/table-query";
 import { cn } from "@/lib/utils";
 
 import type {
@@ -161,32 +163,47 @@ export function ChartCard({
   );
 }
 
-/** A plain table of a chart's numbers: the first column names the row, the rest are figures. */
+/**
+ * A plain table of a chart's numbers: the first column names the row, the rest are figures.
+ * Rows that pass `values` (the raw number or text behind each cell) get the same
+ * header sort menu as every other admin table.
+ */
 export function ChartTable({
   columns,
   rows,
 }: {
   columns: string[];
-  rows: { key: string; cells: ReactNode[] }[];
+  rows: { key: string; cells: ReactNode[]; values?: Comparable[] }[];
 }) {
+  const sortable = rows.length > 1 && rows.every((r) => r.values);
+  const sorters = Object.fromEntries(
+    columns.map((_, i) => [String(i), (r: (typeof rows)[number]) => r.values?.[i]]),
+  );
+  const { sort, setSort, rows: sorted } = useLocalSort(rows, sorters);
   return (
     <div className="max-h-80 overflow-y-auto">
       <Table className="text-xs">
         <TableHeader className="sticky top-0 z-10 bg-card">
           <TableRow className="hover:bg-transparent">
-            {columns.map((label, i) => (
-              <TableHead
-                key={i}
-                scope="col"
-                className={cn("px-4 text-xs font-semibold text-muted-foreground", i > 0 && "text-end")}
-              >
-                {label}
-              </TableHead>
-            ))}
+            {columns.map((label, i) =>
+              sortable ? (
+                <SortHead key={i} id={String(i)} sort={sort} onSort={setSort} className={cn(i > 0 && "text-end")}>
+                  {label}
+                </SortHead>
+              ) : (
+                <TableHead
+                  key={i}
+                  scope="col"
+                  className={cn("px-4 text-xs font-semibold text-muted-foreground", i > 0 && "text-end")}
+                >
+                  {label}
+                </TableHead>
+              ),
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((row) => (
+          {sorted.map((row) => (
             <TableRow key={row.key}>
               {row.cells.map((cell, i) => (
                 <TableCell key={i} className={cn("px-4", i > 0 && "text-end tabular-nums")}>

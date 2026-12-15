@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { SortHead, useLocalSort } from "@/components/admin/data-table";
 import {
   DiscountStatusBadge,
   DiscountValueBadge,
@@ -22,7 +23,6 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -92,6 +92,26 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
     [products, discount, status, live, qtyOf],
   );
   const pairs = rows.reduce((n, r) => n + r.pairs, 0);
+  const productTable = useLocalSort(rows, {
+    product: (r) => r.product.name,
+    sizes: (r) => r.sizes.length,
+    base: (r) => r.product.price,
+    sale: (r) => r.sale,
+    pairs: (r) => r.pairs,
+  });
+  const usageTable = useLocalSort(
+    usage.records,
+    {
+      record: (u) => u.label,
+      date: (u) => u.createdAt,
+      pairs: (u) => u.pairs,
+      revenue: (u) => u.revenue,
+      savings: (u) => u.savings,
+    },
+    { id: "date", desc: true },
+  );
+  const productSort = { sort: productTable.sort, onSort: productTable.setSort };
+  const usageSort = { sort: usageTable.sort, onSort: usageTable.setSort };
 
   const canEdit = can("discounts", "edit");
   const editHref = `${href("/admin/discounts/edit/")}?id=${encodeURIComponent(discount.id)}`;
@@ -181,17 +201,17 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
               <EmptyRows title={a.discounts.nothingCovered} description={a.discounts.scopeHints[discount.scope]} />
             ) : (
               <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="ps-4">{a.products.product}</TableHead>
-                    <TableHead className="hidden sm:table-cell">{a.discounts.sizes}</TableHead>
-                    <TableHead className="text-end">{a.discounts.basePrice}</TableHead>
-                    <TableHead className="text-end">{a.discounts.salePrice}</TableHead>
-                    <TableHead className="hidden pe-4 text-end md:table-cell">{a.discounts.coveredPairs}</TableHead>
+                <TableHeader className="bg-muted/40">
+                  <TableRow className="hover:bg-transparent">
+                    <SortHead id="product" {...productSort}>{a.products.product}</SortHead>
+                    <SortHead id="sizes" {...productSort} className="hidden sm:table-cell">{a.discounts.sizes}</SortHead>
+                    <SortHead id="base" {...productSort} className="text-end">{a.discounts.basePrice}</SortHead>
+                    <SortHead id="sale" {...productSort} className="text-end">{a.discounts.salePrice}</SortHead>
+                    <SortHead id="pairs" {...productSort} className="hidden text-end md:table-cell">{a.discounts.coveredPairs}</SortHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rows.map((row) => (
+                  {productTable.rows.map((row) => (
                     <TableRow key={row.product.slug}>
                       <TableCell className="ps-4">
                         <Link
@@ -240,17 +260,17 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
               <EmptyRows title={a.discounts.noUsage} description={a.discounts.noUsageHint} />
             ) : (
               <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="ps-4">{a.discounts.record}</TableHead>
-                    <TableHead className="hidden sm:table-cell">{a.common.date}</TableHead>
-                    <TableHead className="text-end">{a.common.pairs}</TableHead>
-                    <TableHead className="text-end">{a.discounts.revenue}</TableHead>
-                    <TableHead className="pe-4 text-end">{a.discounts.savingsGiven}</TableHead>
+                <TableHeader className="bg-muted/40">
+                  <TableRow className="hover:bg-transparent">
+                    <SortHead id="record" {...usageSort}>{a.discounts.record}</SortHead>
+                    <SortHead id="date" {...usageSort} className="hidden sm:table-cell">{a.common.date}</SortHead>
+                    <SortHead id="pairs" {...usageSort} className="text-end">{a.common.pairs}</SortHead>
+                    <SortHead id="revenue" {...usageSort} className="text-end">{a.discounts.revenue}</SortHead>
+                    <SortHead id="savings" {...usageSort} className="text-end">{a.discounts.savingsGiven}</SortHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {usage.records.slice(0, USAGE_ROWS).map((use) => (
+                  {usageTable.rows.slice(0, USAGE_ROWS).map((use) => (
                     <TableRow key={`${use.kind}-${use.id}`}>
                       <TableCell className="ps-4">
                         <div className="flex items-center gap-2">

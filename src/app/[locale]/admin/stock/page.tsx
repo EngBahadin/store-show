@@ -1,10 +1,7 @@
 "use client";
 
 import {
-  ArrowDown,
-  ArrowUp,
   ChevronDown,
-  ChevronsUpDown,
   Info,
   PackagePlus,
   Plus,
@@ -22,6 +19,7 @@ import { ComboboxField } from "@/components/admin/combobox";
 import {
   DataTable,
   DataTablePagination,
+  SortMenu,
   type Column,
 } from "@/components/admin/data-table";
 import { SizeColorStock } from "@/components/admin/size-color-stock";
@@ -445,19 +443,10 @@ function StockAccordion({
   const { qtyOf, totalOf } = useStock();
   const { query, rows, pageCount } = table;
 
-  const sortBy = (id: "product" | "total") => {
-    const sort = query.sort;
-    setSort(
-      sort?.id !== id ? { id, desc: false } : sort.desc ? null : { id, desc: true },
-    );
-  };
   const setSort = (sort: { id: string; desc: boolean } | null) =>
     table.setQuery({ sort });
-  const sortIcon = (id: string) => {
-    const Icon =
-      query.sort?.id !== id ? ChevronsUpDown : query.sort.desc ? ArrowDown : ArrowUp;
-    return <Icon className={cn("size-3.5", query.sort?.id !== id && "opacity-50")} />;
-  };
+  const sortedOf = (id: string) =>
+    query.sort?.id === id ? (query.sort.desc ? ("desc" as const) : ("asc" as const)) : false;
 
   const levelOf = (q: number) => (q === 0 ? "out" : q <= LOW_STOCK ? "low" : "ok");
   /** Slugs of the products whose rows are open. */
@@ -623,31 +612,15 @@ function StockAccordion({
     <div aria-busy={table.loading} className="text-xs">
       <div className="flex items-center gap-4 border-b bg-muted/40 py-2 pe-4 font-semibold text-muted-foreground">
         <div className={cn(ROW_GRID, "min-w-0 flex-1 ps-4")}>
-          <button
-            type="button"
-            onClick={() => sortBy("product")}
-            className={cn(
-              "inline-flex items-center gap-1 text-start",
-              query.sort?.id === "product" && "text-foreground",
-            )}
-          >
-            {a.stock.product}
-            {sortIcon("product")}
-          </button>
+          <span className="min-w-0">
+            <SortMenu title={a.stock.product} sorted={sortedOf("product")} onSort={(desc) => setSort(desc === null ? null : { id: "product", desc })} />
+          </span>
           <span className="hidden md:block">
             {a.stock.size} · {a.stock.onHand}
           </span>
-          <button
-            type="button"
-            onClick={() => sortBy("total")}
-            className={cn(
-              "inline-flex items-center justify-center gap-1 whitespace-nowrap",
-              query.sort?.id === "total" && "text-foreground",
-            )}
-          >
-            {a.stock.totalPairs}
-            {sortIcon("total")}
-          </button>
+          <span className="flex justify-center">
+            <SortMenu title={a.stock.totalPairs} sorted={sortedOf("total")} onSort={(desc) => setSort(desc === null ? null : { id: "total", desc })} />
+          </span>
         </div>
         <span className={cn(ACTIONS_CELL, "whitespace-nowrap")}>{a.common.actions}</span>
       </div>

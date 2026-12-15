@@ -1261,12 +1261,6 @@ function ActivityRow({
           sizes="44px"
           className="rounded-lg object-contain p-1"
         />
-        {color && (
-          <ColorDot
-            color={color}
-            className="absolute -bottom-1 -end-1 size-3.5 ring-2 ring-background"
-          />
-        )}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2 text-xs font-bold">

@@ -70,7 +70,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { PAGE_SIZES } from "@/lib/admin/table-query";
+import { PAGE_SIZES, sortRows, type Comparable, type SortState } from "@/lib/admin/table-query";
 import type { ServerTable } from "@/lib/admin/use-server-table";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -343,8 +343,27 @@ export function DataTable<T extends RowData>({
 /* ------------------------------------------------------------- header */
 
 function SortableHeader<T extends RowData>({ column, title }: { column: TanColumn<Features, T>; title: ReactNode }) {
+  return (
+    <SortMenu
+      title={title}
+      sorted={column.getIsSorted()}
+      onSort={(desc) => (desc === null ? column.clearSorting() : column.toggleSorting(desc))}
+    />
+  );
+}
+
+/** The column-header sort menu every admin table shares (ascending / descending / clear). */
+export function SortMenu({
+  title,
+  sorted,
+  onSort,
+}: {
+  title: ReactNode;
+  sorted: false | "asc" | "desc";
+  /** `null` clears the sort. */
+  onSort: (desc: boolean | null) => void;
+}) {
   const { a } = useAdminI18n();
-  const sorted = column.getIsSorted();
   const Icon = sorted === "asc" ? ArrowUp : sorted === "desc" ? ArrowDown : ChevronsUpDown;
   return (
     <DropdownMenu>
@@ -364,18 +383,18 @@ function SortableHeader<T extends RowData>({ column, title }: { column: TanColum
         <Icon data-icon="inline-end" className={cn(!sorted && "opacity-50")} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-44">
-        <DropdownMenuItem onClick={() => column.toggleSorting(false)}>
+        <DropdownMenuItem onClick={() => onSort(false)}>
           <ArrowUp />
           {a.table.sortAsc}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => column.toggleSorting(true)}>
+        <DropdownMenuItem onClick={() => onSort(true)}>
           <ArrowDown />
           {a.table.sortDesc}
         </DropdownMenuItem>
         {sorted && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => column.clearSorting()}>
+            <DropdownMenuItem onClick={() => onSort(null)}>
               <X />
               {a.table.clearSort}
             </DropdownMenuItem>
@@ -383,6 +402,45 @@ function SortableHeader<T extends RowData>({ column, title }: { column: TanColum
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/* ------------------------------------------------- small in-page tables */
+
+/** Sort state + sorted rows for a plain (non-paginated) table that uses `SortHead`. */
+export function useLocalSort<T>(
+  rows: readonly T[],
+  sorters: Record<string, (row: T) => Comparable>,
+  initial: SortState = null,
+) {
+  const [sort, setSort] = useState<SortState>(initial);
+  const sorted = sortRows(rows, sort, sorters);
+  return { sort, setSort, rows: sorted };
+}
+
+/** A `TableHead` with the shared sort menu, for plain tables driven by `useLocalSort`. */
+export function SortHead({
+  id,
+  sort,
+  onSort,
+  className,
+  children,
+}: {
+  id: string;
+  sort: SortState;
+  onSort: (sort: SortState) => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const sorted = sort?.id === id ? (sort.desc ? "desc" : "asc") : false;
+  return (
+    <TableHead
+      scope="col"
+      aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"}
+      className={cn("px-4 text-xs font-semibold text-muted-foreground", className)}
+    >
+      <SortMenu title={children} sorted={sorted} onSort={(desc) => onSort(desc === null ? null : { id, desc })} />
+    </TableHead>
   );
 }
 
