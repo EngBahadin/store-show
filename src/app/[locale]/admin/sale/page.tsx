@@ -6,7 +6,14 @@ import { useState } from "react";
 
 import { SaleHistory } from "@/components/admin/sale-history";
 import { SalePos } from "@/components/admin/sale-pos";
-import { LoadingRows, NoAccess, PageHeader } from "@/components/admin/ui";
+import {
+  adminTabsBadgeClass,
+  adminTabsListClass,
+  adminTabsTriggerClass,
+  LoadingRows,
+  NoAccess,
+  PageHeader,
+} from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -46,19 +53,19 @@ export default function SalePage() {
         {/* Tabs first; the POS search sits right under them. */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="sr-only">{a.nav.sale}</h1>
-          <TabsList className="h-auto! gap-1.5 p-1.5">
+          <TabsList className={adminTabsListClass}>
             {canCreate && (
-              <TabsTrigger value="pos" className="gap-2 px-4 py-2 text-xs sm:text-sm">
+              <TabsTrigger value="pos" className={adminTabsTriggerClass}>
                 <ShoppingCart className="size-4" />
                 <span>{a.sale.tabPos}</span>
               </TabsTrigger>
             )}
-            <TabsTrigger value="history" className="group/tab gap-2 px-4 py-2 text-xs sm:text-sm">
+            <TabsTrigger value="history" className={adminTabsTriggerClass}>
               <History className="size-4" />
               <span>{a.sale.tabHistory}</span>
               <Badge
                 variant="secondary"
-                className="h-5 px-1.5 text-[10px] tabular-nums group-data-active/tab:bg-primary-foreground/20 group-data-active/tab:text-primary-foreground"
+                className={adminTabsBadgeClass}
               >
                 {sales.items.length}
               </Badge>

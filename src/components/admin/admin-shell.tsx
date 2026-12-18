@@ -26,13 +26,6 @@ import { LoadingRows } from "@/components/admin/ui";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import {
   Sidebar,
@@ -53,7 +46,7 @@ import {
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAdminI18n, type AdminDict } from "@/lib/admin/i18n";
-import { setActingStaff, useSession } from "@/lib/admin/stores";
+import { useSession } from "@/lib/admin/stores";
 import type { Module } from "@/lib/admin/types";
 
 type NavItem = {
@@ -212,14 +205,12 @@ function AdminTopBar() {
 function AdminSidebar({ side, dir }: { side: "left" | "right"; dir: "ltr" | "rtl" }) {
   const { a, href } = useAdminI18n();
   const pathname = trim(usePathname());
-  const { me, role, can, staff } = useSession();
+  const { me, role, can } = useSession();
   const { isMobile, setOpenMobile } = useSidebar();
 
   const closeOnMobile = () => {
     if (isMobile) setOpenMobile(false);
   };
-
-  const activeStaff = staff.filter((s) => s.active);
 
   return (
     <Sidebar side={side} dir={dir} collapsible="offcanvas">
@@ -270,37 +261,17 @@ function AdminSidebar({ side, dir }: { side: "left" | "right"; dir: "ltr" | "rtl
       </SidebarContent>
 
       <SidebarFooter className="gap-3 border-t p-3">
-        {/* "View as" switch — previews the panel through another role. */}
-        <div className="space-y-1.5">
-          <span className="px-1 text-[11px] text-muted-foreground">{a.common.viewAs}</span>
-          <Select
-            items={activeStaff.map((s) => ({ value: s.id, label: s.name }))}
-            value={me?.id ?? null}
-            onValueChange={(id) => id && setActingStaff(id)}
-          >
-            <SelectTrigger
-              className="h-auto w-full bg-background py-1.5 ps-1.5"
-              aria-label={a.common.viewAs}
-              title={a.common.viewAsHint}
-            >
-              <Avatar size="sm">
-                <AvatarFallback className="bg-primary text-primary-foreground text-[11px] font-bold">
-                  {me?.name.slice(0, 1) ?? "?"}
-                </AvatarFallback>
-              </Avatar>
-              <div className="grid min-w-0 flex-1 text-start leading-tight">
-                <SelectValue className="truncate text-xs font-semibold" />
-                {role && <span className="truncate text-[11px] text-muted-foreground">{role.name}</span>}
-              </div>
-            </SelectTrigger>
-            <SelectContent>
-              {activeStaff.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  {s.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        {/* Who is signed in — the owner by default. */}
+        <div className="flex items-center gap-2 px-1">
+          <Avatar size="sm">
+            <AvatarFallback className="bg-primary text-primary-foreground text-[11px] font-bold">
+              {me?.name.slice(0, 1) ?? "?"}
+            </AvatarFallback>
+          </Avatar>
+          <div className="grid min-w-0 flex-1 text-start leading-tight">
+            <span className="truncate text-xs font-semibold">{me?.name}</span>
+            {role && <span className="truncate text-[11px] text-muted-foreground">{role.name}</span>}
+          </div>
         </div>
       </SidebarFooter>
       <SidebarRail />

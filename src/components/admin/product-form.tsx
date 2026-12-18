@@ -18,7 +18,11 @@ import { toast } from "sonner";
 
 import { BackLink } from "@/components/admin/back-link";
 import { BrandForm } from "@/components/admin/brand-form";
-import { ConfirmDialog, LabelAddButton, PageHeader } from "@/components/admin/ui";
+import {
+  ConfirmDialog,
+  LabelAddButton,
+  PageHeader,
+} from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -472,7 +476,9 @@ export function ProductForm({
     <>
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="space-y-2">
-          <BackLink fallback={href("/admin/products/")}>{a.products.backToProducts}</BackLink>
+          <BackLink fallback={href("/admin/products/")}>
+            {a.products.backToProducts}
+          </BackLink>
 
           <PageHeader
             title={isEditing ? a.products.edit : a.products.add}
@@ -527,11 +533,6 @@ export function ProductForm({
           {/* Main Column: Product details card with compact top-right image upload */}
           <div className="space-y-6 xl:col-span-8">
             <Card className="gap-0 py-0">
-              <CardHeader className="border-b py-3.5">
-                <CardTitle className="text-sm font-semibold">
-                  {a.products.basicInfo}
-                </CardTitle>
-              </CardHeader>
               <CardContent className="@container p-4 sm:p-5">
                 <div className="space-y-4">
                   {/* Top area: Name, original price, price, and category alongside the w-1/3 top-right image upload pod */}
@@ -648,17 +649,17 @@ export function ProductForm({
                           />
                         </div>
                         <ComboboxField
-                              id={`${id}-category`}
-                              value={category || null}
-                              onValueChange={(v) =>
-                                setCategory((v ?? "") as CategoryId)
-                              }
-                              options={categoryOptions}
-                              placeholder={a.products.searchCategory}
-                              emptyText={a.products.noCategoryMatch}
-                              onCreate={(query) => setAddCatName(query)}
-                              createLabel={a.products.addCategory}
-                            />
+                          id={`${id}-category`}
+                          value={category || null}
+                          onValueChange={(v) =>
+                            setCategory((v ?? "") as CategoryId)
+                          }
+                          options={categoryOptions}
+                          placeholder={a.products.searchCategory}
+                          emptyText={a.products.noCategoryMatch}
+                          onCreate={(query) => setAddCatName(query)}
+                          createLabel={a.products.addCategory}
+                        />
                       </Field>
                     </div>
 
@@ -805,8 +806,7 @@ export function ProductForm({
                                       !isBusy &&
                                       "cursor-grab active:cursor-grabbing",
                                     isDragging && "scale-[0.97] opacity-45",
-                                    isDragOver &&
-                                      "border-primary bg-primary/5",
+                                    isDragOver && "border-primary bg-primary/5",
                                   )}
                                 >
                                   {imgRef ? (
@@ -1049,7 +1049,7 @@ export function ProductForm({
                     taken={takenColors}
                   />
                 )}
-                <div className="space-y-2 border-t pt-4">
+                <div className="space-y-2  pt-4">
                   <div className="flex items-center justify-between gap-2 text-sm font-medium">
                     {a.products.sizesAndPairs}
                     {multiColor && activeColor && (

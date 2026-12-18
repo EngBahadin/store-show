@@ -272,8 +272,8 @@ export function DataTable<T extends RowData>({
   }
 
   return (
-    <div aria-busy={server.loading}>
-      <Table className="text-xs">
+    <div aria-busy={server.loading} className="overflow-hidden rounded-lg border">
+      <Table className="text-xs" containerClassName="rounded-none! border-0!">
         <TableHeader className="bg-card">
           <TableRow className="hover:bg-transparent">
             {selectable && (

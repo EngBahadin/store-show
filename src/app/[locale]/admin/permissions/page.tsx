@@ -248,7 +248,7 @@ function RoleForm({
       )}
 
       <div className="rounded-lg border overflow-hidden">
-        <Table className="text-xs">
+        <Table className="text-xs" containerClassName="rounded-none! border-0!">
           <TableHeader className="bg-card">
             <TableRow className="hover:bg-transparent">
               <TableHead scope="col" className="px-3 text-xs font-semibold text-muted-foreground">

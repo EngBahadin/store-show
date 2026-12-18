@@ -57,6 +57,8 @@ type Filter = "all" | "in-stock" | "sold-out" | "sale" | "featured" | "unpriced"
 const isSoldOut = (p: Product) =>
   p.stock === 0 || (p.soldOutSizes?.length ?? 0) >= p.sizes.length;
 const isOnSale = (p: Product) => Boolean(p.compareAt && p.compareAt > p.price);
+const discountPercent = (p: Product) =>
+  isOnSale(p) ? Math.round(((p.compareAt! - p.price) / p.compareAt!) * 100) : 0;
 
 export default function ProductsPage() {
   const router = useRouter();
@@ -211,23 +213,21 @@ export default function ProductsPage() {
       header: a.products.price,
       label: a.products.price,
       sortable: true,
-      cell: (p) => (
-        <div className="flex items-center gap-2 whitespace-nowrap">
-          {isOnSale(p) && (
-            <span className="text-xs text-muted-foreground line-through tabular-nums">
-              {price(p.compareAt!)}
-            </span>
-          )}
-          <span className="font-bold tabular-nums">
+      // Price after discount on top, original price below, discount % on the side.
+      cell: (p) =>
+        isOnSale(p) ? (
+          <div className="flex items-center gap-2 whitespace-nowrap tabular-nums">
+            <div className="flex flex-col items-start leading-tight">
+              <span className="font-bold">{price(p.price)}</span>
+              <span className="text-xs text-muted-foreground line-through">{price(p.compareAt!)}</span>
+            </div>
+            <Badge className="h-5 bg-red-600 px-1.5 text-[11px] text-white">-{discountPercent(p)}%</Badge>
+          </div>
+        ) : (
+          <span className="whitespace-nowrap font-bold tabular-nums">
             {p.price > 0 ? price(p.price) : a.products.askPrice}
           </span>
-          {isOnSale(p) && (
-            <Badge className="h-4 bg-red-600 px-1.5 text-[10px] text-white tabular-nums">
-              -{Math.round(((p.compareAt! - p.price) / p.compareAt!) * 100)}%
-            </Badge>
-          )}
-        </div>
-      ),
+        ),
     },
     {
       key: "sizes",

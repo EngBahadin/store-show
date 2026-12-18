@@ -564,6 +564,21 @@ export function FilterChips<T extends string>({
 }
 
 /**
+ * The one tab style of the admin: a segmented control. A bordered track holds
+ * the tabs and the active one is filled in the primary colour, so it reads as
+ * "one of these is selected" at a glance. Use these on every admin TabsList.
+ */
+export const adminTabsListClass =
+  "h-auto! gap-1 rounded-xl border bg-muted/60 p-1 shadow-xs";
+export const adminTabsTriggerClass =
+  "group/tab h-8 flex-none cursor-pointer gap-1.5 rounded-lg px-3 text-xs text-muted-foreground hover:bg-background hover:text-foreground sm:text-sm data-active:bg-primary! data-active:font-semibold data-active:text-primary-foreground! data-active:shadow-sm dark:data-active:border-transparent";
+/** Count badge inside an admin tab trigger. */
+export const adminTabsBadgeClass =
+  "h-5 min-w-5 justify-center rounded-full px-1.5 text-[10px] tabular-nums group-data-active/tab:bg-primary-foreground/20 group-data-active/tab:text-primary-foreground";
+/** Wrapper that lets a long tab bar scroll sideways without clipping its border. */
+export const adminTabsScrollClass = "-mx-1 overflow-x-auto scrollbar-none px-1 py-0.5";
+
+/**
  * The first filter row of a list page: one tab per status, with counts.
  * Switching tabs only changes this one filter, never the ones in FilterRow.
  */
@@ -580,25 +595,28 @@ export function FilterTabs<T extends string>({
   label?: string;
 }) {
   return (
-    <div className="overflow-x-auto scrollbar-none border-b">
+    <div className={adminTabsScrollClass}>
       <Tabs
         value={value}
         onValueChange={(next) =>
           typeof next === "string" && onChange(next as T)
         }
       >
-        <TabsList variant="line" aria-label={label} className="h-10! gap-1 p-0">
+        <TabsList
+          aria-label={label}
+          className={adminTabsListClass}
+        >
           {options.map((opt) => (
             <TabsTrigger
               key={opt.id}
               value={opt.id}
-              className="group/tab h-full flex-none gap-1.5 px-3 text-xs sm:text-sm"
+              className={adminTabsTriggerClass}
             >
               {opt.label}
               {opt.count != null && (
                 <Badge
                   variant="secondary"
-                  className="h-5 px-1.5 text-[10px] tabular-nums group-data-active/tab:bg-primary group-data-active/tab:text-primary-foreground"
+                  className={adminTabsBadgeClass}
                 >
                   {opt.count}
                 </Badge>

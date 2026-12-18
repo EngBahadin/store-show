@@ -798,7 +798,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
                 </div>
 
                 <div className="overflow-hidden rounded-lg border">
-                  <Table className="text-xs">
+                  <Table className="text-xs" containerClassName="rounded-none! border-0!">
                     <TableHeader className="bg-card">
                       <TableRow className="hover:bg-transparent">
                         <TableHead className="w-8 px-2 text-center">

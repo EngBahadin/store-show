@@ -23,6 +23,9 @@ import {
   setOrderStatus,
 } from "@/components/admin/order-status";
 import {
+  adminTabsBadgeClass,
+  adminTabsListClass,
+  adminTabsTriggerClass,
   BulkBar,
   ConfirmDialog,
   FilterTabs,
@@ -351,18 +354,15 @@ export default function OrdersPage() {
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
           <SearchInput value={table.query.search} onChange={table.setSearch} />
 
-          <TabsList className="h-9 p-1 group-data-horizontal/tabs:h-9">
-            <TabsTrigger value="table" className="px-4 gap-2">
+          <TabsList className={adminTabsListClass}>
+            <TabsTrigger value="table" className={adminTabsTriggerClass}>
               <List className="size-4" />
               <span>{a.orders.tabTable}</span>
             </TabsTrigger>
-            <TabsTrigger value="map" className="px-4 gap-2">
+            <TabsTrigger value="map" className={adminTabsTriggerClass}>
               <MapIcon className="size-4" />
               <span>{a.orders.tabMap}</span>
-              <Badge
-                variant="secondary"
-                className="h-5 px-1.5 text-[10px] tabular-nums"
-              >
+              <Badge variant="secondary" className={adminTabsBadgeClass}>
                 {mapOrders.length}
               </Badge>
             </TabsTrigger>

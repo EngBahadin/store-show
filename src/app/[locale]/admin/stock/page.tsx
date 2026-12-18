@@ -467,7 +467,7 @@ function StockAccordion({
           const colors = colorsOf(p);
           const isOpen = open.includes(p.slug);
           return (
-            <AccordionItem key={p.slug} value={p.slug} className="border-b">
+            <AccordionItem key={p.slug} value={p.slug} className="border-b last:border-b-0">
               {/* The trigger's header is stretched so every row shares the same columns. */}
               <div className="flex items-center gap-4 pe-4 hover:bg-muted/40 *:first:min-w-0 *:first:flex-1">
                 <AccordionTrigger className={cn(ROW_GRID, "rounded-none py-3 ps-4 hover:no-underline **:data-[slot=accordion-trigger-icon]:hidden!")}>
@@ -612,7 +612,7 @@ function StockAccordion({
   }
 
   return (
-    <div aria-busy={table.loading} className="text-xs">
+    <div aria-busy={table.loading} className="overflow-hidden rounded-lg border text-xs">
       <div className="flex items-center gap-4 border-b bg-card py-2 pe-4 font-semibold text-muted-foreground">
         <div className={cn(ROW_GRID, "min-w-0 flex-1 ps-4")}>
           <span className="min-w-0">

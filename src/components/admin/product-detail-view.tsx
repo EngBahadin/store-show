@@ -27,7 +27,15 @@ import { toast } from "sonner";
 
 import { BackLink } from "@/components/admin/back-link";
 import { ColorDot, ColorTag } from "@/components/admin/color-picker";
-import { ConfirmDialog, PageHeader, StatusBadge } from "@/components/admin/ui";
+import {
+  adminTabsBadgeClass,
+  adminTabsListClass,
+  adminTabsScrollClass,
+  adminTabsTriggerClass,
+  ConfirmDialog,
+  PageHeader,
+  StatusBadge,
+} from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -92,8 +100,20 @@ const LOG_PAGE = 50;
 
 /** One line of the Log tab: a saved change from the activity log, or a stock movement. */
 type LogItem =
-  | { kind: "activity"; id: string; createdAt: string; slug: string; entry: ActivityEntry }
-  | { kind: "stock"; id: string; createdAt: string; slug: string; movement: StockMovement };
+  | {
+      kind: "activity";
+      id: string;
+      createdAt: string;
+      slug: string;
+      entry: ActivityEntry;
+    }
+  | {
+      kind: "stock";
+      id: string;
+      createdAt: string;
+      slug: string;
+      movement: StockMovement;
+    };
 
 export function ProductDetailView({ product }: { product: Product }) {
   const router = useRouter();
@@ -366,7 +386,8 @@ export function ProductDetailView({ product }: { product: Product }) {
           if (id) bump(id);
         } else {
           // A product edit counts for each color of that product.
-          for (const v of colorVariants) if (v.product.slug === l.slug) bump(v.id);
+          for (const v of colorVariants)
+            if (v.product.slug === l.slug) bump(v.id);
         }
       }
       return { counts, total: shown.length };
@@ -467,7 +488,9 @@ export function ProductDetailView({ product }: { product: Product }) {
   return (
     <>
       <div className="space-y-2">
-        <BackLink fallback={href("/admin/products/")}>{a.products.backToProducts}</BackLink>
+        <BackLink fallback={href("/admin/products/")}>
+          {a.products.backToProducts}
+        </BackLink>
 
         <PageHeader
           title={
@@ -512,25 +535,22 @@ export function ProductDetailView({ product }: { product: Product }) {
       </div>
 
       {/* Tabs: product info first, then its activity history */}
-      <div className="overflow-x-auto scrollbar-none border-b">
+      <div className={adminTabsScrollClass}>
         <Tabs
           value={activeTab}
           onValueChange={(v) => typeof v === "string" && setActiveTab(v)}
         >
-          <TabsList variant="line" className="h-10! gap-1 p-0">
+          <TabsList className={adminTabsListClass}>
             {tabs.map((tab) => (
               <TabsTrigger
                 key={tab.id}
                 value={tab.id}
-                className="group/tab h-full flex-none gap-1.5 px-2.5 text-xs sm:text-sm"
+                className={adminTabsTriggerClass}
               >
                 <tab.icon className="size-3.5" />
                 {tab.label}
                 {tab.count !== null && (
-                  <Badge
-                    variant="secondary"
-                    className="h-5 px-1.5 text-[10px] tabular-nums group-data-active/tab:bg-primary group-data-active/tab:text-primary-foreground"
-                  >
+                  <Badge variant="secondary" className={adminTabsBadgeClass}>
                     {tab.count}
                   </Badge>
                 )}
@@ -546,13 +566,7 @@ export function ProductDetailView({ product }: { product: Product }) {
           {/* Left: Product Gallery */}
           <div className="lg:col-span-4 space-y-4">
             <Card className="overflow-hidden">
-              <CardHeader className="border-b pb-3">
-                <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-sm font-semibold">
-                    {a.products.gallery}
-                  </CardTitle>
-                </div>
-              </CardHeader>
+              <CardHeader className=""></CardHeader>
               <CardContent className="pt-4 space-y-3">
                 <div
                   role="button"
@@ -688,11 +702,6 @@ export function ProductDetailView({ product }: { product: Product }) {
           <div className="lg:col-span-8 space-y-6">
             {/* Full Specifications Card */}
             <Card>
-              <CardHeader className="border-b pb-3">
-                <CardTitle className="text-sm font-semibold">
-                  {a.products.specifications}
-                </CardTitle>
-              </CardHeader>
               <CardContent className="">
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">
                   <SpecRow
@@ -976,8 +985,8 @@ export function ProductDetailView({ product }: { product: Product }) {
 
             {/* Localized Descriptions & Colorways (EN / KU / AR) */}
             <Card>
-              <CardHeader className="border-b pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardHeader className="">
+                <div className="flex flex-wrap items-center justify-between ">
                   <div>
                     <CardTitle className="text-sm font-semibold">
                       {a.products.localizedCopy}
@@ -992,12 +1001,12 @@ export function ProductDetailView({ product }: { product: Product }) {
                       typeof v === "string" && setCopyLocale(v as Locale)
                     }
                   >
-                    <TabsList className="h-8">
+                    <TabsList className={adminTabsListClass}>
                       {locales.map((loc) => (
                         <TabsTrigger
                           key={loc}
                           value={loc}
-                          className="px-2.5 text-xs"
+                          className={adminTabsTriggerClass}
                         >
                           {localeMeta[loc].label}
                         </TabsTrigger>
@@ -1007,7 +1016,7 @@ export function ProductDetailView({ product }: { product: Product }) {
                 </div>
               </CardHeader>
               <CardContent
-                className="pt-4 space-y-3"
+                className=" -mt-2 space-y-3"
                 dir={localeMeta[copyLocale].dir}
               >
                 <div>
@@ -1261,7 +1270,9 @@ export function ProductDetailView({ product }: { product: Product }) {
                         meta={[
                           formatDateTime(l.createdAt, locale),
                           l.entry.staffName,
-                          l.entry.changes?.length ? null : activityText(l.entry),
+                          l.entry.changes?.length
+                            ? null
+                            : activityText(l.entry),
                         ]}
                         details={
                           l.entry.changes?.length ? (
@@ -1636,7 +1647,7 @@ function SubTabs<T extends string>({
   items: { id: T; label: string; icon: LucideIcon; count: number }[];
 }) {
   return (
-    <div className="overflow-x-auto scrollbar-none border-b bg-card px-3">
+    <div className="overflow-x-auto scrollbar-none border-b bg-card px-3 py-2">
       <Tabs
         value={value}
         onValueChange={(v) => {
@@ -1644,19 +1655,16 @@ function SubTabs<T extends string>({
           if (hit) onChange(hit.id);
         }}
       >
-        <TabsList variant="line" className="h-10! gap-1 p-0">
+        <TabsList className={adminTabsListClass}>
           {items.map((tab) => (
             <TabsTrigger
               key={tab.id}
               value={tab.id}
-              className="group/tab h-full flex-none gap-1.5 px-2.5 text-xs"
+              className={adminTabsTriggerClass}
             >
               <tab.icon className="size-3.5" />
               {tab.label}
-              <Badge
-                variant="secondary"
-                className="h-5 px-1.5 text-[10px] tabular-nums group-data-active/tab:bg-primary group-data-active/tab:text-primary-foreground"
-              >
+              <Badge variant="secondary" className={adminTabsBadgeClass}>
                 {tab.count}
               </Badge>
             </TabsTrigger>
@@ -1754,9 +1762,7 @@ function ColorFilterChip({
       className={cn(
         "inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border bg-card pe-2.5 text-xs font-medium transition-colors",
         image ? "ps-1" : "ps-2.5",
-        active
-          ? "border-foreground/25 bg-muted"
-          : "hover:border-foreground/40",
+        active ? "border-foreground/25 bg-muted" : "hover:border-foreground/40",
         count === 0 && !active && "opacity-60",
       )}
     >
