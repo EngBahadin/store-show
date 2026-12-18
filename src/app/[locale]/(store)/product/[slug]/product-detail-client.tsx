@@ -13,7 +13,6 @@ import {
   ShoppingBag,
   Tag,
   Truck,
-  ZoomIn,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -22,30 +21,27 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { SizeGuideDialog } from "@/components/commerce/size-guide-dialog";
-import { LOW_STOCK_PAIRS, SizePicker } from "@/components/commerce/size-picker";
+import { SizePicker } from "@/components/commerce/size-picker";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
   getBlur,
   isLifestylePhoto,
-  PRODUCT_GALLERY_SIZE,
   productGallerySlots,
   productImage,
   relatedTo,
   type Product,
 } from "@/data/products";
 import { useStock } from "@/lib/admin/stores";
-import { colorName, colorSwatch } from "@/lib/colors";
+import { colorName } from "@/lib/colors";
 import { useAuth } from "@/lib/auth/google";
 import {
   discountPercent,
   formatNumber,
   formatPrice,
-  formatRelativeTime,
   formatSize,
 } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
@@ -54,7 +50,6 @@ import { useI18n } from "@/lib/i18n/provider";
 import { useBrands } from "@/lib/store/brands";
 import { sameLine, useCart } from "@/lib/store/cart";
 import { useDiscountPricing } from "@/lib/store/discounts";
-import { useMountTime } from "@/lib/store/persisted";
 import { useRecentlyViewed } from "@/lib/store/recently-viewed";
 import { useSeller } from "@/lib/store/seller-store";
 import {
@@ -194,16 +189,6 @@ export function ProductDetailClient({
     addView(entry.slug);
   }, [addView, entry.slug]);
 
-  // Real clock, frozen at hydration (see useMountTime) — used only to render
-  // an honest "added X ago" line straight from the product's own `addedAt`.
-  const now = useMountTime(new Date(product.addedAt).getTime());
-  const addedLabel =
-    locale === "ku"
-      ? `زیادکراوە ${formatRelativeTime(product.addedAt, now, locale)}`
-      : locale === "ar"
-        ? `أُضيف ${formatRelativeTime(product.addedAt, now, locale)}`
-        : `Added ${formatRelativeTime(product.addedAt, now, locale)}`;
-
   const currency = locale === "en" ? "IQD" : "د.ع";
   const isFavorited = has(entry.slug);
 
@@ -231,9 +216,6 @@ export function ProductDetailClient({
       : 0;
   const canAddMore =
     selectedSize !== null && remainingForSize > 0 && safeQty > 0;
-
-  const pairUnit = (count: number) =>
-    count === 1 ? t("product.pair") : t("product.pairs");
 
   const variantLabel = (v: Variant) =>
     v.color ? colorName(v.color, locale) : v.product.colorway[locale];
@@ -461,28 +443,7 @@ export function ProductDetailClient({
               />
             </button>
 
-            {/* Top-start: Stock + Active photo role badge */}
-            <div className="pointer-events-none absolute top-3.5 start-3.5 flex flex-wrap items-center gap-1.5 max-w-[70%]">
-              <span className="bg-background/85 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-3 py-1 rounded-lg shadow-sm tabular-nums">
-                {availableCount === 0 || totalPairs === 0
-                  ? t("product.outOfStock")
-                  : `${t("product.inStock")} · ${t("product.totalPairs", {
-                      count: formatNumber(totalPairs),
-                    })}`}
-              </span>
-              <span
-                className={cn(
-                  "text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-sm border",
-                  activeItem.isMain
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background/85 backdrop-blur-md text-foreground border-border",
-                )}
-              >
-                {activeItem.isMain ? t("product.mainImage") : activeItem.label}
-              </span>
-            </div>
-
-            {/* Top-end: Wishlist + Zoom buttons */}
+            {/* Top-end: Wishlist button */}
             <div className="absolute top-3.5 end-3.5 flex flex-col gap-2">
               <button
                 type="button"
@@ -503,15 +464,6 @@ export function ProductDetailClient({
                   )}
                 />
               </button>
-              <button
-                type="button"
-                onClick={() => setLightboxOpen(true)}
-                aria-label={t("product.clickToZoom")}
-                title={t("product.clickToZoom")}
-                className="w-10 h-10 rounded-full bg-background/85 backdrop-blur-md border border-border flex items-center justify-center text-foreground hover:bg-background active:scale-95 transition-all shadow-md cursor-pointer"
-              >
-                <ZoomIn className="w-4 h-4" />
-              </button>
             </div>
 
             {/* Prev / Next arrows across all 5 photos */}
@@ -531,14 +483,6 @@ export function ProductDetailClient({
             >
               <ChevronRight className="w-4 h-4 rtl:rotate-180" />
             </button>
-
-            {/* Bottom-end photo counter (always X / 5) */}
-            <span
-              className="pointer-events-none absolute bottom-3.5 end-3.5 bg-background/85 backdrop-blur-md border border-border text-foreground text-[11px] font-bold px-2.5 py-1 rounded-lg tabular-nums shadow-sm"
-              dir="ltr"
-            >
-              {safeIdx + 1} / {PRODUCT_GALLERY_SIZE}
-            </span>
 
             {/* Bottom-start video preview badge */}
             {product.videoUrl && (
@@ -582,7 +526,7 @@ export function ProductDetailClient({
                   className={cn(
                     "relative aspect-square overflow-hidden rounded-lg border-2 bg-white dark:bg-secondary/30 transition-all cursor-pointer",
                     isActive
-                      ? "border-primary ring-2 ring-primary/25 opacity-100"
+                      ? "border-foreground/25 bg-muted opacity-100"
                       : "border-border opacity-75 hover:opacity-100 hover:border-foreground/40",
                   )}
                 >
@@ -593,33 +537,9 @@ export function ProductDetailClient({
                     sizes="(max-width: 640px) 20vw, 120px"
                     className={thumbImageClass(item)}
                   />
-                  {item.isMain ? (
-                    <span className="absolute inset-x-0 bottom-0 bg-primary/95 py-0.5 text-center text-[8px] sm:text-[9px] font-bold uppercase tracking-wide text-primary-foreground leading-tight">
-                      {t("product.mainBadge")}
-                    </span>
-                  ) : (
-                    <span
-                      dir="ltr"
-                      className={cn(
-                        "absolute bottom-1 end-1 min-w-4 h-4 px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums border",
-                        isActive
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-background/85 text-foreground border-border/80 backdrop-blur-xs",
-                      )}
-                    >
-                      {item.childNumber}
-                    </span>
-                  )}
                 </button>
               );
             })}
-          </div>
-
-          <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-muted-foreground">
-            <span>{t("product.gallerySummary")}</span>
-            <span className="font-medium text-foreground truncate">
-              {activeCaption}
-            </span>
           </div>
         </div>
 
@@ -647,9 +567,6 @@ export function ProductDetailClient({
           <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground leading-snug tracking-tight">
             {product.name}
           </h1>
-
-          {/* Honest freshness line — real addedAt */}
-          <p className="text-[11px] text-muted-foreground -mt-3">{addedLabel}</p>
 
           {/* Pricing line */}
           {product.price === 0 ? (
@@ -725,11 +642,6 @@ export function ProductDetailClient({
                     </span>
                   )}
                 </p>
-                {variants.length > 1 && (
-                  <span className="text-[11px] text-muted-foreground tabular-nums">
-                    {t("product.colorCount", { count: formatNumber(variants.length) })}
-                  </span>
-                )}
               </div>
               <div
                 role="radiogroup"
@@ -740,23 +652,21 @@ export function ProductDetailClient({
                   const pairs = variantTotal(v);
                   const isActive = v.id === variant.id;
                   const label = variantLabel(v);
-                  const status =
-                    pairs > 0
-                      ? t("product.totalPairs", { count: formatNumber(pairs) })
-                      : t("product.outOfStock");
+                  const name =
+                    pairs > 0 ? label : `${label} — ${t("product.outOfStock")}`;
                   return (
                     <button
                       key={v.id}
                       type="button"
                       role="radio"
                       aria-checked={isActive}
-                      aria-label={`${label} — ${status}`}
-                      title={`${label} · ${status}`}
+                      aria-label={name}
+                      title={name}
                       onClick={() => selectVariant(v)}
                       className={cn(
                         "relative size-16 sm:size-[72px] shrink-0 overflow-hidden rounded-lg border-2 bg-white dark:bg-secondary/30 transition-all cursor-pointer",
                         isActive
-                          ? "border-primary ring-2 ring-primary/25"
+                          ? "border-foreground/25 bg-muted"
                           : "border-border hover:border-foreground/40",
                         pairs === 0 && "slash-soldout",
                         pairs === 0 && !isActive && "opacity-55",
@@ -773,13 +683,6 @@ export function ProductDetailClient({
                             : "object-contain p-1.5"
                         }
                       />
-                      {v.color && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute bottom-1 end-1 size-3.5 rounded-full border-2 border-background shadow-sm"
-                          style={{ background: colorSwatch(v.color) }}
-                        />
-                      )}
                     </button>
                   );
                 })}
@@ -793,20 +696,10 @@ export function ProductDetailClient({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-foreground">
                   {locale === "ku"
-                    ? "قەبارە و بڕی بەردەست (EU)"
+                    ? "قەبارە (EU)"
                     : locale === "ar"
-                      ? "المقاس والكمية المتوفرة (EU)"
-                      : "EU Size & Quantity"}
-                </span>
-                <span className="inline-flex items-center rounded-lg bg-secondary border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground tabular-nums">
-                  {totalPairs > 0
-                    ? `${t("product.totalPairs", {
-                        count: formatNumber(totalPairs),
-                      })} · ${t("product.sizesLeft", {
-                        available: availableCount,
-                        total: product.sizes.length,
-                      })}`
-                    : t("product.outOfStock")}
+                      ? "المقاس (EU)"
+                      : "EU Size"}
                 </span>
               </div>
 
@@ -819,18 +712,7 @@ export function ProductDetailClient({
               </button>
             </div>
 
-            {/* Scarcity note when only 1–2 EU sizes remain */}
-            {availableCount > 0 && availableCount <= 2 && (
-              <div className="inline-flex items-center gap-1.5 bg-[#E01B24]/10 border border-[#E01B24]/30 text-[#E01B24] text-[11px] font-bold px-2.5 py-1 rounded-lg">
-                {locale === "ku"
-                  ? `تەنها ${availableCount} قەبارە ماوە`
-                  : locale === "ar"
-                    ? `تبقّى ${availableCount} مقاسات فقط`
-                    : `Only ${availableCount} ${availableCount === 1 ? "size" : "sizes"} left`}
-              </div>
-            )}
-
-            {/* Size Picker — every EU size shows its exact available pair quantity */}
+            {/* Size Picker — sold-out sizes are struck through; pair counts stay hidden */}
             <SizePicker
               sizes={product.sizes}
               soldOutSizes={product.soldOutSizes}
@@ -839,25 +721,6 @@ export function ProductDetailClient({
               stockOf={stockOf}
               inCartOf={inCartOf}
             />
-
-            {/* Compact legend */}
-            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10px] text-muted-foreground pt-0.5">
-              <span className="inline-flex items-center gap-1">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
-                {t("product.inStock")}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-destructive" />
-                {t("product.lowStockLabel")} (≤{LOW_STOCK_PAIRS})
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span
-                  aria-hidden="true"
-                  className="size-1.5 rounded-full bg-muted-foreground/35"
-                />
-                {t("product.soldOutSize")} (0)
-              </span>
-            </div>
 
             {/* Quantity selector for the selected EU size */}
             {selectedSize !== null ? (
@@ -869,27 +732,13 @@ export function ProductDetailClient({
                         size: formatSize(selectedSize),
                       })}
                     </div>
-                    <p
-                      className={cn(
-                        "text-[11px] font-semibold tabular-nums",
-                        selectedStock <= LOW_STOCK_PAIRS
-                          ? "text-destructive"
-                          : "text-success",
-                      )}
-                    >
-                      {t("product.availableStock", {
-                        count: formatNumber(selectedStock),
-                        unit: pairUnit(selectedStock),
-                      })}
-                      {inCartForSize > 0 && (
-                        <span className="text-muted-foreground font-medium">
-                          {" · "}
-                          {t("product.inCartShort", {
-                            count: formatNumber(inCartForSize),
-                          })}
-                        </span>
-                      )}
-                    </p>
+                    {inCartForSize > 0 && (
+                      <p className="text-[11px] text-muted-foreground font-medium tabular-nums">
+                        {t("product.inCartShort", {
+                          count: formatNumber(inCartForSize),
+                        })}
+                      </p>
+                    )}
                   </div>
 
                   <div className="inline-flex h-9 items-center rounded-lg border border-border bg-secondary shrink-0">
@@ -910,10 +759,18 @@ export function ProductDetailClient({
                     </span>
                     <button
                       type="button"
-                      onClick={() =>
-                        setSelectedQty((q) => Math.min(remainingForSize, q + 1))
-                      }
-                      disabled={remainingForSize <= 0 || safeQty >= remainingForSize}
+                      onClick={() => {
+                        if (safeQty >= remainingForSize) {
+                          toast.warning(
+                            t("product.maxStockToast", {
+                              count: formatNumber(selectedStock),
+                              size: formatSize(selectedSize),
+                            }),
+                          );
+                          return;
+                        }
+                        setSelectedQty((q) => Math.min(remainingForSize, q + 1));
+                      }}
                       aria-label={t("cart.increase")}
                       className="flex h-full w-9 items-center justify-center text-foreground hover:bg-background/60 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed rounded-e-lg"
                     >
@@ -931,13 +788,11 @@ export function ProductDetailClient({
                   </p>
                 )}
               </div>
-            ) : (
+            ) : availableCount === 0 ? (
               <p className="text-[11px] text-muted-foreground pt-0.5">
-                {availableCount === 0
-                  ? t("product.outOfStock")
-                  : t("product.pickSizeHint")}
+                {t("product.outOfStock")}
               </p>
-            )}
+            ) : null}
           </div>
 
           {/* CTA: Add to Cart */}
@@ -955,21 +810,7 @@ export function ProductDetailClient({
               )}
             >
               <ShoppingBag className="w-5 h-5 shrink-0" />
-              <span className="truncate">
-                {t("product.addToCart")}
-                {canAddMore && selectedSize !== null && (
-                  <span className="font-semibold opacity-90 tabular-nums" dir="ltr">
-                    {" · "}EU {formatSize(selectedSize)}
-                    {selectedColor && ` · ${colorName(selectedColor, locale)}`} × {safeQty}
-                  </span>
-                )}
-                {canAddMore && product.price > 0 && safeQty > 1 && (
-                  <span className="font-extrabold tabular-nums">
-                    {" — "}
-                    {formatPrice(shown.price * safeQty, currency)}
-                  </span>
-                )}
-              </span>
+              <span className="truncate">{t("product.addToCart")}</span>
             </button>
           </div>
 
@@ -1086,27 +927,8 @@ export function ProductDetailClient({
           onKeyDown={handleGalleryKeyDown}
           className="sm:max-w-2xl p-0 gap-0 overflow-hidden"
         >
-          <DialogHeader className="border-b border-border px-4 py-3 pe-12">
-            <DialogTitle className="text-sm font-bold flex items-center gap-2 flex-wrap">
-              <span className="truncate">{product.name}</span>
-              <span
-                className={cn(
-                  "text-[10px] font-bold px-2 py-0.5 rounded-lg",
-                  activeItem.isMain
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-foreground border border-border",
-                )}
-              >
-                {activeCaption}
-              </span>
-              <span
-                className="text-xs font-semibold text-muted-foreground tabular-nums ms-auto"
-                dir="ltr"
-              >
-                {safeIdx + 1} / {PRODUCT_GALLERY_SIZE}
-              </span>
-            </DialogTitle>
-          </DialogHeader>
+          {/* Title kept for screen readers only: the dialog shows just the photo and arrows */}
+          <DialogTitle className="sr-only">{product.name}</DialogTitle>
 
           <div
             onTouchStart={handleTouchStart}
@@ -1136,47 +958,6 @@ export function ProductDetailClient({
             >
               <ChevronRight className="w-5 h-5 rtl:rotate-180" />
             </button>
-          </div>
-
-          <div className="grid grid-cols-5 gap-2 border-t border-border bg-card p-3">
-            {gallery.map((item) => {
-              const isActive = safeIdx === item.index;
-              return (
-                <button
-                  key={item.index}
-                  type="button"
-                  onClick={() => setActiveImageIdx(item.index)}
-                  aria-label={item.label}
-                  aria-current={isActive ? "true" : undefined}
-                  className={cn(
-                    "relative aspect-square overflow-hidden rounded-lg border-2 bg-white dark:bg-secondary/30 transition-all cursor-pointer",
-                    isActive
-                      ? "border-primary ring-2 ring-primary/25 opacity-100"
-                      : "border-border opacity-70 hover:opacity-100",
-                  )}
-                >
-                  <Image
-                    src={item.src}
-                    alt=""
-                    fill
-                    sizes="96px"
-                    className={thumbImageClass(item)}
-                  />
-                  {item.isMain ? (
-                    <span className="absolute inset-x-0 bottom-0 bg-primary/95 py-px text-center text-[8px] font-bold uppercase text-primary-foreground">
-                      {t("product.mainBadge")}
-                    </span>
-                  ) : (
-                    <span
-                      dir="ltr"
-                      className="absolute bottom-1 end-1 min-w-3.5 h-3.5 px-1 rounded-full bg-background/85 text-foreground text-[8px] font-bold flex items-center justify-center tabular-nums border border-border/70"
-                    >
-                      {item.childNumber}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
           </div>
         </DialogContent>
       </Dialog>

@@ -89,7 +89,7 @@ export function ProductNameField({
     >
       <Autocomplete.InputGroup
         className={cn(
-          "relative flex h-9 w-full min-w-0 items-center gap-1.5 rounded-lg border border-input ps-2 pe-1 transition-colors outline-none ring-0 focus-within:border-foreground/40 focus-within:ring-0 dark:bg-input/30",
+          "relative flex h-9 w-full min-w-0 items-center gap-1.5 rounded-lg border border-input ps-2 pe-1 transition-colors outline-none focus-within:border-foreground/40 dark:bg-input/30",
           FIELD_SURFACE,
         )}
       >
@@ -113,7 +113,7 @@ export function ProductNameField({
 
       <Autocomplete.Portal>
         <Autocomplete.Positioner sideOffset={4} className="isolate z-50 outline-none">
-          <Autocomplete.Popup className="flex max-h-[min(22rem,var(--available-height))] w-(--anchor-width) min-w-64 max-w-(--available-width) origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 transition-[transform,opacity] duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 empty:hidden">
+          <Autocomplete.Popup className="flex max-h-[min(22rem,var(--available-height))] w-(--anchor-width) min-w-64 max-w-(--available-width) origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md transition-[transform,opacity] duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 empty:hidden">
             <Autocomplete.List className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1 scroll-py-1 outline-none data-empty:hidden">
               {(item: NameOption) => {
                 const colors = item.variants.flatMap((v) => colorsOf(v));

@@ -1,12 +1,11 @@
 "use client";
 
-import { ArrowLeft, PackageX } from "lucide-react";
-import Link from "next/link";
+import { PackageX } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 
+import { BackButton } from "@/components/admin/back-link";
 import { ProductDetailView } from "@/components/admin/product-detail-view";
 import { LoadingRows, NoAccess } from "@/components/admin/ui";
-import { Button } from "@/components/ui/button";
 import {
   Empty,
   EmptyContent,
@@ -42,14 +41,9 @@ export default function ViewProductPage() {
           <EmptyDescription>{a.products.notFoundHint}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<Link href={href("/admin/products/")} />}
-          >
-            <ArrowLeft data-icon="inline-start" className="rtl:rotate-180" />
+          <BackButton fallback={href("/admin/products/")}>
             {a.products.backToProducts}
-          </Button>
+          </BackButton>
         </EmptyContent>
       </Empty>
     );

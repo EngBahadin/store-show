@@ -57,6 +57,7 @@ import {
   type ProductColor,
 } from "@/data/products";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
+import { useDirty } from "@/lib/admin/use-dirty";
 import {
   LOW_STOCK,
   logActivity,
@@ -1029,6 +1030,8 @@ function StockForm({
     receiving ? "restock" : "correction",
   );
   const [note, setNote] = useState("");
+  // Adjusting: Save stays off until something is changed.
+  const { dirty } = useDirty({ slug, size, added, counts, qty, reason, note });
 
   const sizeOptions = receiving ? ALL_SIZES : product.sizes;
   const next =
@@ -1092,6 +1095,7 @@ function StockForm({
       onOpenChange={(open) => !open && onClose()}
       title={draft.mode === "receive" ? a.stock.addStock : a.stock.adjust}
       onSubmit={submit}
+      submitDisabled={!receiving && !dirty}
       onDelete={
         draft.mode === "adjust" && onRemoveSize
           ? () => onRemoveSize(product.slug, size)

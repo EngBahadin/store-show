@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   BadgePercent,
   Banknote,
   Check,
@@ -22,6 +21,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { BackButton } from "@/components/admin/back-link";
 import { ColorDot } from "@/components/admin/color-picker";
 import { ComboboxField, type ComboOption } from "@/components/admin/combobox";
 import { CouponCodeInput } from "@/components/admin/discount-parts";
@@ -236,12 +236,7 @@ export default function SaleCartPage() {
     toast.success(`${a.sale.saleCompleted} (#S-${number})`);
   };
 
-  const backButton = (
-    <Button variant="outline" onClick={() => router.push(saleHref)}>
-      <ArrowLeft data-icon="inline-start" className="rtl:rotate-180" />
-      {a.sale.backToProducts}
-    </Button>
-  );
+  const backButton = <BackButton fallback={saleHref}>{a.sale.backToProducts}</BackButton>;
 
   return (
     <>

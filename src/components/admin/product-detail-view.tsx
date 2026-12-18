@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   ArrowLeftRight,
   Boxes,
   ChevronLeft,
@@ -16,10 +15,8 @@ import {
   Plus,
   ReceiptText,
   ShoppingBag,
-  Sparkles,
   Star,
   Trash2,
-  ZoomIn,
   type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
@@ -28,6 +25,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { BackLink } from "@/components/admin/back-link";
 import { ColorDot, ColorTag } from "@/components/admin/color-picker";
 import { ConfirmDialog, PageHeader, StatusBadge } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
@@ -47,7 +45,6 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  isNewArrival,
   lastUpdated,
   productGallerySlots,
   productImage,
@@ -87,7 +84,7 @@ import { localeMeta, locales, type Locale } from "@/lib/i18n/config";
 import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
-import { productPath, variantsOf } from "@/lib/store/variants";
+import { variantsOf } from "@/lib/store/variants";
 import { cn } from "@/lib/utils";
 
 /** Log lines shown at first, and added by each "Show more". */
@@ -142,8 +139,6 @@ export function ProductDetailView({ product }: { product: Product }) {
 
   const canEdit = can("products", "edit");
   const canDelete = can("products", "delete");
-  // Its own page, or — for a color added here — the page of the same shoe with this color selected.
-  const storefrontPath = productPath(product, catalogue);
 
   const brandName = nameOf(product.brand);
   const categoryName = labelOf(product.category, locale);
@@ -154,7 +149,6 @@ export function ProductDetailView({ product }: { product: Product }) {
     ? discountPercent(product.price, product.compareAt!)
     : null;
   const savings = onSale ? product.compareAt! - product.price : 0;
-  const isNew = isNewArrival(product);
 
   const totalPairs = totalOf(product);
   const stockValue = product.price > 0 ? totalPairs * product.price : 0;
@@ -473,13 +467,7 @@ export function ProductDetailView({ product }: { product: Product }) {
   return (
     <>
       <div className="space-y-2">
-        <Link
-          href={href("/admin/products/")}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ArrowLeft className="size-3.5 rtl:rotate-180" />
-          {a.products.backToProducts}
-        </Link>
+        <BackLink fallback={href("/admin/products/")}>{a.products.backToProducts}</BackLink>
 
         <PageHeader
           title={
@@ -496,25 +484,6 @@ export function ProductDetailView({ product }: { product: Product }) {
           subtitle={a.products.viewSubtitle}
           actions={
             <>
-              {storefrontPath && (
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={
-                    <Link
-                      href={href(storefrontPath)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    />
-                  }
-                >
-                  <ExternalLink
-                    data-icon="inline-start"
-                    className="rtl:-scale-x-100"
-                  />
-                  {a.products.openStorefront}
-                </Button>
-              )}
               {canEdit && (
                 <Button
                   nativeButton={false}
@@ -540,15 +509,6 @@ export function ProductDetailView({ product }: { product: Product }) {
             </>
           }
         />
-
-        {isNew && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Badge variant="outline" className="gap-1 border-primary/30">
-              <Sparkles className="size-3" />
-              {a.products.newArrival}
-            </Badge>
-          </div>
-        )}
       </div>
 
       {/* Tabs: product info first, then its activity history */}
@@ -625,10 +585,6 @@ export function ProductDetailView({ product }: { product: Product }) {
                       ? a.products.mainImage
                       : `${a.products.childImage} ${safePhotoIdx}`}
                   </Badge>
-                  <span className="absolute bottom-3 end-3 inline-flex items-center gap-1 rounded-md bg-background/85 px-2 py-1 text-[11px] font-medium text-muted-foreground shadow-xs backdrop-blur opacity-90 group-hover:opacity-100">
-                    <ZoomIn className="size-3.5" />
-                    {a.products.clickToZoom}
-                  </span>
                 </div>
 
                 {/* Main photo + 4 child photos, always five slots */}
@@ -740,6 +696,30 @@ export function ProductDetailView({ product }: { product: Product }) {
               <CardContent className="">
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">
                   <SpecRow
+                    label={a.products.code}
+                    value={
+                      <button
+                        type="button"
+                        onClick={() => void copyValue(product.code)}
+                        title={a.common.copy}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-card px-2 py-0.5 font-mono text-xs font-semibold transition-colors hover:bg-muted"
+                      >
+                        {product.code}
+                        <Copy className="size-3 text-muted-foreground" />
+                      </button>
+                    }
+                  />
+                  <SpecRow label={a.products.brand} value={brandName} strong />
+                  <SpecRow
+                    label={a.products.category}
+                    value={categoryName}
+                    strong
+                  />
+                  <SpecRow
+                    label={a.products.gender}
+                    value={a.products.genders[product.gender]}
+                  />
+                  <SpecRow
                     label={a.products.price}
                     value={
                       <span className="inline-flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-0.5">
@@ -790,30 +770,6 @@ export function ProductDetailView({ product }: { product: Product }) {
                         {product.price > 0 ? price(stockValue) : "—"}
                       </span>
                     }
-                  />
-                  <SpecRow
-                    label={a.products.code}
-                    value={
-                      <button
-                        type="button"
-                        onClick={() => void copyValue(product.code)}
-                        title={a.common.copy}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-card px-2 py-0.5 font-mono text-xs font-semibold transition-colors hover:bg-muted"
-                      >
-                        {product.code}
-                        <Copy className="size-3 text-muted-foreground" />
-                      </button>
-                    }
-                  />
-                  <SpecRow label={a.products.brand} value={brandName} strong />
-                  <SpecRow
-                    label={a.products.category}
-                    value={categoryName}
-                    strong
-                  />
-                  <SpecRow
-                    label={a.products.gender}
-                    value={a.products.genders[product.gender]}
                   />
                   <SpecRow
                     label={a.products.totalUnits}
@@ -927,15 +883,8 @@ export function ProductDetailView({ product }: { product: Product }) {
                                 />
                               </span>
                               <span className="flex min-w-0 flex-col leading-tight">
-                                <span className="flex min-w-0 max-w-28 items-center gap-1 text-[11px] font-medium">
-                                  {v.color ? (
-                                    <ColorTag
-                                      color={v.color}
-                                      className="min-w-0"
-                                    />
-                                  ) : (
-                                    <span className="truncate">{name}</span>
-                                  )}
+                                <span className="max-w-28 truncate text-[11px] font-medium">
+                                  {name}
                                 </span>
                                 <span className="text-[10px] tabular-nums text-muted-foreground">
                                   {pairs} {a.common.pairs}
@@ -1806,7 +1755,7 @@ function ColorFilterChip({
         "inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border bg-card pe-2.5 text-xs font-medium transition-colors",
         image ? "ps-1" : "ps-2.5",
         active
-          ? "border-primary ring-2 ring-primary/20"
+          ? "border-foreground/25 bg-muted"
           : "hover:border-foreground/40",
         count === 0 && !active && "opacity-60",
       )}
@@ -1828,7 +1777,7 @@ function ColorFilterChip({
       {color && <ColorDot color={color} />}
       <span className="max-w-28 truncate">{label}</span>
       <Badge
-        variant={active ? "default" : "secondary"}
+        variant="secondary"
         className="h-4.5 px-1.5 text-[10px] tabular-nums"
       >
         {count}

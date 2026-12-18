@@ -132,11 +132,11 @@
     "sizesLeft": "{available}/{total} مقاس",
     "inCartShort": "{count} في السلة",
     "availableStock": "{count} {unit} متوفر",
-    "allInCart": "كل الـ {count} أزواج من مقاس EU {size} في سلتك بالفعل",
+    "allInCart": "كل الأزواج المتوفرة من مقاس EU {size} في سلتك بالفعل",
     "pickSizeHint": "اختر مقاساً أوروبياً لتحديد الكمية والإضافة إلى السلة",
     "lowStockLabel": "كمية محدودة",
     "quantityForSize": "الكمية (EU {size})",
-    "maxStockToast": "يتوفر {count} أزواج فقط من مقاس EU {size}",
+    "maxStockToast": "لا تتوفر أزواج إضافية من مقاس EU {size}",
     "color": "اللون",
     "colorCount": "{count} ألوان",
     "colorSoldOut": "نفد هذا اللون"

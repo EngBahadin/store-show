@@ -25,6 +25,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { CategoryItem, Localized } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
+import { useDirty } from "@/lib/admin/use-dirty";
 import { useSoldBy } from "@/lib/admin/sold-by";
 import { logActivity, useSession } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
@@ -264,6 +265,8 @@ function CategoryForm({
   const { a, locale } = useAdminI18n();
   const { categories, addCategory, updateCategory } = useCategories();
   const [label, setLabel] = useState<Localized>(category?.label ?? { en: "", ku: "", ar: "" });
+  // Editing: Save stays off until something is changed.
+  const { dirty } = useDirty(label);
   const set = (l: Locale) => (value: string) => setLabel((prev) => ({ ...prev, [l]: value }));
 
   const submit = () => {
@@ -312,6 +315,7 @@ function CategoryForm({
       title={category ? a.categories.edit : a.categories.add}
       onSubmit={submit}
       onDelete={onDelete}
+      submitDisabled={Boolean(category) && !dirty}
     >
       {fields.map((f) => (
         <TextInput

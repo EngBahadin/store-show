@@ -132,11 +132,11 @@
     "sizesLeft": "{available}/{total} قەبارە",
     "inCartShort": "{count} لە سەبەتە",
     "availableStock": "{count} {unit} بەردەستە",
-    "allInCart": "هەموو {count} جووتەکەی قەبارەی EU {size} لە سەبەتەکەتدان",
+    "allInCart": "هەموو جووتە بەردەستەکانی قەبارەی EU {size} لە سەبەتەکەتدان",
     "pickSizeHint": "قەبارەیەکی ئەوروپی هەڵبژێرە بۆ دیاریکردنی بڕ و زیادکردن بۆ سەبەتە",
     "lowStockLabel": "بڕی کەم",
     "quantityForSize": "بڕ (EU {size})",
-    "maxStockToast": "تەنها {count} جووت لە قەبارەی EU {size} بەردەستە",
+    "maxStockToast": "جووتی زیاتر لە قەبارەی EU {size} بەردەست نییە",
     "color": "ڕەنگ",
     "colorCount": "{count} ڕەنگ",
     "colorSoldOut": "ئەم ڕەنگە فرۆشراوە"

@@ -321,7 +321,7 @@ export function ProductColorsField({
               title={label}
               className={cn(
                 "flex size-7 cursor-pointer items-center justify-center rounded-full border border-black/20 transition-transform hover:scale-110 disabled:cursor-default disabled:hover:scale-100 dark:border-white/30",
-                on && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+                on && "outline outline-offset-2 outline-foreground/35",
               )}
               style={{ background: colorSwatch(color) }}
             >

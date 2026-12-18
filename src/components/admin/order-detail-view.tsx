@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   ArrowRight,
   ChevronDown,
   Copy,
@@ -19,6 +18,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { BackLink } from "@/components/admin/back-link";
 import { ColorTag } from "@/components/admin/color-picker";
 import { SummaryRow } from "@/components/admin/order-form";
 import { OrderLocationMap } from "@/components/admin/order-map";
@@ -122,13 +122,7 @@ export function OrderDetailView({ order }: { order: Order }) {
   return (
     <>
       <div className="space-y-2">
-        <Link
-          href={href("/admin/orders/")}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ArrowLeft className="size-3.5 rtl:rotate-180" />
-          {a.orders.backToOrders}
-        </Link>
+        <BackLink fallback={href("/admin/orders/")}>{a.orders.backToOrders}</BackLink>
         <PageHeader
           title={`${a.orders.order} #${order.number}`}
           subtitle={`${formatDateTime(order.createdAt, locale)} · ${a.orders.channels[order.channel]}`}

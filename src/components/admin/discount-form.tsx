@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowLeft, Eye, Trash2, X } from "lucide-react";
+import { Eye, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { BackLink } from "@/components/admin/back-link";
 import { ProductPicker } from "@/components/admin/discount-parts";
 import {
   ChoicePills,
@@ -26,6 +27,8 @@ import {
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { useGoBack } from "@/lib/admin/use-go-back";
+import { useDirty } from "@/lib/admin/use-dirty";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { logActivity, useSession } from "@/lib/admin/stores";
 import { newId } from "@/lib/admin/types";
@@ -142,7 +145,11 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
     ],
   );
 
+  // Editing: Save stays off until something is changed.
+  const { dirty } = useDirty(draft);
+
   const listHref = href("/admin/discounts/");
+  const goBack = useGoBack(listHref);
   const viewHref = (discountId: string) =>
     `${href("/admin/discounts/view/")}?id=${encodeURIComponent(discountId)}`;
 
@@ -210,13 +217,7 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
     <>
       <form onSubmit={submit} className="space-y-6">
         <div className="space-y-2">
-          <Link
-            href={listHref}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-3.5 rtl:rotate-180" />
-            {a.discounts.backToDiscounts}
-          </Link>
+          <BackLink fallback={listHref}>{a.discounts.backToDiscounts}</BackLink>
           <PageHeader
             title={isEditing ? a.discounts.edit : a.discounts.add}
             subtitle={
@@ -238,7 +239,7 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => router.push(listHref)}
+                  onClick={() => goBack()}
                 >
                   {a.common.cancel}
                 </Button>
@@ -252,7 +253,7 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                     {a.common.delete}
                   </Button>
                 )}
-                <Button type="submit">
+                <Button type="submit" disabled={isEditing && !dirty}>
                   {isEditing ? a.discounts.save : a.discounts.create}
                 </Button>
               </>
@@ -346,7 +347,7 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                           title={a.discounts.channelHints[c]}
                           className={cn(
                             "flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 transition-colors hover:bg-muted/40",
-                            checked && "border-primary/40 bg-primary/5",
+                            checked && "border-foreground/25 bg-muted",
                           )}
                         >
                           <Checkbox

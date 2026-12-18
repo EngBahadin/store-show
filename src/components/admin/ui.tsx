@@ -130,7 +130,10 @@ export function PageHeader({
         )}
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        /* One size for every header button, on list pages and child pages alike. */
+        <div className="flex flex-wrap items-center gap-2 [&_[data-slot=button]]:h-9 [&_[data-slot=button]]:gap-1.5 [&_[data-slot=button]]:px-3 [&_[data-slot=button]]:text-sm [&_[data-slot=button]_svg]:size-4">
+          {actions}
+        </div>
       )}
     </div>
   );
@@ -547,7 +550,7 @@ export function FilterChips<T extends string>({
           <ToggleGroupItem
             key={opt.id}
             value={opt.id}
-            className="aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:border-primary aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground"
+            className="aria-pressed:border-foreground/25 aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:hover:bg-muted aria-pressed:hover:text-foreground"
           >
             {opt.label}
             {opt.count != null && (
@@ -1058,7 +1061,7 @@ export function ChoicePills<T extends string>({
           <ToggleGroupItem
             key={o.value}
             value={o.value}
-            className="h-9 px-3 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:border-primary aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground"
+            className="h-9 px-3 aria-pressed:border-foreground/25 aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:hover:bg-muted aria-pressed:hover:text-foreground"
           >
             {o.label}
           </ToggleGroupItem>
@@ -1103,6 +1106,7 @@ export function FormDialog({
   onSubmit,
   onDelete,
   submitLabel,
+  submitDisabled,
   wide,
   className,
 }: {
@@ -1114,6 +1118,8 @@ export function FormDialog({
   onSubmit: () => void;
   onDelete?: () => void;
   submitLabel?: string;
+  /** Keeps Save off, e.g. while editing and nothing has changed yet. */
+  submitDisabled?: boolean;
   wide?: boolean;
   /** Extra classes for the dialog box, e.g. a custom width. */
   className?: string;
@@ -1155,7 +1161,9 @@ export function FormDialog({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               {a.common.cancel}
             </Button>
-            <Button type="submit">{submitLabel ?? a.common.save}</Button>
+            <Button type="submit" disabled={submitDisabled}>
+              {submitLabel ?? a.common.save}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

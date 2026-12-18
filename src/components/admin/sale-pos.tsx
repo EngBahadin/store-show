@@ -312,8 +312,7 @@ export function SalePos() {
                                     colorInCart === 0 &&
                                     !isSelected &&
                                     "opacity-45",
-                                  isSelected &&
-                                    "ring-2 ring-primary ring-offset-2 ring-offset-card",
+                                  isSelected && "outline outline-offset-2 outline-foreground/35",
                                 )}
                                 style={{ background: colorSwatch(c) }}
                               >
@@ -329,7 +328,7 @@ export function SalePos() {
                                 {colorInCart > 0 && !isSelected && (
                                   <span
                                     aria-hidden
-                                    className="absolute -top-0.5 -end-0.5 size-2 rounded-full bg-primary ring-1 ring-card"
+                                    className="absolute -top-0.5 -end-0.5 size-2 rounded-full bg-primary"
                                   />
                                 )}
                               </button>
@@ -380,7 +379,7 @@ export function SalePos() {
                               disabled && "slash-soldout bg-card text-muted-foreground opacity-45",
                               !active && !disabled && stock <= LOW_STOCK && "border-amber-500/50 bg-amber-500/5",
                               !active && otherColorsInCart && "border-primary/60",
-                              active && "border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
+                              active && "border-foreground/25 bg-muted text-foreground hover:bg-muted hover:text-foreground",
                             )}
                           >
                             <span className="font-bold">{fmtSize(s)}</span>
@@ -390,7 +389,7 @@ export function SalePos() {
                             {otherColorsInCart && !active && (
                               <span
                                 aria-hidden
-                                className="absolute -top-1 -end-1 size-2.5 rounded-full bg-primary ring-2 ring-card"
+                                className="absolute -top-1 -end-1 size-2.5 rounded-full bg-primary"
                               />
                             )}
                           </Button>

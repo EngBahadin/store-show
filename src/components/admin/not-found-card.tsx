@@ -1,9 +1,8 @@
 "use client";
 
-import { ArrowLeft, SearchX } from "lucide-react";
-import Link from "next/link";
+import { SearchX } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/admin/back-link";
 import {
   Empty,
   EmptyContent,
@@ -35,10 +34,7 @@ export function NotFoundCard({
         <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button variant="outline" nativeButton={false} render={<Link href={backHref} />}>
-          <ArrowLeft data-icon="inline-start" className="rtl:rotate-180" />
-          {backLabel}
-        </Button>
+        <BackButton fallback={backHref}>{backLabel}</BackButton>
       </EmptyContent>
     </Empty>
   );

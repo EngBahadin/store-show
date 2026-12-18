@@ -316,7 +316,7 @@ export function ChipMultiSelect<T extends string | number>({
           <ToggleGroupItem
             key={keyOf(o.value)}
             value={keyOf(o.value)}
-            className="px-3 tabular-nums aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground"
+            className="px-3 tabular-nums aria-pressed:border-foreground/25 aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:hover:bg-muted aria-pressed:hover:text-foreground"
           >
             {o.label}
           </ToggleGroupItem>
@@ -560,7 +560,7 @@ export function ProductPicker({
                 <label
                   className={cn(
                     "flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-muted/50",
-                    checked && "bg-primary/5",
+                    checked && "bg-muted",
                   )}
                 >
                   <Checkbox checked={checked} onCheckedChange={(on) => toggle(p.slug, on)} />

@@ -36,6 +36,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAdminI18n } from "@/lib/admin/i18n";
+import { useDirty } from "@/lib/admin/use-dirty";
 import { logActivity, useRoles, useSession, useStaff } from "@/lib/admin/stores";
 import {
   actions,
@@ -179,6 +180,8 @@ function RoleForm({
     role?.permissions ?? { products: ["view"], orders: ["view"] },
   );
   const locked = Boolean(role?.locked);
+  // Editing: Save stays off until something is changed.
+  const { dirty } = useDirty({ name, description, perms });
 
   const has = (m: Module, act: Action) => locked || Boolean(perms[m]?.includes(act));
 
@@ -230,6 +233,7 @@ function RoleForm({
       title={role ? a.permissions.edit : a.permissions.add}
       onSubmit={submit}
       onDelete={onDelete}
+      submitDisabled={Boolean(role) && !dirty}
     >
       <div className="grid sm:grid-cols-2 gap-3">
         <TextInput label={a.permissions.roleName} value={name} onChange={setName} required />

@@ -8,6 +8,7 @@ import { Field, FormDialog, TextInput } from "@/components/admin/ui";
 import { BrandMark, brandMarkKind } from "@/components/brand/brand-mark";
 import type { BrandItem } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
+import { useDirty } from "@/lib/admin/use-dirty";
 import { compressImageFile } from "@/lib/admin/image";
 import { logActivity } from "@/lib/admin/stores";
 import { useBrands } from "@/lib/store/brands";
@@ -32,6 +33,8 @@ export function BrandForm({
   const [name, setName] = useState(brand?.name ?? "");
   const [image, setImage] = useState(brand?.image ?? "");
   const [uploading, setUploading] = useState(false);
+  // Editing: Save stays off until something is changed.
+  const { dirty } = useDirty({ name, image });
   const fileRef = useRef<HTMLInputElement>(null);
 
   const pickFile = async (file?: File | null) => {
@@ -82,6 +85,7 @@ export function BrandForm({
       title={brand ? a.brands.edit : a.brands.add}
       onSubmit={submit}
       onDelete={onDelete}
+      submitDisabled={Boolean(brand) && !dirty}
     >
       <TextInput label={a.common.name} value={name} onChange={setName} required placeholder="New Balance" />
 

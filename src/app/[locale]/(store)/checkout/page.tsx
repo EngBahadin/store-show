@@ -181,7 +181,7 @@ function CheckoutForm({
   };
 
   const fieldClass = (bad: boolean) =>
-    `w-full h-11 rounded-lg border bg-background px-3 ps-10 text-sm text-foreground outline-none ring-0 focus:ring-0 transition-colors focus:border-foreground ${
+    `w-full h-11 rounded-lg border bg-background px-3 ps-10 text-sm text-foreground outline-none transition-colors focus:border-foreground ${
       tried && bad ? "border-foreground" : "border-border"
     }`;
 

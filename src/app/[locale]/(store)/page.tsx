@@ -210,7 +210,7 @@ export default function HomePage() {
       {/* Visit */}
       <section
         data-home-section="visit"
-        className="rounded-lg border border-border/65 bg-card p-6 sm:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-xs"
+        className="rounded-lg bg-card p-6 sm:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
       >
         <div className="space-y-2 max-w-lg">
           <h2 className="text-lg sm:text-xl font-extrabold text-foreground">

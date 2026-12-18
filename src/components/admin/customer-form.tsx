@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { FormDialog, Switch, TextArea, TextInput } from "@/components/admin/ui";
 import { useAdminI18n } from "@/lib/admin/i18n";
+import { useDirty } from "@/lib/admin/use-dirty";
 import { logActivity, useCustomers } from "@/lib/admin/stores";
 import { newId, type Customer } from "@/lib/admin/types";
 
@@ -27,6 +28,9 @@ export function CustomerForm({
   const [address, setAddress] = useState(customer?.address ?? "");
   const [vip, setVip] = useState(customer?.vip ?? false);
   const [note, setNote] = useState(customer?.note ?? "");
+
+  // Editing: Save stays off until something is changed.
+  const { dirty } = useDirty({ name, phone, city, address, vip, note });
 
   const submit = () => {
     if (!name.trim() || !phone.trim()) {
@@ -61,6 +65,7 @@ export function CustomerForm({
       title={customer ? a.customers.edit : a.customers.add}
       onSubmit={submit}
       onDelete={onDelete}
+      submitDisabled={Boolean(customer) && !dirty}
     >
       <TextInput label={a.common.name} value={name} onChange={setName} required />
       <div className="grid grid-cols-2 gap-3">

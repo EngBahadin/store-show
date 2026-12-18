@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowLeft, Copy, Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { Copy, Pause, Pencil, Play, Trash2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { BackLink } from "@/components/admin/back-link";
 import { SortHead, useLocalSort } from "@/components/admin/data-table";
 import {
   DiscountStatusBadge,
@@ -119,13 +120,7 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
   return (
     <>
       <div className="space-y-2">
-        <Link
-          href={href("/admin/discounts/")}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5 rtl:rotate-180" />
-          {a.discounts.backToDiscounts}
-        </Link>
+        <BackLink fallback={href("/admin/discounts/")}>{a.discounts.backToDiscounts}</BackLink>
         <PageHeader
           title={discount.name}
           subtitle={discount.note || text.coverage(discount).join(" · ")}

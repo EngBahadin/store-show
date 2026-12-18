@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   Eye,
   ImagePlus,
   Link2,
@@ -17,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { BackLink } from "@/components/admin/back-link";
 import { BrandForm } from "@/components/admin/brand-form";
 import { ConfirmDialog, LabelAddButton, PageHeader } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +67,8 @@ import {
   type Product,
   type ProductColor,
 } from "@/data/products";
+import { useGoBack } from "@/lib/admin/use-go-back";
+import { useDirty } from "@/lib/admin/use-dirty";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { compressImageFile } from "@/lib/admin/image";
 import {
@@ -104,6 +106,7 @@ export function ProductForm({
 }) {
   const router = useRouter();
   const { a, locale, href } = useAdminI18n();
+  const goBack = useGoBack(href("/admin/products/"));
   const { can } = useSession();
   const { products, deleteProduct } = useSeller();
   const { categories, addCategory } = useCategories();
@@ -251,6 +254,24 @@ export function ProductForm({
   const [uploadingSlots, setUploadingSlots] = useState<number[]>([]);
   const [draggedSlot, setDraggedSlot] = useState<number | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
+
+  // Editing: Save stays off until something is changed.
+  const { dirty } = useDirty({
+    name,
+    price,
+    compareAt,
+    colors,
+    sizeRows,
+    colorSizes,
+    gender,
+    category,
+    brand,
+    description,
+    videoUrl,
+    featured,
+    mainImage,
+    optionalImages,
+  });
 
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -438,7 +459,7 @@ export function ProductForm({
   };
 
   const pressed =
-    "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground";
+    "aria-pressed:border-foreground/25 aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:hover:bg-muted aria-pressed:hover:text-foreground";
 
   const categoryOptions = categories.map((c) => ({
     value: c.id as string,
@@ -451,13 +472,7 @@ export function ProductForm({
     <>
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="space-y-2">
-          <Link
-            href={href("/admin/products/")}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="size-3.5 rtl:rotate-180" />
-            {a.products.backToProducts}
-          </Link>
+          <BackLink fallback={href("/admin/products/")}>{a.products.backToProducts}</BackLink>
 
           <PageHeader
             title={isEditing ? a.products.edit : a.products.add}
@@ -484,7 +499,7 @@ export function ProductForm({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => router.push(href("/admin/products/"))}
+                  onClick={() => goBack()}
                 >
                   {a.common.cancel}
                 </Button>
@@ -498,7 +513,7 @@ export function ProductForm({
                     {a.common.delete}
                   </Button>
                 )}
-                <Button type="submit">
+                <Button type="submit" disabled={isEditing && !dirty}>
                   {isEditing
                     ? a.products.saveProduct
                     : a.products.createProduct}
@@ -778,7 +793,7 @@ export function ProductForm({
                                     setDragOverSlot(null);
                                   }}
                                   className={cn(
-                                    "relative flex size-full cursor-pointer items-center justify-center overflow-hidden border bg-card transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    "relative flex size-full cursor-pointer items-center justify-center overflow-hidden border bg-card transition-all outline-none",
                                     isMain ? "rounded-md" : "rounded-[5px]",
                                     imgRef
                                       ? "border-border hover:border-foreground/40"
@@ -791,7 +806,7 @@ export function ProductForm({
                                       "cursor-grab active:cursor-grabbing",
                                     isDragging && "scale-[0.97] opacity-45",
                                     isDragOver &&
-                                      "border-primary bg-primary/5 ring-2 ring-primary/30",
+                                      "border-primary bg-primary/5",
                                   )}
                                 >
                                   {imgRef ? (
@@ -847,7 +862,7 @@ export function ProductForm({
                                     aria-label={a.products.removeImage}
                                     title={a.products.removeImage}
                                     className={cn(
-                                      "absolute z-10 flex cursor-pointer items-center justify-center rounded-full bg-background/95 text-muted-foreground shadow-xs ring-1 ring-foreground/15 backdrop-blur-xs transition-all hover:bg-primary hover:text-primary-foreground hover:ring-primary",
+                                      "absolute z-10 flex cursor-pointer items-center justify-center rounded-full bg-background/95 text-muted-foreground shadow-xs backdrop-blur-xs transition-all hover:bg-primary hover:text-primary-foreground",
                                       isMain
                                         ? "top-1.5 end-1.5 size-5 @md:opacity-0 @md:group-hover/slot:opacity-100 @md:group-focus-within/slot:opacity-100"
                                         : "-top-1 -end-1 size-4 @md:opacity-0 @md:group-hover/slot:opacity-100 @md:group-focus-within/slot:opacity-100",

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   ArrowLeftRight,
   Ban,
   Banknote,
@@ -20,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { BackLink } from "@/components/admin/back-link";
 import { ColorTag } from "@/components/admin/color-picker";
 import { ComboboxField, type ComboOption } from "@/components/admin/combobox";
 import { ExchangeLines, ExchangePair, PriceDiffRow } from "@/components/admin/exchange-pair";
@@ -41,6 +41,8 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { productImage } from "@/data/products";
+import { useGoBack } from "@/lib/admin/use-go-back";
+import { useDirty } from "@/lib/admin/use-dirty";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import {
   logActivity,
@@ -131,6 +133,7 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
   const router = useRouter();
   const { a, locale, price, size: fmtSize } = useAdminI18n();
   const historyHref = useSaleHistoryHref();
+  const goBack = useGoBack(historyHref);
   const { me } = useSession();
   const sales = useSales();
   const returns = useReturns();
@@ -153,6 +156,9 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
   const [pending, setPending] = useState<SaleAdjustment[]>([]);
   const [returningIndex, setReturningIndex] = useState<number | null>(null);
   const [confirmVoid, setConfirmVoid] = useState(false);
+
+  // Save stays off until something is changed.
+  const { dirty } = useDirty({ customer, payment, bankProvider, items, discount, note, pending });
 
   const isCompleted = sale.status === "completed";
   const currency = locale === "en" ? "IQD" : "د.ع";
@@ -303,13 +309,7 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
     <>
       <form onSubmit={submit} className="space-y-6">
         <div className="space-y-2">
-          <Link
-            href={historyHref}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-3.5 rtl:rotate-180" />
-            {a.sale.backToHistory}
-          </Link>
+          <BackLink fallback={historyHref}>{a.sale.backToHistory}</BackLink>
           <PageHeader
             title={`${a.sale.editSale} #S-${sale.number}`}
             subtitle={`${formatDate(sale.createdAt, locale)} · ${a.sale.cashier}: ${sale.staffName}`}
@@ -325,10 +325,10 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
                     {a.sale.voidAll}
                   </Button>
                 )}
-                <Button type="button" variant="outline" nativeButton={false} render={<Link href={historyHref} />}>
+                <Button type="button" variant="outline" nativeButton={false} render={<Link href={historyHref} onClick={goBack} />}>
                   {a.common.cancel}
                 </Button>
-                <Button type="submit">{a.common.save}</Button>
+                <Button type="submit" disabled={!dirty}>{a.common.save}</Button>
               </>
             }
           />

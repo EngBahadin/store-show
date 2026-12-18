@@ -206,7 +206,7 @@ function ProductEditorForm({
   };
 
   const pressed =
-    "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground";
+    "aria-pressed:border-foreground/25 aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:hover:bg-muted aria-pressed:hover:text-foreground";
 
   return (
     <>
@@ -259,7 +259,7 @@ function ProductEditorForm({
                     key={photo}
                     value={photo}
                     aria-label={photo}
-                    className="relative aspect-square h-auto min-w-0 overflow-hidden border-2 border-transparent bg-muted p-0 aria-pressed:border-primary aria-pressed:bg-muted"
+                    className="relative aspect-square h-auto min-w-0 overflow-hidden border-2 border-transparent bg-muted p-0 aria-pressed:border-foreground/25 aria-pressed:bg-muted"
                   >
                     <Image src={`/products/${photo}.webp`} alt="" fill sizes="64px" className="object-contain p-0.5" />
                   </ToggleGroupItem>

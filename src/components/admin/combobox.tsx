@@ -124,7 +124,7 @@ export function ComboboxField({
       {/* Same look as the admin SearchInput: search icon, field, clear button. */}
       <Combobox.InputGroup
         className={cn(
-          "group/combobox relative flex h-9 w-full min-w-0 items-center gap-1.5 rounded-lg border border-input ps-2 pe-1 transition-colors outline-none ring-0 focus-within:border-foreground/40 focus-within:ring-0 dark:bg-input/30 has-disabled:bg-input/50 has-disabled:opacity-50",
+          "group/combobox relative flex h-9 w-full min-w-0 items-center gap-1.5 rounded-lg border border-input ps-2 pe-1 transition-colors outline-none focus-within:border-foreground/40 dark:bg-input/30 has-disabled:bg-input/50 has-disabled:opacity-50",
           FIELD_SURFACE,
           invalid && "border-foreground/60 focus-within:border-foreground/60",
           className,
@@ -159,7 +159,7 @@ export function ComboboxField({
 
       <Combobox.Portal>
         <Combobox.Positioner sideOffset={4} className="isolate z-50 outline-none">
-          <Combobox.Popup className="flex max-h-[min(22rem,var(--available-height))] w-(--anchor-width) min-w-56 max-w-(--available-width) origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 transition-[transform,opacity] duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
+          <Combobox.Popup className="flex max-h-[min(22rem,var(--available-height))] w-(--anchor-width) min-w-56 max-w-(--available-width) origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md transition-[transform,opacity] duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
             {facet && (
               <div
                 role="group"

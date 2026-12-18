@@ -2,7 +2,6 @@
 
 import {
   AlertTriangle,
-  ArrowLeft,
   ArrowLeftRight,
   Banknote,
   Eye,
@@ -18,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { BackLink } from "@/components/admin/back-link";
 import { ColorDot } from "@/components/admin/color-picker";
 import { ComboboxField, type ComboOption } from "@/components/admin/combobox";
 import { CouponCodeInput } from "@/components/admin/discount-parts";
@@ -71,6 +71,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { GENDERS, productImage, type Product, type ProductColor } from "@/data/products";
+import { useGoBack } from "@/lib/admin/use-go-back";
+import { useDirty } from "@/lib/admin/use-dirty";
 import { RETURN_REASONS } from "@/lib/admin/analytics";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import {
@@ -269,6 +271,19 @@ export function OrderForm({ order }: { order?: Order | null }) {
     items: OrderItem[];
     rows: ReturnRow[];
   } | null>(null);
+
+  // Editing: Save stays off until something is changed.
+  const { dirty } = useDirty({
+    customerId,
+    coupon,
+    lines,
+    deliveryFee,
+    discount,
+    note,
+    paymentMethod,
+    bankProvider,
+    location,
+  });
 
   const selectedCustomer = customers.find((c) => c.id === customerId);
   const productBySlug = useMemo(
@@ -553,6 +568,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
   };
 
   const cancelHref = order ? viewHref(order.id) : href("/admin/orders/");
+  const goBack = useGoBack(cancelHref);
 
   /** Payment method, fees, totals and note: a dialog step for new orders, inline when editing. */
   const paymentFields = (
@@ -647,13 +663,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
     <>
       <form onSubmit={submit} className="space-y-6">
         <div className="space-y-2">
-          <Link
-            href={href("/admin/orders/")}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="size-3.5 rtl:rotate-180" />
-            {a.orders.backToOrders}
-          </Link>
+          <BackLink fallback={href("/admin/orders/")}>{a.orders.backToOrders}</BackLink>
           <PageHeader
             title={order ? `${a.orders.edit} #${order.number}` : a.orders.add}
             subtitle={order ? a.orders.editSubtitle : a.orders.newSubtitle}
@@ -688,11 +698,11 @@ export function OrderForm({ order }: { order?: Order | null }) {
                   type="button"
                   variant="outline"
                   nativeButton={false}
-                  render={<Link href={cancelHref} />}
+                  render={<Link href={cancelHref} onClick={goBack} />}
                 >
                   {a.common.cancel}
                 </Button>
-                <Button type="submit">
+                <Button type="submit" disabled={Boolean(order) && !dirty}>
                   {order ? a.common.save : a.orders.continueToPayment}
                 </Button>
               </>

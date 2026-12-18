@@ -1160,7 +1160,7 @@ export function OrdersMapView({
                       }}
                       className={cn(
                         "w-full px-3.5 py-2.5 text-start flex items-center justify-between gap-2 transition-colors cursor-pointer",
-                        selected ? "bg-primary/5" : "hover:bg-muted/50",
+                        selected ? "bg-muted" : "hover:bg-muted/50",
                       )}
                     >
                       <div className="min-w-0 flex items-center gap-2">

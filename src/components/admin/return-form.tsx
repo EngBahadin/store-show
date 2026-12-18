@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   ArrowRight,
   Boxes,
   Check,
@@ -19,6 +18,7 @@ import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { BackLink } from "@/components/admin/back-link";
 import { ColorDot } from "@/components/admin/color-picker";
 import { ComboboxField, type ComboOption } from "@/components/admin/combobox";
 import { ExchangePair } from "@/components/admin/exchange-pair";
@@ -44,6 +44,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { productImage, type ProductColor } from "@/data/products";
+import { useGoBack } from "@/lib/admin/use-go-back";
 import {
   describeActivity,
   formatDate,
@@ -139,6 +140,7 @@ export function ReturnForm({
   const router = useRouter();
   const noteId = useId();
   const { a, locale, href, price, size: fmtSize } = useAdminI18n();
+  const goBack = useGoBack(href("/admin/returns/"));
   const { can, me } = useSession();
   const returns = useReturns();
   const { items: orders, hydrated: ordersReady } = useOrders();
@@ -616,13 +618,7 @@ export function ReturnForm({
     <>
       <form onSubmit={submit} className="space-y-6">
         <div className="space-y-2">
-          <Link
-            href={href("/admin/returns/")}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-3.5 rtl:rotate-180" />
-            {a.returns.backToReturns}
-          </Link>
+          <BackLink fallback={href("/admin/returns/")}>{a.returns.backToReturns}</BackLink>
           <PageHeader
             title={
               request
@@ -660,11 +656,11 @@ export function ReturnForm({
                   type="button"
                   variant="outline"
                   nativeButton={false}
-                  render={<Link href={href("/admin/returns/")} />}
+                  render={<Link href={href("/admin/returns/")} onClick={goBack} />}
                 >
                   {a.common.cancel}
                 </Button>
-                <Button type="submit">{saveLabel}</Button>
+                <Button type="submit" disabled={isEditing && !isDirty}>{saveLabel}</Button>
               </>
             }
           />
@@ -722,7 +718,7 @@ export function ReturnForm({
                           className={cn(
                             "inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-all",
                             active
-                              ? "bg-card text-foreground shadow-xs ring-1 ring-border"
+                              ? "border border-foreground/25 bg-muted text-foreground"
                               : "text-muted-foreground hover:text-foreground",
                           )}
                         >
@@ -1245,7 +1241,12 @@ export function ReturnForm({
                   </>
                 </div>
 
-                <Button type="submit" size="lg" className="h-10 w-full">
+                <Button
+                  type="submit"
+                  size="lg"
+                  className="h-10 w-full"
+                  disabled={isEditing && !isDirty}
+                >
                   {saveLabel}
                 </Button>
               </CardContent>

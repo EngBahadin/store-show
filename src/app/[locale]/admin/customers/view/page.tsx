@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowLeft, MapPin, Pencil, Phone, StickyNote } from "lucide-react";
+import { MapPin, Pencil, Phone, StickyNote } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { BackLink } from "@/components/admin/back-link";
 import { CustomerForm } from "@/components/admin/customer-form";
 import { SortHead, useLocalSort } from "@/components/admin/data-table";
 import { NotFoundCard } from "@/components/admin/not-found-card";
@@ -125,13 +126,7 @@ export default function ViewCustomerPage() {
 
   return (
     <>
-      <Link
-        href={href("/admin/customers/")}
-        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-3.5 rtl:-scale-x-100" />
-        {a.customers.backToCustomers}
-      </Link>
+      <BackLink fallback={href("/admin/customers/")}>{a.customers.backToCustomers}</BackLink>
 
       <PageHeader
         title={customer.name}

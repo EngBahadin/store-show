@@ -200,11 +200,7 @@ export function ShopFilters({
                     aria-label={name}
                     aria-pressed={on}
                     onClick={() => toggle("color", c.id)}
-                    className={`relative size-8 rounded-full border border-black/20 dark:border-white/30 transition-shadow cursor-pointer ${
-                      on
-                        ? "ring-2 ring-foreground ring-offset-2 ring-offset-card"
-                        : "hover:ring-2 hover:ring-border hover:ring-offset-1 hover:ring-offset-card"
-                    }`}
+                    className={`relative size-8 rounded-full border border-black/20 dark:border-white/30 transition-shadow cursor-pointer ${on ? "outline outline-offset-2 outline-foreground/35" : ""}`}
                     style={{ background: colorSwatch(c) }}
                   >
                     {on && (

@@ -24,6 +24,7 @@ import { DataTable, type Column } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
+import { useDirty } from "@/lib/admin/use-dirty";
 import { logActivity, setActingStaff, useRoles, useSession, useStaff } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
@@ -242,6 +243,8 @@ function StaffForm({
   const [email, setEmail] = useState(member?.email ?? "");
   const [roleId, setRoleId] = useState(member?.roleId ?? roles.find((r) => !r.locked)?.id ?? roles[0]?.id ?? "");
   const [active, setActive] = useState(member?.active ?? true);
+  // Editing: Save stays off until something is changed.
+  const { dirty } = useDirty({ name, phone, email, roleId, active });
 
   const submit = () => {
     if (!name.trim() || !roleId) {
@@ -273,6 +276,7 @@ function StaffForm({
       title={member ? a.staff.edit : a.staff.add}
       onSubmit={submit}
       onDelete={onDelete}
+      submitDisabled={Boolean(member) && !dirty}
     >
       <TextInput label={a.common.name} value={name} onChange={setName} required />
       <div className="grid grid-cols-2 gap-3">
