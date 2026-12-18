@@ -2,15 +2,14 @@
 
 import {
   ArrowLeft,
-  Check,
   Eye,
-  Image as ImageIcon,
   ImagePlus,
+  Link2,
   Loader2,
   Plus,
   Star,
   Trash2,
-  Upload,
+  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -18,7 +17,8 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { ConfirmDialog, PageHeader } from "@/components/admin/ui";
+import { BrandForm } from "@/components/admin/brand-form";
+import { ConfirmDialog, LabelAddButton, PageHeader } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,17 +30,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Field,
-  FieldContent,
   FieldDescription,
-  FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
@@ -52,10 +43,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group";
-import {
-  ColorTag,
-  ProductColorSelect,
-} from "@/components/admin/color-picker";
+import { ColorTag, ProductColorSelect } from "@/components/admin/color-picker";
 import { ComboboxField } from "@/components/admin/combobox";
 import { ProductNameField } from "@/components/admin/product-name-field";
 import { SizeStockEditor } from "@/components/admin/size-stock-editor";
@@ -72,7 +60,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   GENDERS,
   productImage,
-  products as catalogue,
   resolveProductImageSrc,
   type BrandId,
   type CategoryId,
@@ -99,8 +86,9 @@ import { sameShoe, variantsOf, type Variant } from "@/lib/store/variants";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_SIZES = [38, 39, 40, 41, 42, 43, 44];
-const PHOTOS = catalogue.map((p) => p.slug);
 const OPTIONAL_SLOTS = [0, 1, 2, 3] as const;
+const PHOTO_SLOTS = [0, 1, 2, 3, 4] as const;
+const DRAG_SLOT_MIME = "application/x-product-photo-slot";
 
 function onlyDigits(input: string) {
   return toLatinDigits(input).replace(/\D/g, "");
@@ -159,13 +147,10 @@ export function ProductForm({
     },
   );
   const [activeColorId, setActiveColorId] = useState(
-    () =>
-      colors.find((c) => c.id === initialColor)?.id ?? colors[0]?.id ?? "",
+    () => colors.find((c) => c.id === initialColor)?.id ?? colors[0]?.id ?? "",
   );
   const activeColor = colors.find((c) => c.id === activeColorId) ?? null;
-  const editorRows = multiColor
-    ? (colorSizes[activeColorId] ?? [])
-    : sizeRows;
+  const editorRows = multiColor ? (colorSizes[activeColorId] ?? []) : sizeRows;
   const setEditorRows = (next: SizeRow[]) =>
     multiColor
       ? setColorSizes((prev) => ({ ...prev, [activeColorId]: next }))
@@ -190,6 +175,7 @@ export function ProductForm({
     productToEdit?.category ?? "",
   );
   const [brand, setBrand] = useState<BrandId>(productToEdit?.brand ?? "");
+  const [addingBrand, setAddingBrand] = useState(false);
   const [description, setDescription] = useState(
     productToEdit?.description[locale] ?? "",
   );
@@ -220,7 +206,9 @@ export function ProductForm({
     sameShoe(p, { name }) && p.slug !== productToEdit?.slug;
   // Colors this shoe already exists in, as other products with the same name.
   const takenColors = name.trim()
-    ? products.filter(sameName).flatMap((p) => (p.colors ?? []).map((c) => c.id))
+    ? products
+        .filter(sameName)
+        .flatMap((p) => (p.colors ?? []).map((c) => c.id))
     : [];
   // Editing: every color this shoe comes in, so the seller sees them all and picks one.
   // This product shows with its colors as changed in the form, not as saved.
@@ -239,9 +227,10 @@ export function ProductForm({
       return;
     }
     // Another product of the same shoe: open it, with its own photos and stock.
-    const color = variant.color && colorsOf(variant.product).length > 1
-      ? `&color=${encodeURIComponent(variant.color.id)}`
-      : "";
+    const color =
+      variant.color && colorsOf(variant.product).length > 1
+        ? `&color=${encodeURIComponent(variant.color.id)}`
+        : "";
     router.push(
       `${href("/admin/products/edit/")}?slug=${encodeURIComponent(variant.product.slug)}${color}`,
     );
@@ -256,18 +245,18 @@ export function ProductForm({
     return OPTIONAL_SLOTS.map((i) => existing[i] ?? "");
   });
 
-  // Gallery modal target: "main" or optional slot index 0..3
-  const [galleryTarget, setGalleryTarget] = useState<"main" | number | null>(
-    null,
-  );
   /** Name typed into the category search when "Add category" was chosen; null = closed. */
   const [addCatName, setAddCatName] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [uploadingSlot, setUploadingSlot] = useState<"main" | number | null>(
-    null,
-  );
+  const [uploadingSlots, setUploadingSlots] = useState<number[]>([]);
+  const [draggedSlot, setDraggedSlot] = useState<number | null>(null);
+  const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
 
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  const allPhotos = [mainImage, ...optionalImages];
+  const photosRef = useRef<string[]>(allPhotos);
+  const photoCount = allPhotos.filter(Boolean).length;
 
   const numericPrice = parseInt(price, 10) || 0;
   const numericCompareAt = compareAt ? parseInt(compareAt, 10) : undefined;
@@ -276,55 +265,116 @@ export function ProductForm({
       ? discountPercent(numericPrice, numericCompareAt)
       : null;
 
-  const setSlotImage = (slot: "main" | number, ref: string) => {
-    if (slot === "main") {
-      setMainImage(ref);
-    } else {
-      setOptionalImages((prev) =>
-        prev.map((img, i) => (i === slot ? ref : img)),
-      );
-    }
+  /** Compacts populated photos in order so slot 0 is always the main image with no empty gaps. */
+  const applySlots = (next: string[]) => {
+    const filled = next
+      .map((s) => s?.trim() ?? "")
+      .filter(Boolean)
+      .slice(0, PHOTO_SLOTS.length);
+    const nextMain = filled[0] ?? "";
+    const nextOptional = OPTIONAL_SLOTS.map((i) => filled[i + 1] ?? "");
+    photosRef.current = [nextMain, ...nextOptional];
+    setMainImage(nextMain);
+    setOptionalImages(nextOptional);
   };
 
-  const handleFileUpload = async (
-    slot: "main" | number,
-    file?: File | null,
+  const handleFilesUpload = async (
+    startSlot: number,
+    fileList?: FileList | File[] | null,
   ) => {
-    if (!file) return;
-    setUploadingSlot(slot);
+    const files = fileList
+      ? Array.from(fileList).filter(
+          (f) => !f.type || f.type.startsWith("image/"),
+        )
+      : [];
+    if (files.length === 0) return;
+
+    const current = photosRef.current;
+    const targets: number[] = [];
+    if (files.length === 1) {
+      targets.push(startSlot);
+    } else {
+      targets.push(startSlot);
+      for (const idx of PHOTO_SLOTS) {
+        if (targets.length >= files.length) break;
+        if (!targets.includes(idx) && !current[idx]) {
+          targets.push(idx);
+        }
+      }
+      for (const idx of PHOTO_SLOTS) {
+        if (targets.length >= Math.min(files.length, PHOTO_SLOTS.length)) {
+          break;
+        }
+        if (idx > startSlot && !targets.includes(idx)) {
+          targets.push(idx);
+        }
+      }
+    }
+
+    const batch = targets.map((slotIdx, i) => ({ slotIdx, file: files[i] }));
+    setUploadingSlots((prev) => [
+      ...new Set([...prev, ...batch.map((b) => b.slotIdx)]),
+    ]);
+
     try {
-      const dataUrl = await compressImageFile(file);
-      setSlotImage(slot, dataUrl);
-    } catch {
-      toast.error(a.products.imageTooLarge);
+      const results = await Promise.allSettled(
+        batch.map(async ({ slotIdx, file }) => ({
+          slotIdx,
+          dataUrl: await compressImageFile(file),
+        })),
+      );
+
+      let failed = false;
+      const updates = new Map<number, string>();
+      for (const res of results) {
+        if (res.status === "fulfilled") {
+          updates.set(res.value.slotIdx, res.value.dataUrl);
+        } else {
+          failed = true;
+        }
+      }
+
+      if (failed) {
+        toast.error(a.products.imageTooLarge);
+      }
+
+      if (updates.size > 0) {
+        const next = PHOTO_SLOTS.map((idx) =>
+          updates.has(idx) ? updates.get(idx)! : (photosRef.current[idx] ?? ""),
+        );
+        applySlots(next);
+      }
     } finally {
-      setUploadingSlot(null);
+      const doneSet = new Set(batch.map((b) => b.slotIdx));
+      setUploadingSlots((prev) => prev.filter((s) => !doneSet.has(s)));
     }
   };
 
-  /** Empties a slot; emptying the main slot moves the first child photo up. */
-  const clearSlot = (slot: "main" | number) => {
-    if (slot !== "main") {
-      setSlotImage(slot, "");
-      return;
-    }
-    const next = optionalImages.findIndex(Boolean);
-    if (next === -1) {
-      setMainImage("");
-      return;
-    }
-    setMainImage(optionalImages[next]);
-    setOptionalImages((prev) => prev.map((img, i) => (i === next ? "" : img)));
+  /** Removes a photo; remaining photos compact automatically so slot 0 stays populated. */
+  const clearSlot = (slotIndex: number) => {
+    const next = [...photosRef.current];
+    next[slotIndex] = "";
+    applySlots(next);
   };
 
-  const promoteOptionalToMain = (slotIndex: number) => {
-    const chosen = optionalImages[slotIndex];
-    if (!chosen) return;
-    const prevMain = mainImage;
-    setMainImage(chosen);
-    setOptionalImages((prev) =>
-      prev.map((img, i) => (i === slotIndex ? prevMain : img)),
-    );
+  /** Reorders a photo from `fromIndex` to `toIndex`; slot 0 is always the main image. */
+  const moveImage = (fromIndex: number, toIndex: number) => {
+    const filled = photosRef.current.filter(Boolean);
+    if (
+      fromIndex < 0 ||
+      fromIndex >= filled.length ||
+      toIndex < 0 ||
+      toIndex >= PHOTO_SLOTS.length
+    ) {
+      return;
+    }
+    const clampedTarget = Math.min(toIndex, filled.length - 1);
+    if (fromIndex === clampedTarget) return;
+
+    const next = [...filled];
+    const [moving] = next.splice(fromIndex, 1);
+    next.splice(clampedTarget, 0, moving);
+    applySlots(next);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -397,13 +447,6 @@ export function ProductForm({
     keywords: `${c.label.en} ${c.label.ku} ${c.label.ar}`,
   }));
 
-  const activeGalleryImage =
-    galleryTarget === "main"
-      ? mainImage
-      : typeof galleryTarget === "number"
-        ? (optionalImages[galleryTarget] ?? "")
-        : "";
-
   return (
     <>
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -450,7 +493,6 @@ export function ProductForm({
                     type="button"
                     variant="outline"
                     onClick={() => setConfirmDelete(true)}
-                    className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                   >
                     <Trash2 data-icon="inline-start" />
                     {a.common.delete}
@@ -466,303 +508,378 @@ export function ProductForm({
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-          {/* Main Column: photos first (visible without scrolling), then product info */}
-          <div className="space-y-6 lg:col-span-7 xl:col-span-8">
-            {/* 5 product photos in one row: the main photo, then 4 optional ones */}
-            <section className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-semibold">
-                    {a.products.imagesTitle}
-                  </h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {a.products.photosHint}
-                  </p>
-                </div>
-                <Badge variant="secondary" className="shrink-0 tabular-nums">
-                  {(mainImage ? 1 : 0) + optionalImages.filter(Boolean).length}{" "}
-                  / 5
-                </Badge>
-              </div>
-              <div className="grid grid-cols-5 gap-2 sm:gap-2.5">
-                {(["main", ...OPTIONAL_SLOTS] as const).map((slot) => {
-                  const isMain = slot === "main";
-                  const imgRef = isMain ? mainImage : optionalImages[slot];
-                  const slotKey = isMain ? "main" : `opt-${slot}`;
-                  const slotLabel = isMain
-                    ? a.products.mainImage
-                    : `${a.products.childImage} ${slot + 1}`;
-                  const isBusy = uploadingSlot === slot;
-
-                  return (
-                    <div key={slotKey} className="min-w-0">
-                      <input
-                        ref={(el) => {
-                          fileInputRefs.current[slotKey] = el;
-                        }}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          void handleFileUpload(slot, e.target.files?.[0]);
-                          e.target.value = "";
-                        }}
-                      />
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          disabled={isBusy}
-                          aria-label={slotLabel}
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            void handleFileUpload(
-                              slot,
-                              e.dataTransfer.files?.[0],
-                            );
-                          }}
-                          className={cn(
-                            "group relative flex aspect-square w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:ring-2 data-popup-open:ring-primary/40",
-                            imgRef
-                              ? isMain
-                                ? "border-primary/50 bg-muted/40"
-                                : "border-border bg-muted/40 hover:border-foreground/40"
-                              : "border-dashed bg-muted/20 text-muted-foreground hover:border-foreground/40 hover:text-foreground",
-                            isMain && !imgRef && "border-primary/40",
-                          )}
-                        >
-                          {imgRef ? (
-                            <Image
-                              src={resolveProductImageSrc(imgRef)}
-                              alt={slotLabel}
-                              fill
-                              sizes="160px"
-                              className="object-contain p-1.5"
-                            />
-                          ) : (
-                            <span className="flex flex-col items-center gap-1 px-1 text-center">
-                              {isBusy ? (
-                                <Loader2 className="size-5 animate-spin" />
-                              ) : (
-                                <ImagePlus className="size-5 opacity-70" />
-                              )}
-                              <span className="text-[10px] font-medium leading-tight">
-                                {isMain ? (
-                                  <>
-                                    {a.products.mainImage}
-                                    <span className="text-destructive"> *</span>
-                                  </>
-                                ) : (
-                                  a.common.optional
-                                )}
-                              </span>
-                            </span>
-                          )}
-                          {isMain && imgRef && (
-                            <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-primary py-0.5 text-[9px] font-bold uppercase tracking-wide text-primary-foreground">
-                              <Star className="size-2.5 fill-current" />
-                              {a.products.main}
-                            </span>
-                          )}
-                          {isBusy && imgRef && (
-                            <span className="absolute inset-0 flex items-center justify-center bg-background/60">
-                              <Loader2 className="size-5 animate-spin" />
-                            </span>
-                          )}
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start" className="w-48">
-                          <DropdownMenuItem
-                            onClick={() =>
-                              fileInputRefs.current[slotKey]?.click()
-                            }
-                          >
-                            <Upload />
-                            {a.products.uploadPhoto}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => setGalleryTarget(slot)}
-                          >
-                            <ImageIcon />
-                            {a.products.chooseGallery}
-                          </DropdownMenuItem>
-                          {imgRef && !isMain && (
-                            <DropdownMenuItem
-                              onClick={() => promoteOptionalToMain(slot)}
-                            >
-                              <Star />
-                              {a.products.setAsMain}
-                            </DropdownMenuItem>
-                          )}
-                          {imgRef && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onClick={() => clearSlot(slot)}
-                              >
-                                <Trash2 />
-                                {a.products.removeImage}
-                              </DropdownMenuItem>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <Card>
-              <CardHeader className="border-b">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
+          {/* Main Column: Product details card with compact top-right image upload */}
+          <div className="space-y-6 xl:col-span-8">
+            <Card className="gap-0 py-0">
+              <CardHeader className="border-b py-3.5">
                 <CardTitle className="text-sm font-semibold">
                   {a.products.basicInfo}
                 </CardTitle>
               </CardHeader>
-              <CardContent>
-                <FieldGroup className="gap-4">
-                  <Field className="gap-1.5">
-                    <FieldLabel htmlFor={`${id}-name`}>
-                      {a.products.name}
-                      <span className="text-destructive">*</span>
-                    </FieldLabel>
-                    {isEditing ? (
-                      <Input
-                        id={`${id}-name`}
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. Nike Air Force 1, HOKA Clifton 9..."
-                        required
-                        className="h-9"
-                      />
-                    ) : (
-                      <>
-                        <ProductNameField
-                          id={`${id}-name`}
-                          value={name}
-                          onChange={(next) => {
-                            setName(next);
-                            // Renaming it away from the picked shoe drops the "copied from" note.
-                            setCopiedFrom((prev) =>
-                              prev &&
-                              next.trim().toLowerCase() !==
-                                prev.name.trim().toLowerCase()
-                                ? null
-                                : prev,
-                            );
-                          }}
-                          products={products}
-                          onPick={copyFrom}
-                          placeholder="e.g. Nike Air Force 1, HOKA Clifton 9..."
-                        />
-                        <FieldDescription className="text-xs">
-                          {copiedFrom
-                            ? a.products.copiedFrom.replace(
-                                "{name}",
-                                copiedFrom.name,
-                              )
-                            : a.products.nameSearchHint}
-                        </FieldDescription>
-                      </>
-                    )}
-                  </Field>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Field className="gap-1.5">
-                      <FieldLabel htmlFor={`${id}-price`}>
-                        {a.products.price}
-                      </FieldLabel>
-                      <InputGroup className="h-9">
-                        <InputGroupInput
-                          id={`${id}-price`}
-                          inputMode="numeric"
-                          dir="ltr"
-                          value={price}
-                          onChange={(e) => setPrice(onlyDigits(e.target.value))}
-                          placeholder="65000"
-                          className="text-start tabular-nums"
-                        />
-                        <InputGroupAddon align="inline-end">
-                          <InputGroupText>
-                            {locale === "en" ? "IQD" : "د.ع"}
-                          </InputGroupText>
-                        </InputGroupAddon>
-                      </InputGroup>
-                    </Field>
-
-                    <Field className="gap-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <FieldLabel htmlFor={`${id}-compare`}>
-                          {a.products.compareAt}
+              <CardContent className="@container p-4 sm:p-5">
+                <div className="space-y-4">
+                  {/* Top area: Name, original price, price, and category alongside the w-1/3 top-right image upload pod */}
+                  <div className="grid grid-cols-1 items-start gap-4 @md:grid-cols-3 @md:gap-5">
+                    <div className="min-w-0 space-y-4 @md:col-span-2">
+                      <Field className="gap-1.5">
+                        <FieldLabel htmlFor={`${id}-name`}>
+                          {a.products.name}
+                          <span className="text-muted-foreground">*</span>
                         </FieldLabel>
-                        {liveDiscount && (
-                          <Badge className="h-5 bg-destructive text-white text-[10px] tabular-nums">
-                            -{liveDiscount}%
-                          </Badge>
+                        {isEditing ? (
+                          <Input
+                            id={`${id}-name`}
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="e.g. Nike Air Force 1, HOKA Clifton 9..."
+                            required
+                            className="h-9"
+                          />
+                        ) : (
+                          <>
+                            <ProductNameField
+                              id={`${id}-name`}
+                              value={name}
+                              onChange={(next) => {
+                                setName(next);
+                                // Renaming it away from the picked shoe drops the "copied from" note.
+                                setCopiedFrom((prev) =>
+                                  prev &&
+                                  next.trim().toLowerCase() !==
+                                    prev.name.trim().toLowerCase()
+                                    ? null
+                                    : prev,
+                                );
+                              }}
+                              products={products}
+                              onPick={copyFrom}
+                              placeholder="e.g. Nike Air Force 1, HOKA Clifton 9..."
+                            />
+                          </>
                         )}
-                      </div>
-                      <InputGroup className="h-9">
-                        <InputGroupInput
-                          id={`${id}-compare`}
-                          inputMode="numeric"
-                          dir="ltr"
-                          value={compareAt}
-                          onChange={(e) =>
-                            setCompareAt(onlyDigits(e.target.value))
-                          }
-                          placeholder="85000"
-                          className="text-start tabular-nums"
-                        />
-                        <InputGroupAddon align="inline-end">
-                          <InputGroupText>
-                            {locale === "en" ? "IQD" : "د.ع"}
-                          </InputGroupText>
-                        </InputGroupAddon>
-                      </InputGroup>
-                    </Field>
-                  </div>
+                      </Field>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {/* Searchable category picker; "Add category" creates one from the typed name */}
-                    <Field className="gap-1.5">
-                      <FieldLabel htmlFor={`${id}-category`}>
-                        {a.products.category}
-                        <span className="text-destructive">*</span>
-                      </FieldLabel>
-                      <div className="flex items-center gap-2">
-                        <div className="min-w-0 flex-1">
-                          <ComboboxField
-                            id={`${id}-category`}
-                            value={category || null}
-                            onValueChange={(v) =>
-                              setCategory((v ?? "") as CategoryId)
+                      <Field className="gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <FieldLabel htmlFor={`${id}-compare`}>
+                            {a.products.compareAt}
+                          </FieldLabel>
+                          {liveDiscount && (
+                            <Badge className="h-4.5 bg-primary px-1.5 text-[10px] text-primary-foreground tabular-nums">
+                              -{liveDiscount}%
+                            </Badge>
+                          )}
+                        </div>
+                        <InputGroup className="h-9">
+                          <InputGroupInput
+                            id={`${id}-compare`}
+                            inputMode="numeric"
+                            dir="ltr"
+                            value={compareAt}
+                            onChange={(e) =>
+                              setCompareAt(onlyDigits(e.target.value))
                             }
-                            options={categoryOptions}
-                            placeholder={a.products.searchCategory}
-                            emptyText={a.products.noCategoryMatch}
-                            onCreate={(query) => setAddCatName(query)}
-                            createLabel={a.products.addCategory}
+                            placeholder="85000"
+                            className="text-start tabular-nums"
+                          />
+                          <InputGroupAddon align="inline-end">
+                            <InputGroupText>
+                              {locale === "en" ? "IQD" : "د.ع"}
+                            </InputGroupText>
+                          </InputGroupAddon>
+                        </InputGroup>
+                      </Field>
+
+                      <Field className="gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <FieldLabel htmlFor={`${id}-price`}>
+                            {a.products.price}
+                          </FieldLabel>
+                          <span className="text-[10px] text-muted-foreground">
+                            {a.products.zeroPriceHint}
+                          </span>
+                        </div>
+                        <InputGroup className="h-9">
+                          <InputGroupInput
+                            id={`${id}-price`}
+                            inputMode="numeric"
+                            dir="ltr"
+                            value={price}
+                            onChange={(e) =>
+                              setPrice(onlyDigits(e.target.value))
+                            }
+                            placeholder="65000"
+                            className="text-start tabular-nums"
+                          />
+                          <InputGroupAddon align="inline-end">
+                            <InputGroupText>
+                              {locale === "en" ? "IQD" : "د.ع"}
+                            </InputGroupText>
+                          </InputGroupAddon>
+                        </InputGroup>
+                      </Field>
+
+                      {/* Searchable category picker; "Add category" creates one from the typed name */}
+                      <Field className="gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <FieldLabel htmlFor={`${id}-category`}>
+                            {a.products.category}
+                            <span className="text-muted-foreground">*</span>
+                          </FieldLabel>
+                          <LabelAddButton
+                            label={a.products.addCategory}
+                            onClick={() => setAddCatName("")}
                           />
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-lg"
-                          onClick={() => setAddCatName("")}
-                          aria-label={a.products.addCategory}
-                          title={a.products.addCategory}
-                          className="shrink-0"
-                        >
-                          <Plus />
-                        </Button>
-                      </div>
-                    </Field>
+                        <ComboboxField
+                              id={`${id}-category`}
+                              value={category || null}
+                              onValueChange={(v) =>
+                                setCategory((v ?? "") as CategoryId)
+                              }
+                              options={categoryOptions}
+                              placeholder={a.products.searchCategory}
+                              emptyText={a.products.noCategoryMatch}
+                              onCreate={(query) => setAddCatName(query)}
+                              createLabel={a.products.addCategory}
+                            />
+                      </Field>
+                    </div>
 
+                    {/* Top-right w-1/3 multi-upload & drag-reorder photo pod */}
+                    <section
+                      aria-label={a.products.imagesTitle}
+                      className="order-first w-full max-w-[15rem] space-y-1.5 @md:order-none @md:col-span-1 @md:max-w-none"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="truncate text-xs font-medium leading-5 text-foreground">
+                          {a.products.imagesTitle}
+                          <span className="ms-0.5 text-muted-foreground">
+                            *
+                          </span>
+                        </span>
+                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold leading-none text-muted-foreground tabular-nums">
+                          {photoCount}/{PHOTO_SLOTS.length}
+                        </span>
+                      </div>
+
+                      <div className="rounded-lg border bg-muted/25 p-1.5">
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {PHOTO_SLOTS.map((slotIndex) => {
+                            const isMain = slotIndex === 0;
+                            const imgRef = allPhotos[slotIndex] ?? "";
+                            const slotKey = isMain
+                              ? "main"
+                              : `opt-${slotIndex - 1}`;
+                            const slotLabel = isMain
+                              ? a.products.mainImage
+                              : `${a.products.childImage} ${slotIndex}`;
+                            const isBusy = uploadingSlots.includes(slotIndex);
+                            const isDragging = draggedSlot === slotIndex;
+                            const isDragOver =
+                              dragOverSlot === slotIndex &&
+                              draggedSlot !== slotIndex;
+
+                            return (
+                              <div
+                                key={slotKey}
+                                onDragOver={(e) => {
+                                  e.preventDefault();
+                                  e.dataTransfer.dropEffect =
+                                    draggedSlot !== null ? "move" : "copy";
+                                  if (dragOverSlot !== slotIndex) {
+                                    setDragOverSlot(slotIndex);
+                                  }
+                                }}
+                                onDragLeave={(e) => {
+                                  if (
+                                    !e.currentTarget.contains(
+                                      e.relatedTarget as Node | null,
+                                    )
+                                  ) {
+                                    setDragOverSlot((prev) =>
+                                      prev === slotIndex ? null : prev,
+                                    );
+                                  }
+                                }}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  setDragOverSlot(null);
+                                  const rawFrom =
+                                    e.dataTransfer.getData(DRAG_SLOT_MIME);
+                                  const fromSlot =
+                                    draggedSlot ??
+                                    (rawFrom !== ""
+                                      ? Number(rawFrom)
+                                      : Number.NaN);
+                                  setDraggedSlot(null);
+                                  if (
+                                    Number.isInteger(fromSlot) &&
+                                    fromSlot >= 0 &&
+                                    fromSlot < PHOTO_SLOTS.length
+                                  ) {
+                                    moveImage(fromSlot, slotIndex);
+                                    return;
+                                  }
+                                  void handleFilesUpload(
+                                    slotIndex,
+                                    e.dataTransfer.files,
+                                  );
+                                }}
+                                className={cn(
+                                  "group/slot relative min-w-0",
+                                  isMain
+                                    ? "col-span-4 aspect-[5/4]"
+                                    : "aspect-square",
+                                )}
+                              >
+                                <input
+                                  ref={(el) => {
+                                    fileInputRefs.current[slotKey] = el;
+                                  }}
+                                  type="file"
+                                  accept="image/*"
+                                  multiple={!imgRef}
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    void handleFilesUpload(
+                                      slotIndex,
+                                      e.target.files,
+                                    );
+                                    e.target.value = "";
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  aria-label={slotLabel}
+                                  title={slotLabel}
+                                  draggable={Boolean(imgRef && !isBusy)}
+                                  onClick={() => {
+                                    if (!isBusy) {
+                                      fileInputRefs.current[slotKey]?.click();
+                                    }
+                                  }}
+                                  onDragStart={(e) => {
+                                    if (!imgRef || isBusy) {
+                                      e.preventDefault();
+                                      return;
+                                    }
+                                    setDraggedSlot(slotIndex);
+                                    e.dataTransfer.effectAllowed = "move";
+                                    e.dataTransfer.setData(
+                                      DRAG_SLOT_MIME,
+                                      String(slotIndex),
+                                    );
+                                  }}
+                                  onDragEnd={() => {
+                                    setDraggedSlot(null);
+                                    setDragOverSlot(null);
+                                  }}
+                                  className={cn(
+                                    "relative flex size-full cursor-pointer items-center justify-center overflow-hidden border bg-card transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    isMain ? "rounded-md" : "rounded-[5px]",
+                                    imgRef
+                                      ? "border-border hover:border-foreground/40"
+                                      : isMain
+                                        ? "border-dashed border-foreground/25 text-muted-foreground hover:border-foreground/50 hover:bg-muted/30 hover:text-foreground"
+                                        : "border-dashed border-border bg-card/70 text-muted-foreground/70 hover:border-foreground/40 hover:bg-card hover:text-foreground",
+                                    imgRef &&
+                                      photoCount > 1 &&
+                                      !isBusy &&
+                                      "cursor-grab active:cursor-grabbing",
+                                    isDragging && "scale-[0.97] opacity-45",
+                                    isDragOver &&
+                                      "border-primary bg-primary/5 ring-2 ring-primary/30",
+                                  )}
+                                >
+                                  {imgRef ? (
+                                    <Image
+                                      src={resolveProductImageSrc(imgRef)}
+                                      alt={slotLabel}
+                                      fill
+                                      draggable={false}
+                                      sizes={isMain ? "240px" : "64px"}
+                                      className={cn(
+                                        "pointer-events-none select-none object-contain",
+                                        isMain ? "p-2" : "p-0.5",
+                                      )}
+                                    />
+                                  ) : isMain ? (
+                                    <span className="flex flex-col items-center gap-1.5 px-2 text-center">
+                                      {isBusy ? (
+                                        <Loader2 className="size-5 animate-spin" />
+                                      ) : (
+                                        <ImagePlus className="size-5 opacity-75" />
+                                      )}
+                                      <span className="text-[11px] font-medium leading-none">
+                                        {a.products.uploadPhoto}
+                                      </span>
+                                    </span>
+                                  ) : isBusy ? (
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                  ) : (
+                                    <Plus className="size-3.5" />
+                                  )}
+                                  {isMain && imgRef && (
+                                    <span className="pointer-events-none absolute top-1.5 start-1.5 inline-flex items-center gap-0.5 rounded bg-primary/90 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-wide text-primary-foreground">
+                                      <Star className="size-2.5 fill-current" />
+                                      {a.products.main}
+                                    </span>
+                                  )}
+                                  {isBusy && imgRef && (
+                                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/60">
+                                      <Loader2
+                                        className={cn(
+                                          "animate-spin",
+                                          isMain ? "size-5" : "size-3.5",
+                                        )}
+                                      />
+                                    </span>
+                                  )}
+                                </button>
+
+                                {imgRef && !isBusy && (
+                                  <button
+                                    type="button"
+                                    onClick={() => clearSlot(slotIndex)}
+                                    aria-label={a.products.removeImage}
+                                    title={a.products.removeImage}
+                                    className={cn(
+                                      "absolute z-10 flex cursor-pointer items-center justify-center rounded-full bg-background/95 text-muted-foreground shadow-xs ring-1 ring-foreground/15 backdrop-blur-xs transition-all hover:bg-primary hover:text-primary-foreground hover:ring-primary",
+                                      isMain
+                                        ? "top-1.5 end-1.5 size-5 @md:opacity-0 @md:group-hover/slot:opacity-100 @md:group-focus-within/slot:opacity-100"
+                                        : "-top-1 -end-1 size-4 @md:opacity-0 @md:group-hover/slot:opacity-100 @md:group-focus-within/slot:opacity-100",
+                                    )}
+                                  >
+                                    <X
+                                      className={isMain ? "size-3" : "size-2.5"}
+                                    />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 @sm:grid-cols-2">
                     <Field className="gap-1.5">
-                      <FieldLabel htmlFor={`${id}-brand`}>
-                        {a.products.brand}
-                        <span className="text-destructive">*</span>
-                      </FieldLabel>
+                      <div className="flex items-center justify-between gap-2">
+                        <FieldLabel htmlFor={`${id}-brand`}>
+                          {a.products.brand}
+                          <span className="text-muted-foreground">*</span>
+                        </FieldLabel>
+                        {can("brands", "create") && (
+                          <LabelAddButton
+                            label={a.brands.add}
+                            onClick={() => setAddingBrand(true)}
+                          />
+                        )}
+                      </div>
                       <Select
                         items={brands.map((b) => ({
                           value: b.id,
@@ -792,24 +909,32 @@ export function ProductForm({
                         </SelectContent>
                       </Select>
                     </Field>
+
+                    <Field className="gap-1.5">
+                      <FieldLabel htmlFor={`${id}-video`}>
+                        {a.products.videoUrl}{" "}
+                        <span className="font-normal text-muted-foreground">
+                          ({a.common.optional})
+                        </span>
+                      </FieldLabel>
+                      <InputGroup className="h-9">
+                        <InputGroupAddon align="inline-start">
+                          <Link2 className="size-3.5" />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          id={`${id}-video`}
+                          type="url"
+                          dir="ltr"
+                          value={videoUrl}
+                          onChange={(e) => setVideoUrl(e.target.value)}
+                          placeholder="https://instagram.com/..."
+                          className="text-start"
+                        />
+                      </InputGroup>
+                    </Field>
                   </div>
 
-                  <Field className="gap-1.5">
-                    <FieldLabel htmlFor={`${id}-video`}>
-                      {a.products.videoUrl} ({a.common.optional})
-                    </FieldLabel>
-                    <Input
-                      id={`${id}-video`}
-                      type="url"
-                      dir="ltr"
-                      value={videoUrl}
-                      onChange={(e) => setVideoUrl(e.target.value)}
-                      placeholder="https://instagram.com/..."
-                      className="h-9 text-start"
-                    />
-                  </Field>
-
-                  <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
                     <FieldSet className="gap-1.5">
                       <FieldLegend variant="label" className="mb-0">
                         {a.products.gender}
@@ -836,29 +961,32 @@ export function ProductForm({
                       </ToggleGroup>
                     </FieldSet>
 
-                    <Field
-                      orientation="horizontal"
-                      className="rounded-lg border px-3 py-2"
-                    >
-                      <FieldContent className="gap-0.5">
-                        <FieldLabel htmlFor={`${id}-featured`}>
-                          {a.products.featured}
-                        </FieldLabel>
-                        <FieldDescription className="text-xs">
+                    <Field className="gap-1.5">
+                      <FieldLabel htmlFor={`${id}-featured`}>
+                        {a.products.featured}
+                      </FieldLabel>
+                      <div className="flex h-9 items-center justify-between gap-3 rounded-lg border border-input bg-card px-3 transition-colors hover:border-foreground/30 dark:bg-input/30">
+                        <label
+                          htmlFor={`${id}-featured`}
+                          className="min-w-0 flex-1 cursor-pointer truncate text-xs text-muted-foreground"
+                        >
                           {a.products.featuredHint}
-                        </FieldDescription>
-                      </FieldContent>
-                      <Switch
-                        id={`${id}-featured`}
-                        checked={featured}
-                        onCheckedChange={setFeatured}
-                      />
+                        </label>
+                        <Switch
+                          id={`${id}-featured`}
+                          checked={featured}
+                          onCheckedChange={setFeatured}
+                        />
+                      </div>
                     </Field>
                   </div>
 
                   <Field className="gap-1.5">
                     <FieldLabel htmlFor={`${id}-desc`}>
-                      {a.products.description} ({a.common.optional})
+                      {a.products.description}{" "}
+                      <span className="font-normal text-muted-foreground">
+                        ({a.common.optional})
+                      </span>
                     </FieldLabel>
                     <Textarea
                       id={`${id}-desc`}
@@ -868,13 +996,13 @@ export function ProductForm({
                       className="resize-none"
                     />
                   </Field>
-                </FieldGroup>
+                </div>
               </CardContent>
             </Card>
           </div>
 
           {/* Side Column: stock per size */}
-          <div className="space-y-6 lg:col-span-5 xl:col-span-4 lg:sticky lg:top-4">
+          <div className="space-y-6 xl:col-span-4 xl:sticky xl:top-4">
             {/* Colors, then sizes with their pair count (per color, when there are colors) */}
             <Card>
               <CardContent className="space-y-4">
@@ -927,64 +1055,13 @@ export function ProductForm({
         </div>
       </form>
 
-      {/* Catalogue Gallery Picker Dialog */}
-      <Dialog
-        open={galleryTarget !== null}
-        onOpenChange={(open) => !open && setGalleryTarget(null)}
-      >
-        <DialogContent className="w-full max-w-[calc(100%-1.5rem)] sm:max-w-xl p-0 gap-0 overflow-hidden max-h-[85vh] flex flex-col">
-          <DialogHeader className="p-4 pe-12 border-b">
-            <DialogTitle className="text-base font-semibold">
-              {a.products.pickFromGallery}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 overflow-y-auto p-4">
-            {PHOTOS.map((photo) => {
-              const selected = activeGalleryImage === photo;
-              return (
-                <button
-                  key={photo}
-                  type="button"
-                  onClick={() => {
-                    if (galleryTarget !== null) {
-                      setSlotImage(galleryTarget, photo);
-                      setGalleryTarget(null);
-                    }
-                  }}
-                  className={cn(
-                    "relative aspect-square overflow-hidden rounded-lg border-2 bg-muted transition-all cursor-pointer",
-                    selected
-                      ? "border-primary ring-2 ring-primary/30"
-                      : "border-transparent hover:border-foreground/30",
-                  )}
-                >
-                  <Image
-                    src={`/products/${photo}.webp`}
-                    alt={photo}
-                    fill
-                    sizes="110px"
-                    className="object-contain p-1.5"
-                  />
-                  {selected && (
-                    <span className="absolute top-1 end-1 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs">
-                      <Check className="size-3" />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          <DialogFooter className="mx-0 mb-0 rounded-none">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setGalleryTarget(null)}
-            >
-              {a.common.close}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {addingBrand && (
+        <BrandForm
+          brand={null}
+          onClose={() => setAddingBrand(false)}
+          onCreated={(created) => setBrand(created.id)}
+        />
+      )}
 
       {/* Quick Add Category Dialog */}
       {addCatName !== null && (
@@ -1038,12 +1115,7 @@ function ShoeColorPicker({
   const { a } = useAdminI18n();
   return (
     <div className="space-y-2">
-      <div>
-        <div className="text-sm font-medium">{a.colors.shoeColors}</div>
-        <p className="text-xs text-muted-foreground">
-          {a.colors.shoeColorsHint}
-        </p>
-      </div>
+      <div className="text-sm font-medium">{a.colors.shoeColors}</div>
       <div
         role="radiogroup"
         aria-label={a.colors.shoeColors}
@@ -1062,8 +1134,8 @@ function ShoeColorPicker({
               className={cn(
                 "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border ps-0.5 pe-3 text-xs font-medium transition-colors",
                 active
-                  ? "border-primary bg-primary/10 ring-1 ring-primary"
-                  : "bg-muted/40 hover:border-foreground/40",
+                  ? "border-primary bg-card"
+                  : "bg-card hover:border-foreground/40",
               )}
             >
               <span className="relative size-8 shrink-0 overflow-hidden rounded-full border bg-background">
@@ -1143,7 +1215,9 @@ function AddCategoryDialog({
             <Field className="gap-1.5">
               <FieldLabel htmlFor={`${id}-cat-en`}>
                 {a.products.categoryNameEn}
-                {locale === "en" && <span className="text-destructive">*</span>}
+                {locale === "en" && (
+                  <span className="text-muted-foreground">*</span>
+                )}
               </FieldLabel>
               <Input
                 id={`${id}-cat-en`}
@@ -1158,7 +1232,9 @@ function AddCategoryDialog({
             <Field className="gap-1.5">
               <FieldLabel htmlFor={`${id}-cat-ku`}>
                 {a.products.categoryNameKu}
-                {locale === "ku" && <span className="text-destructive">*</span>}
+                {locale === "ku" && (
+                  <span className="text-muted-foreground">*</span>
+                )}
               </FieldLabel>
               <Input
                 id={`${id}-cat-ku`}
@@ -1173,7 +1249,9 @@ function AddCategoryDialog({
             <Field className="gap-1.5">
               <FieldLabel htmlFor={`${id}-cat-ar`}>
                 {a.products.categoryNameAr}
-                {locale === "ar" && <span className="text-destructive">*</span>}
+                {locale === "ar" && (
+                  <span className="text-muted-foreground">*</span>
+                )}
               </FieldLabel>
               <Input
                 id={`${id}-cat-ar`}

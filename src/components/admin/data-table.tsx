@@ -197,7 +197,7 @@ export function DataTable<T extends RowData>({
         <TableCell colSpan={colSpan} className="p-0">
           <Empty className="py-12">
             <EmptyHeader>
-              <EmptyMedia variant="icon" className="bg-destructive/10 text-destructive">
+              <EmptyMedia variant="icon">
                 <TriangleAlert />
               </EmptyMedia>
               <EmptyTitle>{a.table.error}</EmptyTitle>
@@ -274,7 +274,7 @@ export function DataTable<T extends RowData>({
   return (
     <div aria-busy={server.loading}>
       <Table className="text-xs">
-        <TableHeader className="bg-muted/40">
+        <TableHeader className="bg-card">
           <TableRow className="hover:bg-transparent">
             {selectable && (
               <TableHead className="w-10 ps-4">

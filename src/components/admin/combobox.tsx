@@ -124,9 +124,9 @@ export function ComboboxField({
       {/* Same look as the admin SearchInput: search icon, field, clear button. */}
       <Combobox.InputGroup
         className={cn(
-          "group/combobox relative flex h-9 w-full min-w-0 items-center gap-1.5 rounded-lg border border-input ps-2 pe-1 transition-colors outline-none focus-within:border-ring dark:bg-input/30 has-disabled:bg-input/50 has-disabled:opacity-50",
+          "group/combobox relative flex h-9 w-full min-w-0 items-center gap-1.5 rounded-lg border border-input ps-2 pe-1 transition-colors outline-none ring-0 focus-within:border-foreground/40 focus-within:ring-0 dark:bg-input/30 has-disabled:bg-input/50 has-disabled:opacity-50",
           FIELD_SURFACE,
-          invalid && "border-destructive ring-3 ring-destructive/20 focus-within:border-destructive",
+          invalid && "border-foreground/60 focus-within:border-foreground/60",
           className,
         )}
       >

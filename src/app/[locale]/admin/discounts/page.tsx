@@ -180,7 +180,7 @@ export default function DiscountsPage() {
         return (
           <div className="text-xs tabular-nums">
             <div className="font-semibold">{formatNumber(u.uses)}</div>
-            {u.savings > 0 && <div className="text-destructive">−{price(u.savings)}</div>}
+            {u.savings > 0 && <div className="text-muted-foreground">−{price(u.savings)}</div>}
           </div>
         );
       },

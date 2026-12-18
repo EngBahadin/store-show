@@ -153,7 +153,6 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
                 <Button
                   variant="outline"
                   onClick={() => setConfirmDelete(true)}
-                  className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                 >
                   <Trash2 data-icon="inline-start" />
                   {a.common.delete}
@@ -201,7 +200,7 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
               <EmptyRows title={a.discounts.nothingCovered} description={a.discounts.scopeHints[discount.scope]} />
             ) : (
               <Table>
-                <TableHeader className="bg-muted/40">
+                <TableHeader className="bg-card">
                   <TableRow className="hover:bg-transparent">
                     <SortHead id="product" {...productSort}>{a.products.product}</SortHead>
                     <SortHead id="sizes" {...productSort} className="hidden sm:table-cell">{a.discounts.sizes}</SortHead>
@@ -241,7 +240,7 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
                       <TableCell className="text-end text-xs tabular-nums text-muted-foreground">
                         {row.product.price > 0 ? price(row.product.price) : "—"}
                       </TableCell>
-                      <TableCell className="text-end text-xs font-bold tabular-nums text-destructive">
+                      <TableCell className="text-end text-xs font-bold tabular-nums text-foreground">
                         {row.product.price > 0 ? price(row.sale) : "—"}
                       </TableCell>
                       <TableCell className="hidden pe-4 text-end text-xs tabular-nums md:table-cell">
@@ -260,7 +259,7 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
               <EmptyRows title={a.discounts.noUsage} description={a.discounts.noUsageHint} />
             ) : (
               <Table>
-                <TableHeader className="bg-muted/40">
+                <TableHeader className="bg-card">
                   <TableRow className="hover:bg-transparent">
                     <SortHead id="record" {...usageSort}>{a.discounts.record}</SortHead>
                     <SortHead id="date" {...usageSort} className="hidden sm:table-cell">{a.common.date}</SortHead>
@@ -297,7 +296,7 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
                       </TableCell>
                       <TableCell className="text-end text-xs tabular-nums">{use.pairs}</TableCell>
                       <TableCell className="text-end text-xs font-semibold tabular-nums">{price(use.revenue)}</TableCell>
-                      <TableCell className="pe-4 text-end text-xs tabular-nums text-destructive">
+                      <TableCell className="pe-4 text-end text-xs tabular-nums text-muted-foreground">
                         {use.savings > 0 ? `−${price(use.savings)}` : "—"}
                       </TableCell>
                     </TableRow>
@@ -351,6 +350,15 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
               )}
               <Rule label={a.discounts.channels}>
                 <Chips items={discount.channels.map((c) => a.discounts.channelNames[c])} any="—" />
+              </Rule>
+              <Rule label={a.discounts.couponCode}>
+                {discount.code ? (
+                  <span className="font-mono font-semibold" dir="ltr">
+                    {discount.code}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">{a.discounts.noCode}</span>
+                )}
               </Rule>
               <Rule label={a.discounts.startsAt}>{text.starts(discount)}</Rule>
               <Rule label={a.discounts.endsAt}>{text.ends(discount)}</Rule>

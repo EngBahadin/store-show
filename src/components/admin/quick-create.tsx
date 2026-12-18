@@ -212,7 +212,7 @@ export function QuickProductDialog({
       <div className="space-y-2">
         <div className="text-sm font-medium">
           {a.products.sizesAndPairs}
-          <span className="text-destructive ms-0.5">*</span>
+          <span className="text-muted-foreground ms-0.5">*</span>
         </div>
         <SizeStockEditor rows={rows} onChange={setRows} colors={colors} />
       </div>

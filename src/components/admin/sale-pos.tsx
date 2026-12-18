@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import Image from "next/image";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -23,14 +23,13 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { ColorDot } from "@/components/admin/color-picker";
 import { SearchInput } from "@/components/admin/ui";
 import { GENDERS, productImage, type Product, type ProductColor } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { usePosCart } from "@/lib/admin/pos-cart";
 import { LOW_STOCK, useStock } from "@/lib/admin/stores";
 import { useBrands } from "@/lib/store/brands";
-import { colorName, colorsOf, hasColors } from "@/lib/colors";
+import { colorName, colorsOf, colorSwatch, isLightSwatch } from "@/lib/colors";
 import { useCategories } from "@/lib/store/categories";
 import { useDiscountPricing } from "@/lib/store/discounts";
 import { useSeller } from "@/lib/store/seller-store";
@@ -41,13 +40,10 @@ const variantKey = (slug: string, size: number, colorId?: string) =>
   `${slug}:${size}:${colorId ?? ""}`;
 
 /**
- * The register's catalogue: every card has one color dropdown at the bottom,
- * for the EU size picked on it (the first size in stock until another is
- * tapped). Tick one or more colors there to put one pair of each in the cart.
- * Every pair needs a color, so a product sells once its pairs are counted per
- * color in Stock; each color then shows its own pairs. A product stocked in colors offers its own colors,
- * each with its own pairs; any other product offers the preset colors, which
- * share the size's pairs.
+ * The register's catalogue: every card shows its colors as circular swatches
+ * (with the first color selected by default) and its EU sizes below. EU sizes
+ * stay unselected until clicked; clicking a size toggles one pair of that
+ * product, size and selected color in the cart.
  * How many pairs, prices, customer and payment are all set on the cart page.
  */
 export function SalePos() {
@@ -66,12 +62,15 @@ export function SalePos() {
   const [brandFilter, setBrandFilter] = useState<string[]>([]);
   const [genderFilter, setGenderFilter] = useState<string[]>([]);
   const [inStockOnly, setInStockOnly] = useState(false);
-  /** The EU size each card's color dropdown is for (slug -> size). */
-  const [sizeBy, setSizeBy] = useState<Record<string, number>>({});
+  /** The active color circle on each card (slug -> color id); defaults to the first color. */
+  const [colorBy, setColorBy] = useState<Record<string, string>>({});
 
-  /** The size tapped on the card; none until the cashier taps one. */
-  const activeSizeOf = (p: Product): number | undefined =>
-    sizeBy[p.slug] !== undefined && p.sizes.includes(sizeBy[p.slug]) ? sizeBy[p.slug] : undefined;
+  /** Active color of a product card: the clicked circle, or the first color by default. */
+  const activeColorOf = (p: Product): ProductColor | undefined => {
+    const colors = colorsOf(p);
+    if (colors.length === 0) return undefined;
+    return colors.find((c) => c.id === colorBy[p.slug]) ?? colors[0];
+  };
 
   // "slug:size:color" -> the cart line holding it
   const lineByVariant = useMemo(
@@ -144,19 +143,6 @@ export function SalePos() {
     else select(p, size, color);
   };
 
-  // Enter on an exact product code points its card's color dropdown at its first size with pairs left.
-  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Enter") return;
-    const q = search.trim().toLowerCase();
-    if (!q) return;
-    const exact = products.find((p) => p.code.toLowerCase() === q);
-    if (!exact) return;
-    e.preventDefault();
-    const size = exact.sizes.find((sz) => qtyOf(exact, sz) - inCartOf(exact, sz) > 0);
-    if (size === undefined) return void toast.error(a.sale.outOfStockError);
-    setSizeBy((prev) => ({ ...prev, [exact.slug]: size }));
-  };
-
   return (
     <div className="space-y-4">
       {/* Search, category and brand (tick several of each), and in-stock — one row. */}
@@ -166,7 +152,6 @@ export function SalePos() {
             value={search}
             onChange={setSearch}
             delay={0}
-            onKeyDown={handleSearchKeyDown}
             placeholder={a.sale.searchPlaceholder}
             className="min-w-0 flex-1 sm:max-w-none"
           />
@@ -222,13 +207,13 @@ export function SalePos() {
               (sum, l) => sum + (l.slug === p.slug ? l.qty : 0),
               0,
             );
-            const tracked = hasColors(p);
-            const activeSize = activeSizeOf(p);
+            const colors = colorsOf(p);
+            const activeColor = activeColorOf(p);
             return (
               <Card key={p.slug} size="sm" className="gap-3 py-3.5">
                 <CardContent className="space-y-3">
                   <div className="flex items-start gap-3">
-                    <div className="relative size-14 shrink-0 overflow-hidden rounded-lg border bg-muted">
+                    <div className="relative size-14 shrink-0 overflow-hidden rounded-lg border bg-card">
                       <Image
                         src={productImage(p)}
                         alt={p.name}
@@ -256,7 +241,7 @@ export function SalePos() {
                             className={cn(
                               "text-[10px] font-semibold tabular-nums",
                               pairsOnHand === 0
-                                ? "text-destructive"
+                                ? "text-muted-foreground"
                                 : pairsOnHand <= LOW_STOCK * 2
                                   ? "text-amber-700 dark:text-amber-400"
                                   : "text-success",
@@ -288,18 +273,98 @@ export function SalePos() {
                   </div>
 
                   {/*
-                    Tap an EU size to point the card's color dropdown at it; pairs already
-                    picked in other sizes stay in the cart. Tick colors in the dropdown to add
-                    one pair of each. Quantity is set in the cart.
+                    Color circles (first color selected by default) + EU sizes (selected only on click).
+                    Clicking an EU size toggles one pair of that size & selected color in the cart.
                   */}
                   <div className="space-y-2.5 border-t pt-2.5">
+                    {colors.length > 0 ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <div
+                          role="radiogroup"
+                          aria-label={a.colors.color}
+                          className="flex flex-wrap items-center gap-1.5"
+                        >
+                          {colors.map((c) => {
+                            const isSelected = activeColor?.id === c.id;
+                            const colorStock = p.sizes.reduce(
+                              (sum, sz) => sum + qtyOf(p, sz, c.id),
+                              0,
+                            );
+                            const colorInCart = cart.lines.reduce(
+                              (sum, l) =>
+                                sum + (l.slug === p.slug && l.color?.id === c.id ? l.qty : 0),
+                              0,
+                            );
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={isSelected}
+                                aria-label={colorName(c, locale)}
+                                title={`${colorName(c, locale)} (${colorStock})`}
+                                onClick={() =>
+                                  setColorBy((prev) => ({ ...prev, [p.slug]: c.id }))
+                                }
+                                className={cn(
+                                  "relative flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/20 transition-transform hover:scale-110 dark:border-white/30",
+                                  colorStock === 0 &&
+                                    colorInCart === 0 &&
+                                    !isSelected &&
+                                    "opacity-45",
+                                  isSelected &&
+                                    "ring-2 ring-primary ring-offset-2 ring-offset-card",
+                                )}
+                                style={{ background: colorSwatch(c) }}
+                              >
+                                {isSelected && (
+                                  <Check
+                                    className={cn(
+                                      "size-3",
+                                      isLightSwatch(c) ? "text-black" : "text-white",
+                                    )}
+                                    strokeWidth={3}
+                                  />
+                                )}
+                                {colorInCart > 0 && !isSelected && (
+                                  <span
+                                    aria-hidden
+                                    className="absolute -top-0.5 -end-0.5 size-2 rounded-full bg-primary ring-1 ring-card"
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {activeColor && (
+                          <span className="truncate text-[11px] font-medium text-muted-foreground">
+                            {colorName(activeColor, locale)}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-muted-foreground">
+                        {a.colors.noColorsYet}
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap gap-1.5">
                       {p.sizes.map((s) => {
-                        const stock = qtyOf(p, s);
-                        const active = s === activeSize;
-                        const inCart = cart.lines.filter((l) => l.slug === p.slug && l.size === s && l.color);
-                        // A size with pairs in the cart stays clickable even if its stock ran out.
-                        const disabled = stock === 0 && inCart.length === 0;
+                        const stock = activeColor
+                          ? qtyOf(p, s, activeColor.id)
+                          : qtyOf(p, s);
+                        const activeLine = activeColor
+                          ? lineByVariant.get(variantKey(p.slug, s, activeColor.id))
+                          : undefined;
+                        const active = Boolean(activeLine);
+                        const otherColorsInCart = cart.lines.some(
+                          (l) =>
+                            l.slug === p.slug &&
+                            l.size === s &&
+                            l.color?.id !== activeColor?.id,
+                        );
+                        // A size selected in the cart stays clickable even if stock is 1.
+                        const disabled = !activeColor || (stock === 0 && !active);
                         return (
                           <Button
                             key={s}
@@ -309,20 +374,20 @@ export function SalePos() {
                             disabled={disabled}
                             aria-pressed={active}
                             aria-label={`EU ${fmtSize(s)} · ${stock}`}
-                            onClick={() => setSizeBy((prev) => ({ ...prev, [p.slug]: s }))}
+                            onClick={() => activeColor && toggle(p, s, activeColor)}
                             className={cn(
                               "relative h-7 gap-1 px-2 text-[11px] tabular-nums",
-                              disabled && "slash-soldout bg-muted/40 text-muted-foreground opacity-45",
+                              disabled && "slash-soldout bg-card text-muted-foreground opacity-45",
                               !active && !disabled && stock <= LOW_STOCK && "border-amber-500/50 bg-amber-500/5",
-                              !active && inCart.length > 0 && "border-primary/60",
+                              !active && otherColorsInCart && "border-primary/60",
                               active && "border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
                             )}
                           >
                             <span className="font-bold">{fmtSize(s)}</span>
                             <span className="opacity-60">·</span>
                             <span>{stock}</span>
-                            {/* Pairs of this size already in the sale: a corner dot, so the chip keeps its width. */}
-                            {inCart.length > 0 && !active && (
+                            {/* Pairs of this size in another color already in the sale: a corner dot. */}
+                            {otherColorsInCart && !active && (
                               <span
                                 aria-hidden
                                 className="absolute -top-1 -end-1 size-2.5 rounded-full bg-primary ring-2 ring-card"
@@ -332,87 +397,6 @@ export function SalePos() {
                         );
                       })}
                     </div>
-
-                    {/* The one color dropdown of the card, for the picked size: tick any number of colors. */}
-                    {(() => {
-                      const s = activeSize;
-                      const picked =
-                        s === undefined
-                          ? []
-                          : cart.lines.filter((l) => l.slug === p.slug && l.size === s && l.color);
-                      return (
-                        // Own wrapper: while open, the menu adds hidden focus guards beside its trigger,
-                        // which would otherwise pick up the space-y margin and make the card taller.
-                        <div>
-                        <DropdownMenu modal={false}>
-                          <DropdownMenuTrigger
-                            disabled={s === undefined || !tracked}
-                            render={
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="xs"
-                                aria-label={s !== undefined ? `${a.colors.color} · EU ${fmtSize(s)}` : a.colors.color}
-                                className="h-8 w-full min-w-0 justify-between gap-2 px-2 text-[11px] font-normal data-popup-open:bg-muted"
-                              />
-                            }
-                          >
-                            {s !== undefined && (
-                              <span className="shrink-0 font-bold tabular-nums">EU {fmtSize(s)}</span>
-                            )}
-                            {!tracked ? (
-                              <span className="min-w-0 flex-1 truncate text-start text-muted-foreground">
-                                {a.colors.noColorsYet}
-                              </span>
-                            ) : s === undefined ? (
-                              <span className="min-w-0 flex-1 truncate text-start text-muted-foreground">
-                                {a.colors.pickSizeFirst}
-                              </span>
-                            ) : picked.length > 0 ? (
-                              <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-                                {picked.map((l) => (
-                                  <span key={l.key} className="inline-flex shrink-0 items-center gap-1">
-                                    <ColorDot color={l.color!} className="size-2.5" />
-                                    {colorName(l.color!, locale)}
-                                    {l.qty > 1 && <span className="tabular-nums">×{l.qty}</span>}
-                                  </span>
-                                ))}
-                              </span>
-                            ) : (
-                              <span className="min-w-0 flex-1 truncate text-start text-muted-foreground">
-                                {a.colors.pickColor}
-                              </span>
-                            )}
-                            <ChevronDown className="size-3.5 shrink-0 opacity-60" />
-                          </DropdownMenuTrigger>
-                          {s !== undefined && tracked && (
-                            <DropdownMenuContent align="start" className="w-56">
-                              {colorsOf(p).map((c) => {
-                                const line = lineByVariant.get(variantKey(p.slug, s, c.id));
-                                const stock = qtyOf(p, s, c.id);
-                                return (
-                                  <DropdownMenuCheckboxItem
-                                    key={c.id}
-                                    checked={!!line}
-                                    disabled={stock <= 0 && !line}
-                                    closeOnClick={false}
-                                    onCheckedChange={() => toggle(p, s, c)}
-                                    className="text-xs"
-                                  >
-                                    <ColorDot color={c} />
-                                    <span className="flex-1">{colorName(c, locale)}</span>
-                                    <span className="tabular-nums text-muted-foreground">
-                                      {stock > 0 ? stock : a.sale.outOfStock}
-                                    </span>
-                                  </DropdownMenuCheckboxItem>
-                                );
-                              })}
-                            </DropdownMenuContent>
-                          )}
-                        </DropdownMenu>
-                        </div>
-                      );
-                    })()}
                   </div>
                 </CardContent>
               </Card>

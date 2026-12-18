@@ -46,19 +46,19 @@ export default function SalePage() {
         {/* Tabs first; the POS search sits right under them. */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="sr-only">{a.nav.sale}</h1>
-          <TabsList className="h-10 p-1">
+          <TabsList className="h-auto! gap-1.5 p-1.5">
             {canCreate && (
-              <TabsTrigger value="pos" className="px-4 gap-2">
+              <TabsTrigger value="pos" className="gap-2 px-4 py-2 text-xs sm:text-sm">
                 <ShoppingCart className="size-4" />
                 <span>{a.sale.tabPos}</span>
               </TabsTrigger>
             )}
-            <TabsTrigger value="history" className="px-4 gap-2">
+            <TabsTrigger value="history" className="group/tab gap-2 px-4 py-2 text-xs sm:text-sm">
               <History className="size-4" />
               <span>{a.sale.tabHistory}</span>
               <Badge
                 variant="secondary"
-                className="h-5 px-1.5 text-[10px] tabular-nums"
+                className="h-5 px-1.5 text-[10px] tabular-nums group-data-active/tab:bg-primary-foreground/20 group-data-active/tab:text-primary-foreground"
               >
                 {sales.items.length}
               </Badge>
@@ -67,9 +67,11 @@ export default function SalePage() {
           {canCreate && (
             // Disabled until something is in the cart.
             <Button
+              size="lg"
               disabled={pairs === 0}
               onClick={() => router.push(href("/admin/sale/cart/"))}
               aria-label={`${a.sale.goToCart} (${pairs})`}
+              className="h-10 px-4"
             >
               <ShoppingBag data-icon="inline-start" />
               {a.sale.goToCart}

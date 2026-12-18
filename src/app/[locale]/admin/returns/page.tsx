@@ -3,24 +3,19 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  RETURN_REASONS as reasons,
-  RETURN_STATUSES as statuses,
-} from "@/components/admin/return-form";
+import { RETURN_REASONS as reasons } from "@/components/admin/return-form";
 import {
   ConfirmDialog,
   FilterRow,
-  FilterTabs,
   LoadingRows,
   NoAccess,
   PageHeader,
   Panel,
   RowActions,
   SearchInput,
-  StatusBadge,
 } from "@/components/admin/ui";
 import { ExchangeLines } from "@/components/admin/exchange-pair";
 import { DataTable, type Column } from "@/components/admin/data-table";
@@ -38,19 +33,13 @@ import {
   useCustomers,
   useOrders,
   useReturns,
+  useSales,
   useSession,
 } from "@/lib/admin/stores";
-import { returnStatusTone } from "@/lib/admin/tones";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
-import type {
-  ReturnKind,
-  ReturnRequest,
-  ReturnStatus,
-} from "@/lib/admin/types";
+import type { ReturnRequest } from "@/lib/admin/types";
 import { useSeller } from "@/lib/store/seller-store";
-
-const kinds: ReturnKind[] = ["return", "exchange"];
 
 export default function ReturnsPage() {
   const router = useRouter();
@@ -59,6 +48,7 @@ export default function ReturnsPage() {
   const returns = useReturns();
   const { items: orders } = useOrders();
   const { items: customers } = useCustomers();
+  const { items: sales } = useSales();
   const { products } = useSeller();
 
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -67,50 +57,74 @@ export default function ReturnsPage() {
     () => new Map(orders.map((o) => [o.id, o])),
     [orders],
   );
+  const saleById = useMemo(
+    () => new Map(sales.map((x) => [x.id, x])),
+    [sales],
+  );
   const customerById = useMemo(
     () => new Map(customers.map((c) => [c.id, c])),
     [customers],
   );
+  /** Number, customer and source of the order or sale a return came from. */
+  const originOf = useCallback(
+    (r: ReturnRequest) => {
+    const sale = r.saleId ? saleById.get(r.saleId) : undefined;
+    // No order: an in-store return, from a sale or picked by product.
+    if (!r.orderId) {
+      return {
+        kind: "sale" as const,
+        label: sale ? `#S-${sale.number}` : "—",
+        number: sale?.number,
+        customer: sale?.customerName || a.sale.walkIn,
+      };
+    }
+    const order = orderById.get(r.orderId);
+    const customer = order && customerById.get(order.customerId);
+    return {
+      kind: "order" as const,
+      label: order ? `#${order.number}` : "—",
+      number: order?.number,
+      customer: customer?.name ?? a.customers.unknown,
+    };
+    },
+    [saleById, orderById, customerById, a],
+  );
   const nameOf = (slug: string) =>
     products.find((p) => p.slug === slug)?.name ??
     orders.flatMap((o) => o.items).find((i) => i.slug === slug)?.name ??
+    sales.flatMap((x) => x.items).find((i) => i.slug === slug)?.name ??
     slug;
 
   const source = useMemo(
     () =>
       createLocalSource(returns.items, {
         searchText: (r) => {
-          const order = orderById.get(r.orderId);
-          const customer = order && customerById.get(order.customerId);
-          return `#${order?.number ?? ""} ${customer?.name ?? ""} ${r.slug} ${r.newSlug ?? ""} ${r.newName ?? ""}`;
+          const origin = originOf(r);
+          return `${origin.label} ${origin.customer} ${r.slug}`;
         },
         filters: {
-          status: (r, value) => r.status === value,
-          type: (r, value) => r.type === value,
+          source: (r, value) => (r.orderId ? "order" : "sale") === value,
           reason: (r, value) => r.reason === value,
         },
         sorters: {
-          order: (r) => orderById.get(r.orderId)?.number,
+          order: (r) => originOf(r).number,
           item: (r) => r.slug,
-          type: (r) => r.type,
           reason: (r) => r.reason,
-          refund: (r) => (r.type === "return" ? r.refund : null),
+          refund: (r) => r.refund,
           date: (r) => r.createdAt,
-          status: (r) => statuses.indexOf(r.status),
         },
       }),
-    [returns.items, orderById, customerById],
+    [returns.items, originOf],
   );
   const table = useServerTable({
     source,
-    filterKeys: ["status", "type", "reason"],
+    filterKeys: ["source", "reason"],
     defaults: { sort: { id: "date", desc: true } },
   });
-  const filter = (table.query.filters.status ?? "all") as ReturnStatus | "all";
-  const typeFilter = table.query.filters.type ?? "all";
+  const sourceFilter = table.query.filters.source ?? "all";
   const reasonFilter = table.query.filters.reason ?? "all";
   const filtersActive =
-    typeFilter !== "all" ||
+    sourceFilter !== "all" ||
     reasonFilter !== "all" ||
     table.query.search.trim() !== "";
 
@@ -127,18 +141,20 @@ export default function ReturnsPage() {
   const columns: Column<ReturnRequest>[] = [
     {
       key: "order",
-      header: a.returns.order,
+      header: a.returns.source,
       sortable: true,
       cell: (r) => {
-        const order = orderById.get(r.orderId);
-        const customer = order && customerById.get(order.customerId);
+        const origin = originOf(r);
         return (
           <div className="min-w-[110px]">
-            <div className="font-bold font-mono">
-              {order ? `#${order.number}` : "—"}
+            <div className="flex items-center gap-1.5">
+              <span className="font-bold font-mono">{origin.label}</span>
+              <span className="rounded border px-1 text-[9px] font-medium text-muted-foreground">
+                {a.returns.sources[origin.kind]}
+              </span>
             </div>
             <div className="text-[10px] text-muted-foreground">
-              {customer?.name ?? a.customers.unknown}
+              {origin.customer}
             </div>
           </div>
         );
@@ -152,28 +168,15 @@ export default function ReturnsPage() {
       cell: (r) => (
         <div className="min-w-[160px]">
           <ExchangeLines
-            from={{ slug: r.slug, name: nameOf(r.slug), size: r.size, color: r.color }}
-            to={
-              r.type === "exchange" && r.newSize != null
-                ? {
-                    slug: r.newSlug ?? r.slug,
-                    name: r.newName ?? nameOf(r.newSlug ?? r.slug),
-                    size: r.newSize,
-                    color: r.newColor,
-                  }
-                : undefined
-            }
+            from={{
+              slug: r.slug,
+              name: nameOf(r.slug),
+              size: r.size,
+              color: r.color,
+              qty: r.qty ?? 1,
+            }}
           />
         </div>
-      ),
-    },
-    {
-      key: "type",
-      header: a.returns.type,
-      label: a.returns.type,
-      sortable: true,
-      cell: (r) => (
-        <span className="font-semibold">{a.returns.types[r.type]}</span>
       ),
     },
     {
@@ -192,11 +195,7 @@ export default function ReturnsPage() {
       hideBelow: "sm",
       cell: (r) => (
         <span className="tabular-nums whitespace-nowrap">
-          {r.type === "return"
-            ? price(r.refund)
-            : r.priceDiff
-              ? `${r.priceDiff > 0 ? "+" : "−"}${price(Math.abs(r.priceDiff))}`
-              : "—"}
+          {price(r.refund)}
         </span>
       ),
     },
@@ -210,17 +209,6 @@ export default function ReturnsPage() {
         <span className="text-muted-foreground whitespace-nowrap tabular-nums">
           {formatDateTime(r.createdAt, locale)}
         </span>
-      ),
-    },
-    {
-      key: "status",
-      header: a.common.status,
-      label: a.common.status,
-      sortable: true,
-      cell: (r) => (
-        <StatusBadge tone={returnStatusTone[r.status]}>
-          {a.returns.statuses[r.status]}
-        </StatusBadge>
       ),
     },
     {
@@ -253,32 +241,14 @@ export default function ReturnsPage() {
         }
       />
 
-      {/* Row 1: status tabs. Row 2: search, type and reason. Each keeps the other when it changes. */}
       <div className="space-y-3">
-        <FilterTabs
-          label={a.common.status}
-          value={filter}
-          onChange={(value) => table.setFilter("status", value)}
-          options={[
-            {
-              id: "all" as const,
-              label: a.common.all,
-              count: returns.items.length,
-            },
-            ...statuses.map((s) => ({
-              id: s,
-              label: a.returns.statuses[s],
-              count: returns.items.filter((r) => r.status === s).length,
-            })),
-          ]}
-        />
         <FilterRow
           onClear={
             filtersActive
               ? () =>
                   table.setQuery({
                     search: "",
-                    filters: { type: "all", reason: "all" },
+                    filters: { source: "all", reason: "all" },
                   })
               : undefined
           }
@@ -286,30 +256,25 @@ export default function ReturnsPage() {
           <SearchInput value={table.query.search} onChange={table.setSearch} />
           <Select
             items={[
-              { value: "all", label: `${a.returns.type}: ${a.common.all}` },
-              ...kinds.map((k) => ({
-                value: k as string,
-                label: a.returns.types[k],
-              })),
+              { value: "all", label: `${a.returns.source}: ${a.common.all}` },
+              { value: "order", label: a.returns.sources.order },
+              { value: "sale", label: a.returns.sources.sale },
             ]}
-            value={typeFilter}
-            onValueChange={(v) => v && table.setFilter("type", v)}
+            value={sourceFilter}
+            onValueChange={(v) => v && table.setFilter("source", v)}
           >
             <SelectTrigger
-              aria-label={a.returns.type}
+              aria-label={a.returns.source}
               className="h-9 w-full bg-card sm:w-auto sm:min-w-40"
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">
-                {a.returns.type}: {a.common.all}
+                {a.returns.source}: {a.common.all}
               </SelectItem>
-              {kinds.map((k) => (
-                <SelectItem key={k} value={k}>
-                  {a.returns.types[k]}
-                </SelectItem>
-              ))}
+              <SelectItem value="order">{a.returns.sources.order}</SelectItem>
+              <SelectItem value="sale">{a.returns.sources.sale}</SelectItem>
             </SelectContent>
           </Select>
           <Select
@@ -360,13 +325,11 @@ export default function ReturnsPage() {
           const gone = returns.items.find((r) => r.id === confirm);
           returns.remove(confirm);
           if (gone) {
-            const order = orderById.get(gone.orderId);
+            const origin = originOf(gone);
             logActivity({
               module: "returns",
               action: "delete",
-              target: order
-                ? `#${order.number} · ${nameOf(gone.slug)}`
-                : nameOf(gone.slug),
+              target: `${origin.label} · ${nameOf(gone.slug)}`,
               targetId: gone.id,
             });
           }

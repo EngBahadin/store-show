@@ -223,7 +223,7 @@ export function TrendLegend({ current, previous }: { current: string; previous?:
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
       <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden className="h-0.5 w-4 rounded-full bg-[#E01B24]" />
+        <span aria-hidden className="h-0.5 w-4 rounded-full bg-foreground" />
         {current}
       </span>
       {previous && (
@@ -271,7 +271,7 @@ export function KpiTile({ label, value, delta, unit = "percent", goodWhen = "up"
       size="sm"
       className={cn(
         "h-full gap-2",
-        href && "transition-colors hover:bg-muted/50 group-focus-visible/kpi:ring-2 group-focus-visible/kpi:ring-ring",
+        href && "transition-colors hover:bg-muted/50",
       )}
     >
       <CardHeader>
@@ -285,7 +285,7 @@ export function KpiTile({ label, value, delta, unit = "percent", goodWhen = "up"
             className={cn(
               "inline-flex items-center gap-1 text-xs font-semibold",
               tone === "good" && "text-success",
-              tone === "bad" && "text-destructive",
+              tone === "bad" && "text-muted-foreground",
               tone === "neutral" && "text-muted-foreground",
             )}
           >

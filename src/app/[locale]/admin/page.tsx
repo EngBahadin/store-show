@@ -555,7 +555,7 @@ export default function AdminOverviewPage() {
               </div>
               <div className="min-w-0">
                 <dt className="truncate text-muted-foreground">{a.analytics.savings}</dt>
-                <dd className="truncate text-base font-bold tabular-nums text-destructive">{price(tt.promo)}</dd>
+                <dd className="truncate text-base font-bold tabular-nums text-foreground">{price(tt.promo)}</dd>
               </div>
             </dl>
           )}
@@ -571,7 +571,7 @@ export default function AdminOverviewPage() {
                   <li key={d.id} className="min-w-0">
                     <Link
                       href={`${href("/admin/discounts/view/")}?id=${encodeURIComponent(d.id)}`}
-                      className="flex h-full flex-col gap-1.5 rounded-lg border p-3 text-xs outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex h-full flex-col gap-1.5 rounded-lg border p-3 text-xs outline-none transition-colors hover:bg-muted/50"
                     >
                       <span className="flex items-center justify-between gap-2">
                         <DiscountValueBadge discount={d} />
@@ -595,7 +595,7 @@ export default function AdminOverviewPage() {
                           <span className="text-muted-foreground">
                             {formatNumber(sold?.pairs ?? 0)} {a.common.pairs}
                           </span>
-                          <span className="font-semibold text-destructive">
+                          <span className="font-semibold text-foreground">
                             {sold?.savings ? `−${price(sold.savings)}` : "—"}
                           </span>
                         </span>
@@ -711,7 +711,7 @@ export default function AdminOverviewPage() {
                         href={productHref(g.key)}
                         className="flex items-center gap-3 px-4 py-2.5 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50"
                       >
-                        <span className="relative size-10 shrink-0 overflow-hidden rounded-lg border bg-muted">
+                        <span className="relative size-10 shrink-0 overflow-hidden rounded-lg border bg-card">
                           {p && <Image src={productImage(p)} alt="" fill sizes="40px" className="object-contain p-1" />}
                         </span>
                         <span className="min-w-0 flex-1 space-y-1.5">
@@ -767,7 +767,7 @@ export default function AdminOverviewPage() {
                       href={productHref(p.slug)}
                       className="flex items-center gap-3 px-4 py-2.5 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50"
                     >
-                      <span className="relative size-10 shrink-0 overflow-hidden rounded-lg border bg-muted">
+                      <span className="relative size-10 shrink-0 overflow-hidden rounded-lg border bg-card">
                         <Image src={productImage(p)} alt="" fill sizes="40px" className="object-contain p-1" />
                       </span>
                       <span className="min-w-0 flex-1 space-y-1">

@@ -3,7 +3,10 @@
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowLeftRight,
+  Banknote,
   Eye,
+  Landmark,
   MessageCircle,
   Phone,
   Plus,
@@ -17,6 +20,7 @@ import { toast } from "sonner";
 
 import { ColorDot } from "@/components/admin/color-picker";
 import { ComboboxField, type ComboOption } from "@/components/admin/combobox";
+import { CouponCodeInput } from "@/components/admin/discount-parts";
 import { OrderLocationPicker } from "@/components/admin/order-map";
 import { deleteOrders } from "@/components/admin/order-status";
 import {
@@ -26,6 +30,7 @@ import {
 import {
   ConfirmDialog,
   FormDialog,
+  LabelAddButton,
   NumberInput,
   PageHeader,
   StatusBadge,
@@ -37,7 +42,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -56,6 +60,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import {
   Table,
@@ -66,6 +71,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { GENDERS, productImage, type Product, type ProductColor } from "@/data/products";
+import { RETURN_REASONS } from "@/lib/admin/analytics";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import {
   DEFAULT_MAP_CENTER,
@@ -76,19 +82,24 @@ import {
   logActivity,
   useCustomers,
   useOrders,
+  useReturns,
   useSession,
   useStock,
 } from "@/lib/admin/stores";
 import {
+  BANK_PROVIDER_LABELS,
+  BANK_PROVIDERS,
   newId,
+  type BankProvider,
   type Customer,
   type Order,
   type OrderItem,
   type OrderLocation,
+  type ReturnReason,
 } from "@/lib/admin/types";
 import { colorName, colorsOf } from "@/lib/colors";
 import { formatNumber, toLatinDigits } from "@/lib/format";
-import { useDiscountPricing } from "@/lib/store/discounts";
+import { liveDiscounts, quote, useDiscountPricing } from "@/lib/store/discounts";
 import { getStoreSettings } from "@/lib/store/store-settings";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
@@ -109,6 +120,47 @@ type Line = {
   listPrice?: number;
 };
 
+/** One variant of the order that the edit takes pairs away from. */
+type ReturnRow = {
+  key: string;
+  slug: string;
+  name: string;
+  size: number;
+  color?: ProductColor;
+  qty: number;
+  price: number;
+  reason: ReturnReason;
+};
+
+const variantKey = (i: { slug: string; size: number; color?: ProductColor }) =>
+  `${i.slug}|${i.size}|${i.color?.id ?? ""}`;
+
+/** Pairs the edited items hold fewer of than the saved order: removed lines and lowered quantities. */
+function reducedItems(before: OrderItem[], after: OrderItem[]): ReturnRow[] {
+  const kept = new Map<string, number>();
+  for (const i of after) kept.set(variantKey(i), (kept.get(variantKey(i)) ?? 0) + i.qty);
+  const rows = new Map<string, ReturnRow>();
+  for (const i of before) {
+    const key = variantKey(i);
+    const row = rows.get(key);
+    if (row) row.qty += i.qty;
+    else
+      rows.set(key, {
+        key,
+        slug: i.slug,
+        name: i.name,
+        size: i.size,
+        color: i.color,
+        qty: i.qty,
+        price: i.price,
+        reason: "size",
+      });
+  }
+  return [...rows.values()]
+    .map((r) => ({ ...r, qty: r.qty - (kept.get(r.key) ?? 0) }))
+    .filter((r) => r.qty > 0);
+}
+
 const blankLine = (): Line => ({
   key: newId("ln"),
   slug: "",
@@ -120,7 +172,7 @@ const blankLine = (): Line => ({
 
 function Thumb({ src }: { src: string }) {
   return (
-    <span className="relative block size-7 shrink-0 overflow-hidden rounded-md border bg-muted">
+    <span className="relative block size-7 shrink-0 overflow-hidden rounded-md border bg-card">
       <Image
         src={src}
         alt=""
@@ -143,11 +195,10 @@ export function OrderForm({ order }: { order?: Order | null }) {
   const { a, locale, href, price, size: fmtSize } = useAdminI18n();
   const { can } = useSession();
   const orders = useOrders();
+  const returns = useReturns();
   const { items: customers } = useCustomers();
   const { products } = useSeller();
   const { qtyOf, totalOf, applyStock } = useStock();
-  const { quoteOf } = useDiscountPricing("orders");
-
   /** A line's price for a product and size: the catalogue price less any discount running on panel orders. */
   const priceFields = (product: Product, size: number | null) => {
     const q = quoteOf(product, size ?? undefined);
@@ -162,6 +213,9 @@ export function OrderForm({ order }: { order?: Order | null }) {
   const initialCustomer = customers.find((c) => c.id === order?.customerId);
 
   const [customerId, setCustomerId] = useState(order?.customerId ?? "");
+  // Coupon discounts count only while their code is typed in.
+  const [coupon, setCoupon] = useState("");
+  const { quoteOf } = useDiscountPricing("orders", coupon);
   const [lines, setLines] = useState<Line[]>(() =>
     order
       ? order.items.map((it, i) => ({ ...it, key: `ln-${i}` }))
@@ -172,6 +226,12 @@ export function OrderForm({ order }: { order?: Order | null }) {
   );
   const [discount, setDiscount] = useState(order?.discount ?? 0);
   const [note, setNote] = useState(order?.note ?? "");
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "bank">(
+    order?.paymentMethod === "bank" ? "bank" : "cash",
+  );
+  const [bankProvider, setBankProvider] = useState<BankProvider | null>(
+    order?.bankProvider ?? null,
+  );
   const [pinTouched, setPinTouched] = useState(Boolean(order?.location));
   const [location, setLocation] = useState<OrderLocation>(() => {
     if (order) {
@@ -204,6 +264,11 @@ export function OrderForm({ order }: { order?: Order | null }) {
   const [viewingCustomer, setViewingCustomer] = useState(false);
   /** Step two: the items checked out, the payment dialog is open. */
   const [paying, setPaying] = useState<OrderItem[] | null>(null);
+  /** Editing only: pairs taken off the order, each needing a return reason before payment. */
+  const [returning, setReturning] = useState<{
+    items: OrderItem[];
+    rows: ReturnRow[];
+  } | null>(null);
 
   const selectedCustomer = customers.find((c) => c.id === customerId);
   const productBySlug = useMemo(
@@ -219,7 +284,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
         description: [c.phone, c.city].filter(Boolean).join(" · "),
         keywords: `${c.phone} ${c.city} ${c.address}`,
         icon: (
-          <span className="flex size-6 items-center justify-center rounded-full bg-muted text-[10px] font-bold">
+          <span className="flex size-6 items-center justify-center rounded-full border bg-card text-[10px] font-bold">
             {c.name.slice(0, 1)}
           </span>
         ),
@@ -257,6 +322,29 @@ export function OrderForm({ order }: { order?: Order | null }) {
       const next = picked ?? customers.find((c) => c.id === nextId);
       if (next) setLocation(locationForCustomer(next));
     }
+  };
+
+  /**
+   * A new coupon code can bring in (or drop) a coupon discount: re-price lines
+   * still at the automatic price, keeping any price typed by hand.
+   */
+  const changeCoupon = (next: string) => {
+    setCoupon(next);
+    const live = liveDiscounts("orders", undefined, next);
+    setLines((prev) =>
+        prev.map((l) => {
+          const product = productBySlug.get(l.slug);
+          if (!product || l.price !== quoteOf(product, l.size ?? undefined).price) return l;
+          const q = quote(product, l.size ?? undefined, live);
+          return {
+            ...l,
+            price: q.price,
+            discountId: q.discount?.id,
+            discountName: q.discount?.name,
+            listPrice: q.discount ? q.base : undefined,
+          };
+        }),
+      );
   };
 
   const syncFromCustomer = () => {
@@ -334,17 +422,76 @@ export function OrderForm({ order }: { order?: Order | null }) {
       toast.error(a.colors.needColor);
       return;
     }
-    setPaying(items);
+    // Fewer pairs than before: ask why each one comes back before payment.
+    const rows = order ? reducedItems(order.items, items) : [];
+    if (rows.length > 0) {
+      setReturning({ items, rows });
+      return;
+    }
+    if (order) save(items);
+    else setPaying(items);
+  };
+
+  /** Logs the pairs taken off an edited order as completed returns and puts them back in stock. */
+  const saveReturns = (target: Order, returnRows: ReturnRow[]) => {
+    if (returnRows.length === 0) return;
+    for (const row of returnRows) {
+      for (let n = 0; n < row.qty; n++) {
+        const id = newId("ret");
+        returns.create({
+          id,
+          createdAt: new Date().toISOString(),
+          orderId: target.id,
+          type: "return",
+          slug: row.slug,
+          size: row.size,
+          color: row.color,
+          reason: row.reason,
+          status: "completed",
+          refund: row.price,
+          note: "",
+        });
+        logActivity({
+          module: "returns",
+          action: "create",
+          target: `#${target.number} · ${row.name}`,
+          targetId: id,
+        });
+      }
+    }
+    applyStock(
+      returnRows.flatMap((row) => {
+        const product = productBySlug.get(row.slug);
+        return product && product.sizes.includes(row.size)
+          ? [
+              {
+                product,
+                size: row.size,
+                color: row.color?.id,
+                delta: row.qty,
+                reason: "return" as const,
+                note: `#${target.number}`,
+              },
+            ]
+          : [];
+      }),
+    );
   };
 
   /** Step two: the payment is confirmed, save the order. */
-  const save = (items: OrderItem[]) => {
+  const save = (items: OrderItem[], returnRows: ReturnRow[] = []) => {
+    if (paymentMethod === "bank" && !bankProvider) {
+      toast.error(a.sale.needBank);
+      return;
+    }
     const data = {
       customerId,
       items,
       deliveryFee,
       discount,
       note: note.trim(),
+      paymentMethod,
+      bankProvider: paymentMethod === "bank" ? (bankProvider ?? undefined) : undefined,
       location: {
         lat: location.lat,
         lng: location.lng,
@@ -356,6 +503,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
 
     if (order) {
       orders.update(order.id, data);
+      saveReturns(order, returnRows);
       logActivity({
         module: "orders",
         action: "update",
@@ -406,6 +554,95 @@ export function OrderForm({ order }: { order?: Order | null }) {
 
   const cancelHref = order ? viewHref(order.id) : href("/admin/orders/");
 
+  /** Payment method, fees, totals and note: a dialog step for new orders, inline when editing. */
+  const paymentFields = (
+    <>
+      <div className="space-y-2">
+        <div className="text-xs font-medium">{a.sale.paymentMethod}</div>
+        <RadioGroup
+          value={paymentMethod}
+          onValueChange={(v) => setPaymentMethod(v === "bank" ? "bank" : "cash")}
+          className="grid grid-cols-2 gap-2"
+        >
+          {(["cash", "bank"] as const).map((method) => {
+            const Icon = method === "cash" ? Banknote : Landmark;
+            return (
+              <label
+                key={method}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors",
+                  paymentMethod === method
+                    ? "border-primary bg-primary/5 text-foreground"
+                    : "bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                )}
+              >
+                <RadioGroupItem value={method} />
+                <Icon className="size-4 shrink-0" />
+                <span className="truncate">{a.sale.payments[method]}</span>
+              </label>
+            );
+          })}
+        </RadioGroup>
+        {paymentMethod === "bank" && (
+          <RadioGroup
+            value={bankProvider ?? ""}
+            onValueChange={(v) => {
+              const next = BANK_PROVIDERS.find((b) => b === v);
+              if (next) setBankProvider(next);
+            }}
+            aria-label={a.sale.selectBank}
+            className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+          >
+            {BANK_PROVIDERS.map((provider) => (
+              <label
+                key={provider}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors",
+                  bankProvider === provider
+                    ? "border-primary bg-primary/5 text-foreground"
+                    : "bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                )}
+              >
+                <RadioGroupItem value={provider} />
+                <span className="truncate">{BANK_PROVIDER_LABELS[provider]}</span>
+              </label>
+            ))}
+          </RadioGroup>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <NumberInput
+          label={a.orders.deliveryFee}
+          value={deliveryFee}
+          onChange={setDeliveryFee}
+        />
+        <NumberInput
+          label={a.orders.discount}
+          value={discount}
+          onChange={setDiscount}
+        />
+      </div>
+      <div className="space-y-1.5 rounded-lg border bg-card p-3 text-xs">
+        <SummaryRow label={a.orders.subtotal} value={price(subtotal)} />
+        <SummaryRow label={a.orders.deliveryFee} value={price(deliveryFee)} />
+        {discount > 0 && (
+          <SummaryRow
+            label={a.orders.discount}
+            value={`− ${price(discount)}`}
+          />
+        )}
+        <div className="border-t border-border pt-1.5">
+          <SummaryRow label={a.orders.total} value={price(total)} strong />
+        </div>
+      </div>
+      <TextArea
+        label={`${a.common.notes} (${a.common.optional})`}
+        value={note}
+        onChange={setNote}
+      />
+    </>
+  );
+
   return (
     <>
       <form onSubmit={submit} className="space-y-6">
@@ -422,12 +659,26 @@ export function OrderForm({ order }: { order?: Order | null }) {
             subtitle={order ? a.orders.editSubtitle : a.orders.newSubtitle}
             actions={
               <>
+                {order && can("returns", "create") && order.status !== "cancelled" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    nativeButton={false}
+                    render={
+                      <Link
+                        href={`${href("/admin/returns/new/")}?order=${encodeURIComponent(order.id)}`}
+                      />
+                    }
+                  >
+                    <ArrowLeftRight data-icon="inline-start" />
+                    {a.nav.returns}
+                  </Button>
+                )}
                 {order && can("orders", "delete") && (
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => setConfirmDelete(true)}
-                    className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
                   >
                     <Trash2 data-icon="inline-start" />
                     {a.common.delete}
@@ -441,7 +692,9 @@ export function OrderForm({ order }: { order?: Order | null }) {
                 >
                   {a.common.cancel}
                 </Button>
-                <Button type="submit">{a.orders.continueToPayment}</Button>
+                <Button type="submit">
+                  {order ? a.common.save : a.orders.continueToPayment}
+                </Button>
               </>
             }
           />
@@ -454,9 +707,6 @@ export function OrderForm({ order }: { order?: Order | null }) {
               <CardTitle className="text-sm font-semibold">
                 {a.orders.customerAndItems}
               </CardTitle>
-              <CardDescription className="text-xs">
-                {a.orders.customerHint}
-              </CardDescription>
               <CardAction>
                 <Badge variant="secondary" className="tabular-nums">
                   {pairs} {pairs === 1 ? a.common.pair : a.common.pairs}
@@ -465,9 +715,17 @@ export function OrderForm({ order }: { order?: Order | null }) {
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="space-y-1.5">
-                <div className="text-xs font-medium">
-                  {a.orders.customer}
-                  <span className="text-destructive ms-0.5">*</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-medium">
+                    {a.orders.customer}
+                    <span className="text-muted-foreground ms-0.5">*</span>
+                  </div>
+                  {can("orders", "create") && (
+                    <LabelAddButton
+                      label={a.customers.add}
+                      onClick={() => setCustomerQuery("")}
+                    />
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="min-w-0 flex-1">
@@ -501,13 +759,28 @@ export function OrderForm({ order }: { order?: Order | null }) {
                 </div>
               </div>
 
+              <div className="max-w-xs">
+                <CouponCodeInput
+                  channel="orders"
+                  value={coupon}
+                  onChange={changeCoupon}
+                />
+              </div>
+
+              {order && (
+                <div className="space-y-4 rounded-lg border p-4">
+                  <div className="text-sm font-semibold">{a.orders.payment}</div>
+                  {paymentFields}
+                </div>
+              )}
+
               <Separator />
 
               <div className="space-y-3">
                 <div className="flex items-baseline justify-between gap-2">
                   <div className="text-xs font-medium">
                     {a.orders.items}
-                    <span className="text-destructive ms-0.5">*</span>
+                    <span className="text-muted-foreground ms-0.5">*</span>
                   </div>
                   <span className="text-[11px] text-muted-foreground">
                     {a.orders.itemsHint}
@@ -516,7 +789,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
 
                 <div className="overflow-hidden rounded-lg border">
                   <Table className="text-xs">
-                    <TableHeader className="bg-muted/40">
+                    <TableHeader className="bg-card">
                       <TableRow className="hover:bg-transparent">
                         <TableHead className="w-8 px-2 text-center">
                           #
@@ -756,7 +1029,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
                                   )
                                 }
                                 aria-label={a.common.delete}
-                                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                className="text-muted-foreground hover:bg-muted hover:text-foreground"
                               >
                                 <Trash2 />
                               </Button>
@@ -797,6 +1070,67 @@ export function OrderForm({ order }: { order?: Order | null }) {
 
       {/* Dialogs sit outside the form so their own submit never saves the order. */}
       <FormDialog
+        open={returning !== null}
+        onOpenChange={(open) => !open && setReturning(null)}
+        title={a.orders.returnItems}
+        submitLabel={a.common.save}
+        onSubmit={() => {
+          if (!returning) return;
+          const { items, rows } = returning;
+          setReturning(null);
+          save(items, rows);
+        }}
+      >
+        <p className="text-xs text-muted-foreground">{a.orders.returnItemsHint}</p>
+        <ul className="space-y-2.5">
+          {returning?.rows.map((row) => (
+            <li key={row.key} className="space-y-2 rounded-lg border bg-card p-3 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate font-semibold">{row.name}</span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  EU {fmtSize(row.size)}
+                </span>
+                {row.color && (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground">
+                    <ColorDot color={row.color} className="size-2.5" />
+                    {colorName(row.color, locale)}
+                  </span>
+                )}
+                <Badge variant="secondary" className="shrink-0 tabular-nums">
+                  ×{row.qty}
+                </Badge>
+              </div>
+              <Select
+                items={RETURN_REASONS.map((r) => ({ value: r, label: a.returns.reasons[r] }))}
+                value={row.reason}
+                onValueChange={(v) => {
+                  const reason = RETURN_REASONS.find((r) => r === v);
+                  if (!reason) return;
+                  setReturning((prev) =>
+                    prev && {
+                      ...prev,
+                      rows: prev.rows.map((r) => (r.key === row.key ? { ...r, reason } : r)),
+                    },
+                  );
+                }}
+              >
+                <SelectTrigger className="h-9 w-full" aria-label={a.returns.reason}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {RETURN_REASONS.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {a.returns.reasons[r]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </li>
+          ))}
+        </ul>
+      </FormDialog>
+
+      <FormDialog
         open={paying !== null}
         onOpenChange={(open) => !open && setPaying(null)}
         title={a.orders.payment}
@@ -806,36 +1140,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
         }}
       >
         <p className="text-xs text-muted-foreground">{a.orders.paymentHint}</p>
-        <div className="grid grid-cols-2 gap-3">
-          <NumberInput
-            label={a.orders.deliveryFee}
-            value={deliveryFee}
-            onChange={setDeliveryFee}
-          />
-          <NumberInput
-            label={a.orders.discount}
-            value={discount}
-            onChange={setDiscount}
-          />
-        </div>
-        <div className="space-y-1.5 rounded-lg bg-muted/60 p-3 text-xs">
-          <SummaryRow label={a.orders.subtotal} value={price(subtotal)} />
-          <SummaryRow label={a.orders.deliveryFee} value={price(deliveryFee)} />
-          {discount > 0 && (
-            <SummaryRow
-              label={a.orders.discount}
-              value={`− ${price(discount)}`}
-            />
-          )}
-          <div className="border-t border-border pt-1.5">
-            <SummaryRow label={a.orders.total} value={price(total)} strong />
-          </div>
-        </div>
-        <TextArea
-          label={`${a.common.notes} (${a.common.optional})`}
-          value={note}
-          onChange={setNote}
-        />
+        {paymentFields}
       </FormDialog>
 
       {selectedCustomer && (

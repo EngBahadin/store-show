@@ -36,13 +36,12 @@ type Mode = "light" | "dark";
  * in SVG attributes); the chart chrome reads the page's CSS variables instead.
  */
 const COLORS = {
-  light: { ink: "#3F3F46", accent: "#E01B24", muted: "#8A8A8A", grid: "#E7E7E7", baseline: "#C2C2C2" },
-  // A step down from white, so gray bars don't outshout the red accent on black.
-  dark: { ink: "#A1A1AA", accent: "#E01B24", muted: "#737373", grid: "#2E2E2E", baseline: "#474747" },
+  light: { ink: "#3F3F46", accent: "#0A0A0A", muted: "#8A8A8A", grid: "#E7E7E7", baseline: "#C2C2C2" },
+  dark: { ink: "#A1A1AA", accent: "#FAFAFA", muted: "#737373", grid: "#2E2E2E", baseline: "#474747" },
 } as const;
 
 /** Status colours of the store-health gauge; never reused for a series. */
-const STATUS = { good: "var(--success)", fair: "#F59E0B", poor: "var(--destructive)" } as const;
+const STATUS = { good: "var(--success)", fair: "#F59E0B", poor: "#71717A" } as const;
 export type HealthTone = keyof typeof STATUS;
 
 const themes = new Map<string, Theme>();

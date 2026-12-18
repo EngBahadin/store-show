@@ -9,19 +9,20 @@ import {
 
 import { locationForCustomer, locationForStore } from "./locations";
 
-import type {
-  ActivityEntry,
-  Channel,
-  Customer,
-  Order,
-  OrderStatus,
-  PaymentMethod,
-  ReturnRequest,
-  Role,
-  Sale,
-  SaleItem,
-  SaleStatus,
-  Staff,
+import {
+  BANK_PROVIDERS,
+  type ActivityEntry,
+  type Channel,
+  type Customer,
+  type Order,
+  type OrderStatus,
+  type PaymentMethod,
+  type ReturnRequest,
+  type Role,
+  type Sale,
+  type SaleItem,
+  type SaleStatus,
+  type Staff,
 } from "./types";
 
 /**
@@ -255,13 +256,14 @@ export const seedStaff: Staff[] = [
   joinedAt: new Date(SEED_END - (400 - i * 70) * DAY).toISOString(),
 }));
 
-const paymentMethods: PaymentMethod[] = ["cash", "cash", "cash", "card", "transfer"];
+const paymentMethods: PaymentMethod[] = ["cash", "cash", "cash", "bank", "bank"];
 
 const rawSales: Sale[] = Array.from({ length: 14 }, (_, i) => {
   const daysAgo = Math.floor((13 - i) * 1.4);
   const cashier = seedStaff[i % seedStaff.length];
   const customer = i % 3 === 0 ? pick(seedCustomers) : null;
   const lineCount = i % 4 === 0 ? 2 : 1;
+  const paymentMethod = pick(paymentMethods);
 
   const items: SaleItem[] = Array.from({ length: lineCount }, () => {
     const product = pick(sellable);
@@ -289,7 +291,8 @@ const rawSales: Sale[] = Array.from({ length: 14 }, (_, i) => {
     customerId: customer?.id,
     customerName: customer?.name ?? "",
     customerPhone: customer?.phone ?? "",
-    paymentMethod: pick(paymentMethods),
+    paymentMethod,
+    ...(paymentMethod === "bank" ? { bankProvider: pick(BANK_PROVIDERS) } : {}),
     items,
     discount: i % 5 === 0 ? 5000 : 0,
     status: (i === 2 ? "voided" : "completed") as SaleStatus,

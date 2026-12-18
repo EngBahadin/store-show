@@ -1,9 +1,12 @@
 "use client";
 
 import {
+  Ellipsis,
   FilterX,
   Lock,
+  Minus,
   Pencil,
+  Plus,
   Search,
   SearchX,
   Trash2,
@@ -12,7 +15,15 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import {
+  Children,
+  Fragment,
+  isValidElement,
+  useEffect,
+  useId,
+  useState,
+  type ReactNode,
+} from "react";
 
 import {
   AlertDialog,
@@ -66,12 +77,18 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch as SwitchControl } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -98,7 +115,7 @@ export function PageHeader({
   subtitle,
   actions,
 }: {
-  title: string;
+  title: ReactNode;
   subtitle?: string;
   actions?: ReactNode;
 }) {
@@ -169,11 +186,7 @@ export function StatCard({
   const card = (
     <Card
       size="sm"
-      className={cn(
-        "h-full",
-        href &&
-          "transition-colors hover:bg-muted/50 group-focus-visible/stat:ring-2 group-focus-visible/stat:ring-ring",
-      )}
+      className={cn("h-full", href && "transition-colors hover:bg-muted/50")}
     >
       <CardHeader>
         <CardDescription className="text-xs">{label}</CardDescription>
@@ -187,7 +200,7 @@ export function StatCard({
               className={cn(
                 "tabular-nums",
                 trend > 0 && "border-success/40 text-success",
-                trend < 0 && "border-destructive/40 text-destructive",
+                trend < 0 && "border-foreground/25 text-muted-foreground",
               )}
             >
               {trend > 0 ? <TrendingUp /> : trend < 0 ? <TrendingDown /> : null}
@@ -214,18 +227,20 @@ export function StatCard({
 
 /* --------------------------------------------------------------- actions */
 
+type IconActionProps = {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+  destructive?: boolean;
+};
+
 /** Icon button with a tooltip; the label doubles as the accessible name. */
 export function IconAction({
   label,
   onClick,
   children,
   destructive,
-}: {
-  label: string;
-  onClick: () => void;
-  children: ReactNode;
-  destructive?: boolean;
-}) {
+}: IconActionProps) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -237,7 +252,7 @@ export function IconAction({
             onClick={onClick}
             className={cn(
               "text-muted-foreground",
-              destructive && "hover:bg-destructive/10 hover:text-destructive",
+              destructive && "hover:bg-muted hover:text-foreground",
             )}
           />
         }
@@ -247,6 +262,42 @@ export function IconAction({
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
+}
+
+const MAX_INLINE_ROW_ACTIONS = 3;
+
+type RowActionEntry =
+  | ({ kind: "action"; key: string } & IconActionProps)
+  | { kind: "node"; key: string; node: ReactNode };
+
+function collectRowActions(
+  children: ReactNode,
+  out: RowActionEntry[] = [],
+  prefix = "c",
+): RowActionEntry[] {
+  Children.forEach(children, (child, index) => {
+    if (child == null || typeof child === "boolean") return;
+    const key = `${prefix}-${isValidElement(child) && child.key != null ? String(child.key) : index}`;
+    if (isValidElement(child)) {
+      if (child.type === Fragment) {
+        const { children: fragChildren } = child.props as {
+          children?: ReactNode;
+        };
+        collectRowActions(fragChildren, out, key);
+        return;
+      }
+      if (child.type === IconAction) {
+        out.push({
+          kind: "action",
+          key,
+          ...(child.props as IconActionProps),
+        });
+        return;
+      }
+    }
+    out.push({ kind: "node", key, node: child });
+  });
+  return out;
 }
 
 export function RowActions({
@@ -259,22 +310,113 @@ export function RowActions({
   children?: ReactNode;
 }) {
   const { a } = useAdminI18n();
+  const [open, setOpen] = useState(false);
+
+  const entries = collectRowActions(children);
+  if (onEdit) {
+    entries.push({
+      kind: "action",
+      key: "__edit",
+      label: a.common.edit,
+      onClick: onEdit,
+      children: <Pencil />,
+    });
+  }
+  if (onDelete) {
+    entries.push({
+      kind: "action",
+      key: "__delete",
+      label: a.common.delete,
+      onClick: onDelete,
+      children: <Trash2 />,
+      destructive: true,
+    });
+  }
+
+  if (entries.length === 0) return null;
+
+  if (entries.length > MAX_INLINE_ROW_ACTIONS) {
+    return (
+      // Rows are clickable (open the editor); keep the trigger and popup from also doing that.
+      <div
+        className="flex items-center justify-end"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={a.common.actions}
+                className="text-muted-foreground data-popup-open:bg-muted data-popup-open:text-foreground"
+              />
+            }
+          >
+            <Ellipsis />
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            className="w-auto min-w-40 gap-0.5 p-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {entries.map((entry, idx) => {
+              if (entry.kind === "node") {
+                return <Fragment key={entry.key}>{entry.node}</Fragment>;
+              }
+              const prev = idx > 0 ? entries[idx - 1] : undefined;
+              const showSeparator =
+                Boolean(entry.destructive) &&
+                prev?.kind === "action" &&
+                !prev.destructive;
+              return (
+                <Fragment key={entry.key}>
+                  {showSeparator && <Separator className="my-0.5" />}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setOpen(false);
+                      entry.onClick();
+                    }}
+                    className={cn(
+                      "w-full justify-start gap-2 px-2 font-normal",
+                      entry.destructive
+                        ? "text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20 [&_svg]:text-destructive"
+                        : "[&_svg]:text-muted-foreground hover:[&_svg]:text-foreground",
+                    )}
+                  >
+                    {entry.children}
+                    <span>{entry.label}</span>
+                  </Button>
+                </Fragment>
+              );
+            })}
+          </PopoverContent>
+        </Popover>
+      </div>
+    );
+  }
+
   return (
     // Rows are clickable (open the editor); keep these buttons from also doing that.
     <div
       className="flex items-center justify-end gap-0.5"
       onClick={(e) => e.stopPropagation()}
     >
-      {children}
-      {onEdit && (
-        <IconAction label={a.common.edit} onClick={onEdit}>
-          <Pencil />
-        </IconAction>
-      )}
-      {onDelete && (
-        <IconAction label={a.common.delete} onClick={onDelete} destructive>
-          <Trash2 />
-        </IconAction>
+      {entries.map((entry) =>
+        entry.kind === "node" ? (
+          <Fragment key={entry.key}>{entry.node}</Fragment>
+        ) : (
+          <IconAction
+            key={entry.key}
+            label={entry.label}
+            onClick={entry.onClick}
+            destructive={entry.destructive}
+          >
+            {entry.children}
+          </IconAction>
+        ),
       )}
     </div>
   );
@@ -286,8 +428,7 @@ export function RowActions({
  * Background of the admin search boxes: white on the page, and the page's
  * off-white once inside a white box (card, dialog, sheet) so it still stands out.
  */
-export const FIELD_SURFACE =
-  "bg-card in-data-[slot=card]:bg-background in-data-[slot=dialog-content]:bg-background in-data-[slot=alert-dialog-content]:bg-background in-data-[slot=sheet-content]:bg-background";
+export const FIELD_SURFACE = "bg-card";
 
 /**
  * The one search box of the admin: a search icon, the field, and a clear
@@ -543,7 +684,7 @@ export function BulkBar({
   const { a } = useAdminI18n();
   if (count === 0) return null;
   return (
-    <div className="flex items-center justify-between gap-3 px-4 py-2 border-b bg-muted/50">
+    <div className="flex items-center justify-between gap-3 px-4 py-2 border-b bg-card">
       <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
         <Badge variant="secondary" className="tabular-nums">
           {count}
@@ -570,8 +711,8 @@ const toneStyles: Record<Tone, string> = {
   success: "border-success/40 bg-success/10 text-success",
   warning:
     "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  danger: "border-destructive/40 bg-destructive/10 text-destructive",
-  info: "border-foreground/20 bg-secondary text-foreground",
+  danger: "border-foreground/25 bg-card text-foreground",
+  info: "border-foreground/20 bg-card text-foreground",
 };
 
 /** Status chip: a tinted word, never colour alone. */
@@ -598,9 +739,35 @@ export function StatusBadge({
 
 function RequiredMark() {
   return (
-    <span className="text-destructive" aria-hidden>
+    <span className="text-muted-foreground" aria-hidden>
       *
     </span>
+  );
+}
+
+/**
+ * The small "+ Add …" button that sits at the end of a field's label row,
+ * for inputs that can create the thing they pick (color, category, brand,
+ * customer…). Keeps the input itself full width.
+ */
+export function LabelAddButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      onClick={onClick}
+      className="-my-1 shrink-0 text-primary hover:text-primary"
+    >
+      <Plus data-icon="inline-start" />
+      {label}
+    </Button>
   );
 }
 
@@ -610,19 +777,32 @@ export function Field({
   hint,
   children,
   htmlFor,
+  action,
 }: {
   label: string;
   required?: boolean;
   hint?: ReactNode;
   children: ReactNode;
   htmlFor?: string;
+  /** Shown at the end of the label row, e.g. a {@link LabelAddButton}. */
+  action?: ReactNode;
 }) {
+  const labelEl = (
+    <FieldLabel htmlFor={htmlFor} className="gap-0.5">
+      {label}
+      {required && <RequiredMark />}
+    </FieldLabel>
+  );
   return (
     <FieldRoot className="gap-1.5">
-      <FieldLabel htmlFor={htmlFor} className="gap-0.5">
-        {label}
-        {required && <RequiredMark />}
-      </FieldLabel>
+      {action ? (
+        <div className="flex items-center justify-between gap-2">
+          {labelEl}
+          {action}
+        </div>
+      ) : (
+        labelEl
+      )}
       {children}
       {hint && <FieldDescription className="text-xs">{hint}</FieldDescription>}
     </FieldRoot>
@@ -711,6 +891,75 @@ export function NumberInput({
           </InputGroupAddon>
         )}
       </InputGroup>
+    </Field>
+  );
+}
+
+/**
+ * − [n] + quantity box. Clamps to min..max; typing is allowed too.
+ */
+export function QuantityStepper({
+  label,
+  value,
+  onChange,
+  min = 1,
+  max,
+  hint,
+  disabled,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min?: number;
+  max?: number;
+  hint?: ReactNode;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const clamp = (n: number) =>
+    Math.max(min, max === undefined ? n : Math.min(max, n));
+  return (
+    <Field label={label} hint={hint} htmlFor={id}>
+      <div className="flex items-center gap-3 rounded-lg  bg-card ">
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            disabled={disabled || value <= min}
+            onClick={() => onChange(clamp(value - 1))}
+            aria-label="−"
+            className="size-8 bg-background"
+          >
+            <Minus className="size-3.5" />
+          </Button>
+          <Input
+            id={id}
+            type="text"
+            inputMode="numeric"
+            dir="ltr"
+            disabled={disabled || (max !== undefined && max <= min)}
+            value={String(value)}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => {
+              const digits = toLatinDigits(e.target.value).replace(/\D/g, "");
+              onChange(clamp(digits ? parseInt(digits, 10) : min));
+            }}
+            className="h-8 w-14 bg-background px-1 text-center text-sm font-bold tabular-nums"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            disabled={disabled || (max !== undefined && value >= max)}
+            onClick={() => onChange(clamp(value + 1))}
+            aria-label="+"
+            className="size-8 bg-background"
+          >
+            <Plus className="size-3.5" />
+          </Button>
+        </div>
+      </div>
     </Field>
   );
 }
@@ -855,6 +1104,7 @@ export function FormDialog({
   onDelete,
   submitLabel,
   wide,
+  className,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -865,6 +1115,8 @@ export function FormDialog({
   onDelete?: () => void;
   submitLabel?: string;
   wide?: boolean;
+  /** Extra classes for the dialog box, e.g. a custom width. */
+  className?: string;
 }) {
   const { a } = useAdminI18n();
   return (
@@ -873,6 +1125,7 @@ export function FormDialog({
         className={cn(
           "w-full max-w-[calc(100%-1.5rem)] p-0 gap-0 overflow-hidden max-h-[92vh] flex flex-col",
           wide ? "sm:max-w-2xl" : "sm:max-w-lg",
+          className,
         )}
       >
         <DialogHeader className="p-4 pe-12 border-b">
@@ -891,7 +1144,7 @@ export function FormDialog({
           <DialogFooter className="mx-0 mb-0 rounded-none">
             {onDelete && (
               <Button
-                variant="destructive"
+                variant="outline"
                 onClick={onDelete}
                 className="sm:me-auto"
               >
@@ -939,8 +1192,8 @@ export function ConfirmDialog({
           <AlertDialogMedia
             className={
               destructive
-                ? "bg-destructive/10 text-destructive"
-                : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                ? "border bg-card text-foreground"
+                : "border border-amber-500/40 bg-card text-amber-600 dark:text-amber-400"
             }
           >
             {icon ?? <Trash2 />}
@@ -953,12 +1206,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>{a.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
-            variant={destructive ? "destructive" : "default"}
-            className={
-              destructive
-                ? "bg-destructive text-white hover:bg-destructive/90"
-                : undefined
-            }
+            variant="default"
             onClick={() => {
               onConfirm();
               onOpenChange(false);

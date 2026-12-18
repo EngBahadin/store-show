@@ -84,7 +84,7 @@ export function SizeStockEditor({
     rows.length === 0 ? (
       <p className="text-center text-xs text-muted-foreground">{a.products.pickSizesHint}</p>
     ) : hideSummary ? null : (
-      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2">
         <span className="me-auto text-xs font-semibold tabular-nums">
           {rows.length} {a.products.sizes} · {formatNumber(grandTotal)} {a.common.pairs}
         </span>
@@ -116,7 +116,7 @@ export function SizeStockEditor({
                 type="button"
                 onClick={() => addSize(size)}
                 aria-label={`${a.common.add} EU ${fmtSize(size)}`}
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-dashed bg-muted/20 px-2 text-xs font-bold tabular-nums text-muted-foreground transition-colors hover:border-foreground/40 hover:bg-muted/50 hover:text-foreground"
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-dashed bg-card px-2 text-xs font-bold tabular-nums text-muted-foreground transition-colors hover:border-foreground/40 hover:bg-muted/50 hover:text-foreground"
               >
                 <Plus className="size-3 opacity-60" />
                 {fmtSize(size)}
@@ -139,7 +139,7 @@ export function SizeStockEditor({
                   key={row.size}
                   className={cn(
                     "space-y-1.5 rounded-lg border p-2",
-                    empty ? "border-amber-500/50 bg-amber-500/5" : "border-primary/40 bg-primary/5",
+                    empty ? "border-amber-500/50 bg-card" : "border-primary/40 bg-card",
                   )}
                 >
                   <div className="flex items-center gap-2 ps-1">
@@ -152,7 +152,7 @@ export function SizeStockEditor({
                       onClick={() => removeSize(row.size)}
                       aria-label={`${a.stock.removeSize} ${label}`}
                       title={a.stock.removeSize}
-                      className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                       <X className="size-3.5" />
                     </button>
@@ -197,7 +197,7 @@ export function SizeStockEditor({
                 type="button"
                 onClick={() => addSize(size)}
                 aria-label={`${a.common.add} ${label}`}
-                className="group flex h-[4.75rem] cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed bg-muted/20 text-muted-foreground transition-colors hover:border-foreground/40 hover:bg-muted/50 hover:text-foreground"
+                className="group flex h-[4.75rem] cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed bg-card text-muted-foreground transition-colors hover:border-foreground/40 hover:bg-muted/50 hover:text-foreground"
               >
                 <span className="text-sm font-bold tabular-nums">{fmtSize(size)}</span>
                 <Plus className="size-3.5 opacity-60 group-hover:opacity-100" />
@@ -211,7 +211,7 @@ export function SizeStockEditor({
               key={size}
               className={cn(
                 "flex h-[4.75rem] flex-col justify-between rounded-lg border p-1.5",
-                empty ? "border-amber-500/50 bg-amber-500/5" : "border-primary/40 bg-primary/5",
+                empty ? "border-amber-500/50 bg-card" : "border-primary/40 bg-card",
               )}
             >
               <div className="flex items-center justify-between ps-1">
@@ -221,7 +221,7 @@ export function SizeStockEditor({
                   onClick={() => removeSize(size)}
                   aria-label={`${a.stock.removeSize} ${label}`}
                   title={a.stock.removeSize}
-                  className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -247,12 +247,13 @@ export function SizeStockEditor({
  * Adds an EU size that isn't in the standard list (a half size like 42.5, or
  * something outside 35–48): a button that turns into a small size input.
  */
-function AddSizeControl({
+export function AddSizeControl({
   variant,
   taken,
   onAdd,
 }: {
-  variant: "tile" | "chip";
+  /** tile: tall grid tile · row: grid tile one input high · chip: inline. */
+  variant: "tile" | "row" | "chip";
   taken: number[];
   onAdd: (size: number) => void;
 }) {
@@ -291,7 +292,9 @@ function AddSizeControl({
           "cursor-pointer border border-dashed border-primary/40 text-primary transition-colors hover:border-primary hover:bg-primary/5",
           variant === "tile"
             ? "flex h-[4.75rem] flex-col items-center justify-center gap-1 rounded-lg text-xs font-semibold"
-            : "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold",
+            : variant === "row"
+              ? "flex min-h-11 items-center justify-center gap-1 rounded-lg text-xs font-semibold"
+              : "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold",
         )}
       >
         <Plus className={variant === "tile" ? "size-4" : "size-3"} />
@@ -303,8 +306,12 @@ function AddSizeControl({
   return (
     <div
       className={cn(
-        "flex items-center gap-1 rounded-lg border border-primary/40 bg-primary/5 p-1.5",
-        variant === "tile" ? "h-[4.75rem] flex-col justify-center" : "h-7 rounded-md p-0.5",
+        "flex items-center gap-1 rounded-lg border border-primary/40 bg-card p-1.5",
+        variant === "tile"
+          ? "h-[4.75rem] flex-col justify-center"
+          : variant === "row"
+            ? "min-h-11"
+            : "h-7 rounded-md p-0.5",
       )}
     >
       <label htmlFor={inputId} className="sr-only">
@@ -326,7 +333,7 @@ function AddSizeControl({
           if (e.key === "Escape") close();
         }}
         placeholder={a.products.sizePlaceholder}
-        className={cn("bg-background text-center tabular-nums", variant === "tile" ? "h-7 w-full text-xs" : "h-6 w-20 text-xs")}
+        className={cn("bg-background text-center tabular-nums", variant === "chip" ? "h-6 w-20 text-xs" : "h-7 w-full min-w-0 text-xs")}
       />
       <div className="flex items-center gap-1">
         <button
@@ -388,7 +395,7 @@ export function PairStepper({
           onChange(max != null ? Math.min(max, next) : next);
         }}
         onFocus={(e) => e.target.select()}
-        className="h-full w-10 min-w-0 flex-1 border-x bg-transparent text-center text-xs font-bold tabular-nums outline-none focus-visible:bg-muted/50"
+        className="h-full w-10 min-w-0 flex-1 border-x bg-transparent text-center text-xs font-bold tabular-nums outline-none"
       />
       <button
         type="button"

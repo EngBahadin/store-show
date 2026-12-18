@@ -1,13 +1,26 @@
 "use client";
 
-import { ArrowLeft, ArrowLeftRight, Ban, Info, Lock, RotateCcw, Undo2, UserRound, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Ban,
+  Banknote,
+  Check,
+  ChevronDown,
+  Info,
+  Landmark,
+  RotateCcw,
+  Undo2,
+  UserRound,
+  X,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { ColorDot, ColorTag } from "@/components/admin/color-picker";
+import { ColorTag } from "@/components/admin/color-picker";
 import { ComboboxField, type ComboOption } from "@/components/admin/combobox";
 import { ExchangeLines, ExchangePair, PriceDiffRow } from "@/components/admin/exchange-pair";
 import {
@@ -16,6 +29,7 @@ import {
   Field,
   FormDialog,
   NumberInput,
+  QuantityStepper,
   PageHeader,
   StatusBadge,
   TextArea,
@@ -24,13 +38,14 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
-import { productImage, type Product } from "@/data/products";
+import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from "@/components/ui/popover";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { productImage } from "@/data/products";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
-import { saleLineFor } from "@/lib/admin/pos-cart";
 import {
   logActivity,
   useCustomers,
+  useReturns,
   useSales,
   useSession,
   useStock,
@@ -38,21 +53,23 @@ import {
 } from "@/lib/admin/stores";
 import { saleStatusTone } from "@/lib/admin/tones";
 import {
+  BANK_PROVIDERS,
+  BANK_PROVIDER_LABELS,
   newId,
   saleCatalogSubtotal,
   saleSubtotal,
   saleTotal,
+  type BankProvider,
   type PaymentMethod,
+  type ReturnReason,
   type Sale,
   type SaleAdjustment,
   type SaleItem,
 } from "@/lib/admin/types";
-import { colorName, colorsOf } from "@/lib/colors";
-import { toLatinDigits } from "@/lib/format";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
 
-const PAYMENT_METHODS: PaymentMethod[] = ["cash", "card", "transfer"];
+const RETURN_REASONS: ReturnReason[] = ["size", "defect", "changed-mind", "wrong-item", "other"];
 
 /** One variant of a product: the unit stock is counted in. */
 const variantKey = (item: { slug: string; size: number; color?: { id: string } }) =>
@@ -103,13 +120,12 @@ export function useVoidSale() {
 }
 
 type CustomerPick = { id?: string; name: string; phone?: string };
-type Pending = { mode: "return" | "exchange"; index: number };
 
 /**
- * Edits a recorded sale on its own page. Quantities are fixed: taking an item
- * off the sale is a return (its pairs go back on the shelf), an item can be
- * exchanged for another size or color of the same product, and the whole sale
- * can be voided. Customer, payment, prices, discount and note stay editable.
+ * Edits a recorded sale on its own page. Quantities and unit prices are fixed:
+ * taking an item off the sale opens a return popup (quantity + reason) so its
+ * pairs go back on the shelf, and the whole sale can be voided. Customer,
+ * payment, discount and note stay editable.
  */
 export function SaleEditForm({ sale }: { sale: Sale }) {
   const router = useRouter();
@@ -117,34 +133,31 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
   const historyHref = useSaleHistoryHref();
   const { me } = useSession();
   const sales = useSales();
+  const returns = useReturns();
   const { items: customers } = useCustomers();
   const { products } = useSeller();
-  const { qtyOf, applyStock } = useStock();
+  const { applyStock } = useStock();
   const voidSale = useVoidSale();
 
   const [customer, setCustomer] = useState<CustomerPick | null>(
     sale.customerName ? { id: sale.customerId, name: sale.customerName, phone: sale.customerPhone } : null,
   );
   const [payment, setPayment] = useState<PaymentMethod>(sale.paymentMethod);
+  const [bankProvider, setBankProvider] = useState<BankProvider>(sale.bankProvider ?? "fib");
+  const [bankPopoverOpen, setBankPopoverOpen] = useState(false);
+  const bankCardRef = useRef<HTMLDivElement>(null);
   const [items, setItems] = useState<SaleItem[]>(sale.items);
   const [discount, setDiscount] = useState(sale.discount);
   const [note, setNote] = useState(sale.note);
-  /** Returns and exchanges made on this page, not saved yet. */
+  /** Returns made on this page, not saved yet. */
   const [pending, setPending] = useState<SaleAdjustment[]>([]);
-  const [acting, setActing] = useState<Pending | null>(null);
+  const [returningIndex, setReturningIndex] = useState<number | null>(null);
   const [confirmVoid, setConfirmVoid] = useState(false);
 
   const isCompleted = sale.status === "completed";
   const currency = locale === "en" ? "IQD" : "د.ع";
   const productBySlug = useMemo(() => new Map(products.map((p) => [p.slug, p])), [products]);
   const before = useMemo(() => qtyByVariant(sale.items), [sale.items]);
-  const now = useMemo(() => qtyByVariant(items), [items]);
-
-  /** Pairs of a variant free to hand out: on the shelf, plus what this page has taken back but not saved. */
-  const available = (product: Product, size: number, colorId?: string) => {
-    const key = `${product.slug}|${size}|${colorId ?? ""}`;
-    return qtyOf(product, size, colorId) + (before.get(key) ?? 0) - (now.get(key) ?? 0);
-  };
 
   const customerOptions = useMemo<ComboOption[]>(
     () =>
@@ -157,23 +170,6 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
     [customers],
   );
 
-  const setPrice = (index: number, unitPrice: number) =>
-    setItems((prev) => prev.map((x, i) => (i === index ? { ...x, unitPrice } : x)));
-
-  const record = (type: SaleAdjustment["type"], item: SaleItem, newItem?: SaleItem) =>
-    setPending((prev) => [
-      ...prev,
-      {
-        id: newId("sadj"),
-        type,
-        createdAt: new Date().toISOString(),
-        staffName: me?.name ?? "Admin",
-        item,
-        newItem,
-        refund: type === "return" ? item.unitPrice * item.qty : 0,
-      },
-    ]);
-
   /** Takes `pairs` off line `index`: the whole line, or part of it. */
   const takeOff = (list: SaleItem[], index: number, pairs: number) => {
     const line = list[index];
@@ -182,29 +178,24 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
       : list.map((x, i) => (i === index ? { ...x, qty: x.qty - pairs } : x));
   };
 
-  const doReturn = (index: number, pairs: number) => {
+  const doReturn = (index: number, pairs: number, reason: ReturnReason) => {
     const line = items[index];
-    const remaining = items.reduce((sum, x) => sum + x.qty, 0) - pairs;
-    if (remaining <= 0) return void toast.error(a.sale.lastItemReturn);
+    if (!line) return;
+    const returnedItem: SaleItem = { ...line, qty: pairs };
     setItems(takeOff(items, index, pairs));
-    record("return", { ...line, qty: pairs });
+    setPending((prev) => [
+      ...prev,
+      {
+        id: newId("sadj"),
+        type: "return",
+        createdAt: new Date().toISOString(),
+        staffName: me?.name ?? "Admin",
+        item: returnedItem,
+        refund: returnedItem.unitPrice * pairs,
+        reason,
+      },
+    ]);
     toast.success(a.sale.returnedPending);
-  };
-
-  const doExchange = (index: number, pairs: number, size: number, colorId?: string, slug?: string) => {
-    const line = items[index];
-    const product = productBySlug.get(slug ?? line.slug);
-    if (!product) return;
-    const same = product.slug === line.slug;
-    const color = colorsOf(product).find((c) => c.id === colorId) ?? (same ? line.color : undefined);
-    // Same product: swapped at the price paid. Another product: at today's register price.
-    const out: SaleItem = same ? { ...line, size, color, qty: pairs } : saleLineFor(product, size, pairs, color);
-    const next = takeOff(items, index, pairs);
-    // The replacement sits where the old line was.
-    const at = line.qty <= pairs ? index : index + 1;
-    setItems([...next.slice(0, at), out, ...next.slice(at)]);
-    record("exchange", { ...line, qty: pairs }, out);
-    toast.success(a.sale.exchangedPending);
   };
 
   const resetChanges = () => {
@@ -215,59 +206,90 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
   const catalogSubtotal = saleCatalogSubtotal({ items });
   const subtotal = saleSubtotal({ items });
   const priceDiff = subtotal - catalogSubtotal;
-  const total = Math.max(0, subtotal - discount);
+  const total = items.length === 0 ? 0 : Math.max(0, subtotal - discount);
   const originalTotal = saleTotal(sale);
   const balance = originalTotal - total; // > 0: refund the customer; < 0: collect
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (items.length === 0) return void toast.error(a.sale.lastItemReturn);
     const after = qtyByVariant(items);
+    const allReturned = items.length === 0;
 
-    // Every variant whose pairs changed moves by the difference: returns put
-    // pairs back, the out-going side of an exchange takes them.
+    // Every variant whose pairs decreased puts those returned pairs back on the shelf.
     const changes: StockChange[] = [];
     if (isCompleted) {
       for (const key of new Set([...before.keys(), ...after.keys()])) {
         const delta = (before.get(key) ?? 0) - (after.get(key) ?? 0);
-        if (delta === 0) continue;
+        if (delta <= 0) continue;
         const item = (items.find((x) => variantKey(x) === key) ?? sale.items.find((x) => variantKey(x) === key))!;
         const product = productBySlug.get(item.slug);
         if (!product) continue; // A deleted product has no shelf to go back to.
-        if (delta < 0 && qtyOf(product, item.size, item.color?.id) < -delta) {
-          return void toast.error(`${a.sale.outOfStockError}: ${item.name} (EU ${fmtSize(item.size)})`);
-        }
+        const matchingReasons = [
+          ...new Set(
+            pending
+              .filter((adj) => variantKey(adj.item) === key && adj.reason)
+              .map((adj) => a.returns.reasons[adj.reason!]),
+          ),
+        ];
+        const reasonSuffix = matchingReasons.length > 0 ? ` · ${matchingReasons.join(", ")}` : "";
         changes.push({
           product,
           size: item.size,
           color: item.color?.id,
           delta,
-          reason: delta > 0 ? "return" : "sale",
-          note: `${delta > 0 ? a.sale.returnItem : a.sale.exchangeItem} #S-${sale.number}`,
+          reason: "return",
+          note: `${a.sale.returnItem} #S-${sale.number}${reasonSuffix}`,
         });
       }
     }
 
     const next: Sale = {
       ...sale,
+      status: allReturned ? "voided" : sale.status,
       customerId: customer?.id,
       customerName: customer?.name ?? "",
       customerPhone: customer?.phone,
       paymentMethod: payment,
-      items,
+      bankProvider: payment === "bank" ? bankProvider : undefined,
+      items: allReturned ? sale.items : items,
       discount,
       note: note.trim(),
       adjustments: [...(sale.adjustments ?? []), ...pending],
     };
     sales.update(sale.id, next);
     if (changes.length > 0) applyStock(changes);
-    logActivity({ module: "sale", action: "update", target: `#S-${sale.number}`, targetId: sale.id });
+    logActivity({
+      module: "sale",
+      action: allReturned && isCompleted ? "void" : "update",
+      target: `#S-${sale.number}`,
+      targetId: sale.id,
+    });
+    // Each return also goes on the Returns page, under the same id as its adjustment.
+    for (const adj of pending) {
+      if (adj.type !== "return") continue;
+      returns.create({
+        id: adj.id,
+        orderId: "",
+        saleId: sale.id,
+        type: "return",
+        slug: adj.item.slug,
+        size: adj.item.size,
+        color: adj.item.color,
+        qty: adj.item.qty,
+        reason: adj.reason ?? "other",
+        status: "completed",
+        refund: adj.refund,
+        note: "",
+        createdAt: adj.createdAt,
+      });
+    }
     for (const adj of pending) {
       const label = adj.type === "return" ? a.sale.returned : a.sale.exchanged;
+      const reasonText = adj.reason ? ` (${a.returns.reasons[adj.reason]})` : "";
       logActivity({
         module: "sale",
         action: "update",
-        target: `#S-${sale.number} · ${label}: ${adj.item.name} ×${adj.item.qty}`,
+        target: `#S-${sale.number} · ${label}: ${adj.item.name} ×${adj.item.qty}${reasonText}`,
         targetId: sale.id,
       });
     }
@@ -275,7 +297,7 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
     router.push(historyHref);
   };
 
-  const actingLine = acting ? items[acting.index] : undefined;
+  const returningLine = returningIndex !== null ? items[returningIndex] : undefined;
 
   return (
     <>
@@ -298,7 +320,6 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
                     type="button"
                     variant="outline"
                     onClick={() => setConfirmVoid(true)}
-                    className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                   >
                     <Ban data-icon="inline-start" />
                     {a.sale.voidAll}
@@ -315,7 +336,7 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
 
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
-            {/* Items: fixed quantities; return or exchange each line. */}
+            {/* Items: fixed quantities & prices; return any line with quantity and reason. */}
             <Card>
               <CardHeader className="border-b pb-4">
                 <CardTitle className="flex items-center gap-2 text-sm font-semibold">
@@ -335,117 +356,82 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
                 )}
               </CardHeader>
               <CardContent className="p-0">
-                <ul className="divide-y">
-                  {items.map((item, index) => {
-                    const modified = item.unitPrice !== item.catalogPrice;
-                    const product = productBySlug.get(item.slug);
-                    return (
-                      <li
-                        key={`${variantKey(item)}-${index}`}
-                        className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap"
-                      >
-                        <div className="relative size-14 shrink-0 overflow-hidden rounded-lg border bg-muted">
-                          <Image
-                            src={productImage({ slug: item.slug, image: item.image })}
-                            alt=""
-                            fill
-                            sizes="56px"
-                            className="object-contain p-1"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="truncate text-sm font-semibold">{item.name}</div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                            <span className="font-mono text-muted-foreground" dir="ltr">
-                              {item.code}
-                            </span>
-                            {item.color && (
-                              <Badge variant="outline" className="h-5 gap-1.5 px-1.5 font-medium">
-                                <ColorTag color={item.color} />
-                              </Badge>
-                            )}
-                            <Badge variant="secondary" className="h-5 px-1.5 tabular-nums">
-                              EU {fmtSize(item.size)}
-                            </Badge>
-                            {/* Quantity is read-only: change it with a return or an exchange. */}
-                            <Badge
-                              variant="outline"
-                              className="h-5 gap-1 px-1.5 tabular-nums text-muted-foreground"
-                              title={a.sale.qtyLocked}
-                            >
-                              <Lock className="size-2.5" />
-                              {a.sale.qty} {item.qty}
-                            </Badge>
-                          </div>
-                          {!product && (
-                            <div className="text-[10px] text-muted-foreground">{a.sale.productGone}</div>
-                          )}
-                        </div>
-
-                        {/* Unit price */}
-                        <div className="w-36">
-                          <InputGroup className="h-9">
-                            <InputGroupInput
-                              type="text"
-                              inputMode="numeric"
-                              dir="ltr"
-                              aria-label={a.sale.unitPrice}
-                              value={String(item.unitPrice)}
-                              onChange={(e) => {
-                                const digits = toLatinDigits(e.target.value).replace(/\D/g, "");
-                                setPrice(index, digits === "" ? 0 : parseInt(digits, 10));
-                              }}
-                              className="text-start tabular-nums"
+                {items.length === 0 ? (
+                  <p className="p-4 text-xs text-muted-foreground">{a.sale.allItemsReturned}</p>
+                ) : (
+                  <ul className="divide-y">
+                    {items.map((item, index) => {
+                      const modified = item.unitPrice !== item.catalogPrice;
+                      const product = productBySlug.get(item.slug);
+                      return (
+                        <li
+                          key={`${variantKey(item)}-${index}`}
+                          className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap"
+                        >
+                          <div className="relative size-14 shrink-0 overflow-hidden rounded-lg border bg-card">
+                            <Image
+                              src={productImage({ slug: item.slug, image: item.image })}
+                              alt=""
+                              fill
+                              sizes="56px"
+                              className="object-contain p-1"
                             />
-                            <InputGroupAddon align="inline-end">
-                              <InputGroupText>{currency}</InputGroupText>
-                            </InputGroupAddon>
-                          </InputGroup>
-                          {modified && (
-                            <button
-                              type="button"
-                              onClick={() => setPrice(index, item.catalogPrice)}
-                              className="mt-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:underline"
-                            >
-                              {a.sale.catalogPrice}: {price(item.catalogPrice)}
-                            </button>
-                          )}
-                        </div>
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="truncate text-sm font-semibold">{item.name}</div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span className="font-mono text-muted-foreground" dir="ltr">
+                                {item.code}
+                              </span>
+                              {item.color && (
+                                <Badge variant="outline" className="h-5 gap-1.5 px-1.5 font-medium">
+                                  <ColorTag color={item.color} />
+                                </Badge>
+                              )}
+                              <Badge variant="secondary" className="h-5 px-1.5 tabular-nums">
+                                EU {fmtSize(item.size)}
+                              </Badge>
+                              <Badge
+                                variant="outline"
+                                className="h-5 px-1.5 tabular-nums text-muted-foreground"
+                              >
+                                {a.sale.qty} {item.qty}
+                              </Badge>
+                            </div>
+                            {!product && (
+                              <div className="text-[10px] text-muted-foreground">{a.sale.productGone}</div>
+                            )}
+                          </div>
 
-                        <div className="w-24 whitespace-nowrap text-end text-sm font-bold tabular-nums">
-                          {price(item.unitPrice * item.qty)}
-                        </div>
+                          <div className="whitespace-nowrap text-end tabular-nums">
+                            <div className="text-sm font-bold">{price(item.unitPrice * item.qty)}</div>
+                            {item.qty > 1 ? (
+                              <div className="text-[11px] text-muted-foreground">
+                                {item.qty} × {price(item.unitPrice)}
+                              </div>
+                            ) : modified ? (
+                              <div className="text-[10px] text-muted-foreground line-through">
+                                {price(item.catalogPrice * item.qty)}
+                              </div>
+                            ) : null}
+                          </div>
 
-                        {isCompleted && (
-                          <div className="flex items-center gap-1.5">
+                          {isCompleted && (
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
-                              disabled={!product}
-                              onClick={() => setActing({ mode: "exchange", index })}
-                            >
-                              <ArrowLeftRight data-icon="inline-start" />
-                              {a.sale.exchangeItem}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                item.qty > 1 ? setActing({ mode: "return", index }) : doReturn(index, 1)
-                              }
-                              className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              onClick={() => setReturningIndex(index)}
                             >
                               <Undo2 data-icon="inline-start" />
                               {a.sale.returnItem}
                             </Button>
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </CardContent>
             </Card>
 
@@ -457,7 +443,7 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
               <CardContent className="space-y-5">
                 <Field label={a.sale.customerOptional}>
                   {customer ? (
-                    <div className="flex items-center gap-2.5 rounded-lg border bg-muted/40 px-3 py-2">
+                    <div className="flex items-center gap-2.5 rounded-lg border bg-card px-3 py-2">
                       <UserRound className="size-4 shrink-0 text-muted-foreground" />
                       <div className="min-w-0 flex-1 leading-tight">
                         <div className="truncate text-sm font-semibold">{customer.name}</div>
@@ -493,19 +479,137 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
                   )}
                 </Field>
 
-                <ChoicePills
-                  label={a.sale.paymentMethod}
-                  value={payment}
-                  onChange={setPayment}
-                  options={PAYMENT_METHODS.map((m) => ({ value: m, label: a.sale.payments[m] }))}
-                />
+                <Field label={a.sale.paymentMethod}>
+                  <RadioGroup
+                    value={payment}
+                    onValueChange={(v) => {
+                      const next = v === "bank" ? "bank" : "cash";
+                      setPayment(next);
+                      setBankPopoverOpen(next === "bank");
+                    }}
+                    className="grid grid-cols-2 gap-2"
+                  >
+                    <div
+                      onClick={() => {
+                        setPayment("cash");
+                        setBankPopoverOpen(false);
+                      }}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors",
+                        payment === "cash"
+                          ? "border-primary bg-primary/5 text-foreground"
+                          : "bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                      )}
+                    >
+                      <RadioGroupItem
+                        value="cash"
+                        aria-label={a.sale.payments.cash}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                      <Banknote className="size-4 shrink-0" />
+                      <span className="truncate">{a.sale.payments.cash}</span>
+                    </div>
+
+                    <div
+                      ref={bankCardRef}
+                      onClick={() => {
+                        if (payment !== "bank") {
+                          setPayment("bank");
+                          setBankPopoverOpen(true);
+                        } else {
+                          setBankPopoverOpen((prev) => !prev);
+                        }
+                      }}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors",
+                        payment === "bank"
+                          ? "border-primary bg-primary/5 text-foreground"
+                          : "bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                      )}
+                    >
+                      <RadioGroupItem
+                        value="bank"
+                        aria-label={a.sale.payments.bank}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (payment === "bank") {
+                            setBankPopoverOpen((prev) => !prev);
+                          }
+                        }}
+                      />
+                      <Landmark className="size-4 shrink-0" />
+                      <span className="truncate">{a.sale.payments.bank}</span>
+                      {payment === "bank" && (
+                        <Badge variant="secondary" className="ms-auto h-5 px-1.5 text-[10px] font-bold">
+                          {BANK_PROVIDER_LABELS[bankProvider]}
+                        </Badge>
+                      )}
+                      <ChevronDown
+                        className={cn("size-3.5 shrink-0 opacity-60", payment !== "bank" && "ms-auto")}
+                      />
+                    </div>
+                  </RadioGroup>
+
+                  <Popover
+                    open={bankPopoverOpen}
+                    onOpenChange={(open, details) => {
+                      if (
+                        !open &&
+                        details.reason === "outside-press" &&
+                        details.event.target instanceof Node &&
+                        bankCardRef.current?.contains(details.event.target)
+                      ) {
+                        return;
+                      }
+                      setBankPopoverOpen(open);
+                    }}
+                  >
+                    <PopoverContent
+                      anchor={bankCardRef}
+                      align="end"
+                      sideOffset={6}
+                      className="w-60 gap-2 p-2.5"
+                    >
+                      <PopoverHeader className="px-1">
+                        <PopoverTitle className="text-xs font-semibold text-muted-foreground">
+                          {a.sale.selectBank}
+                        </PopoverTitle>
+                      </PopoverHeader>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {BANK_PROVIDERS.map((provider) => {
+                          const selected = bankProvider === provider;
+                          return (
+                            <button
+                              key={provider}
+                              type="button"
+                              onClick={() => {
+                                setPayment("bank");
+                                setBankProvider(provider);
+                                setBankPopoverOpen(false);
+                              }}
+                              className={cn(
+                                "flex cursor-pointer items-center justify-between gap-1.5 rounded-md border px-2.5 py-2 text-xs font-semibold transition-colors",
+                                selected
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "bg-card text-foreground hover:bg-muted",
+                              )}
+                            >
+                              <span>{BANK_PROVIDER_LABELS[provider]}</span>
+                              {selected && <Check className="size-3.5 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </Field>
 
                 <NumberInput label={a.sale.discount} value={discount} onChange={setDiscount} suffix={currency} />
                 <TextArea label={a.common.notes} value={note} onChange={setNote} />
               </CardContent>
             </Card>
 
-            <div className="space-y-1.5 rounded-lg bg-muted/60 p-3.5 text-xs">
+            <div className="space-y-1.5 rounded-lg border bg-card p-3.5 text-xs">
               {priceDiff !== 0 && (
                 <>
                   <SummaryRow label={a.sale.catalogSubtotal} value={price(catalogSubtotal)} muted />
@@ -518,10 +622,10 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
                 </>
               )}
               <SummaryRow label={a.sale.subtotal} value={price(subtotal)} />
-              {discount > 0 && (
-                <div className="flex items-center justify-between text-destructive">
+              {discount > 0 && items.length > 0 && (
+                <div className="flex items-center justify-between text-muted-foreground">
                   <span>{a.sale.discount}</span>
-                  <span className="font-semibold tabular-nums">− {price(discount)}</span>
+                  <span className="font-semibold tabular-nums text-foreground">− {price(discount)}</span>
                 </div>
               )}
               <div className="flex items-center justify-between border-t pt-2 text-base font-extrabold">
@@ -533,10 +637,10 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
                   <SummaryRow label={a.sale.originalTotal} value={price(originalTotal)} muted />
                   <div
                     className={cn(
-                      "flex items-center justify-between rounded-md px-2 py-1.5 font-semibold",
+                      "flex items-center justify-between rounded-md border bg-card px-2 py-1.5 font-semibold",
                       balance > 0
-                        ? "bg-destructive/10 text-destructive"
-                        : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+                        ? "text-foreground"
+                        : "border-emerald-500/30 text-emerald-700 dark:text-emerald-400",
                     )}
                   >
                     <span>{balance > 0 ? a.sale.refundDue : a.sale.amountDue}</span>
@@ -557,18 +661,14 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
       </form>
 
       {/* Dialogs sit outside the form so their own submit never saves the sale. */}
-      {acting && actingLine && (
-        <AdjustDialog
-          key={`${acting.mode}-${acting.index}`}
-          mode={acting.mode}
-          line={actingLine}
-          products={products}
-          available={available}
-          onClose={() => setActing(null)}
-          onConfirm={(pairs, size, colorId, slug) => {
-            if (acting.mode === "return") doReturn(acting.index, pairs);
-            else if (size !== undefined) doExchange(acting.index, pairs, size, colorId, slug);
-            setActing(null);
+      {returningIndex !== null && returningLine && (
+        <ReturnDialog
+          key={`return-${returningIndex}`}
+          line={returningLine}
+          onClose={() => setReturningIndex(null)}
+          onConfirm={(pairs, reason) => {
+            doReturn(returningIndex, pairs, reason);
+            setReturningIndex(null);
           }}
         />
       )}
@@ -597,174 +697,63 @@ function SummaryRow({ label, value, muted }: { label: string; value: string; mut
   );
 }
 
-/** Return part or all of a line, or swap it for another size / color, or for another product. */
-function AdjustDialog({
-  mode,
+/** Return part or all of a line with a chosen quantity and reason. */
+function ReturnDialog({
   line,
-  products,
-  available,
   onClose,
   onConfirm,
 }: {
-  mode: "return" | "exchange";
   line: SaleItem;
-  products: Product[];
-  available: (product: Product, size: number, colorId?: string) => number;
   onClose: () => void;
-  onConfirm: (pairs: number, size?: number, colorId?: string, slug?: string) => void;
+  onConfirm: (pairs: number, reason: ReturnReason) => void;
 }) {
-  const { a, locale, price, size: fmtSize } = useAdminI18n();
+  const { a, price } = useAdminI18n();
+  // Starts at every pair on the line; − / + adjust within 1..line.qty.
   const [pairs, setPairs] = useState(line.qty);
-  const [slug, setSlug] = useState(line.slug);
-  const product = products.find((p) => p.slug === slug);
-  const same = slug === line.slug;
-  const colors = product ? colorsOf(product) : [];
-  const [colorId, setColorId] = useState<string | undefined>(line.color?.id ?? colors[0]?.id);
-  const [size, setSize] = useState<number | null>(null);
-
-  const isReturn = mode === "return";
-  const sameVariant = (s: number) => same && s === line.size && (colorId ?? "") === (line.color?.id ?? "");
-
-  const productOptions = useMemo<ComboOption[]>(
-    () =>
-      products.map((p) => ({
-        value: p.slug,
-        label: p.name,
-        description: `${p.code} · ${price(p.price)}`,
-        keywords: `${p.code} ${p.brand}`,
-      })),
-    [products, price],
-  );
-
-  const pickProduct = (next: string) => {
-    const p = products.find((x) => x.slug === next);
-    setSlug(next);
-    setSize(null);
-    setColorId(next === line.slug ? line.color?.id : p ? colorsOf(p)[0]?.id : undefined);
-  };
-
-  // The pair going out, priced like doExchange will price it.
-  const color = colors.find((c) => c.id === colorId) ?? (same ? line.color : undefined);
-  const out: SaleItem | undefined =
-    product && size !== null
-      ? same
-        ? { ...line, size, color, qty: pairs }
-        : saleLineFor(product, size, pairs, color)
-      : undefined;
-  const diff = out ? (out.unitPrice - line.unitPrice) * pairs : 0;
-
-  const submit = () => {
-    if (isReturn) return onConfirm(pairs);
-    if (size === null) return void toast.error(a.sale.chooseSize);
-    onConfirm(pairs, size, colorId, slug);
-  };
+  const [reason, setReason] = useState<ReturnReason>("size");
 
   return (
     <FormDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={isReturn ? a.sale.returnTitle : a.sale.exchangeTitle}
-      submitLabel={isReturn ? a.sale.returnItem : a.sale.exchangeItem}
-      onSubmit={submit}
+      title={a.sale.returnTitle}
+      submitLabel={a.sale.returnItem}
+      onSubmit={() => onConfirm(pairs, reason)}
     >
-      {/* First the pairs coming back, then (for an exchange) the ones going out. */}
       <ExchangePair
-        exchange={!isReturn}
+        exchange={false}
         from={{ ...line, qty: pairs, price: line.unitPrice }}
-        to={out ? { ...out, price: out.unitPrice } : undefined}
-        diff={diff}
       />
 
-      <p className="text-xs text-muted-foreground">{isReturn ? a.sale.returnHint : a.sale.exchangeHint}</p>
+      <p className="text-xs text-muted-foreground">{a.sale.returnHint}</p>
 
-      {line.qty > 1 && (
-        <ChoicePills
-          label={a.sale.pairsCount}
-          value={String(pairs)}
-          onChange={(v) => setPairs(Number(v))}
-          options={Array.from({ length: line.qty }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
-        />
-      )}
+      <QuantityStepper
+        label={a.stock.qty}
+        value={pairs}
+        onChange={setPairs}
+        min={1}
+        max={line.qty}
+      />
 
-      {!isReturn && (
-        <Field label={a.returns.newProduct}>
-          <ComboboxField
-            value={slug}
-            onValueChange={(v) => v && pickProduct(v)}
-            options={productOptions}
-            placeholder={a.returns.searchProduct}
-            emptyText={a.returns.noProductMatch}
-            aria-label={a.returns.newProduct}
-          />
-        </Field>
-      )}
+      <ChoicePills
+        label={a.returns.reason}
+        value={reason}
+        onChange={setReason}
+        options={RETURN_REASONS.map((r) => ({
+          value: r,
+          label: a.returns.reasons[r],
+        }))}
+      />
 
-      {!isReturn && product && (
-        <>
-          {colors.length > 0 && (
-            <Field label={a.sale.newColor}>
-              <div className="flex flex-wrap gap-1.5">
-                {colors.map((c) => (
-                  <Button
-                    key={c.id}
-                    type="button"
-                    variant={c.id === colorId ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => {
-                      setColorId(c.id);
-                      setSize(null);
-                    }}
-                  >
-                    <ColorDot color={c} className="size-3" />
-                    {colorName(c, locale)}
-                  </Button>
-                ))}
-              </div>
-            </Field>
-          )}
-          <Field label={a.sale.newSize}>
-            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
-              {product.sizes.map((s) => {
-                const left = available(product, s, colorId);
-                const disabled = sameVariant(s) || left < pairs;
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => setSize(s)}
-                    title={sameVariant(s) ? a.sale.sameVariant : undefined}
-                    className={cn(
-                      "flex flex-col items-center rounded-lg border px-1 py-1.5 text-xs transition-colors",
-                      size === s
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "hover:bg-muted",
-                      disabled && "cursor-not-allowed opacity-40 hover:bg-transparent",
-                    )}
-                  >
-                    <span className="font-semibold tabular-nums">{fmtSize(s)}</span>
-                    <span className={cn("text-[10px] tabular-nums", size === s ? "opacity-80" : "text-muted-foreground")}>
-                      {Math.max(0, left)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </Field>
-        </>
-      )}
-
-      {isReturn && (
-        <div className="flex items-center justify-between rounded-lg bg-muted/60 p-3 text-sm font-semibold">
-          <span>{a.sale.refund}</span>
-          <span className="tabular-nums">{price(line.unitPrice * pairs)}</span>
-        </div>
-      )}
+      <div className="flex items-center justify-between rounded-lg border bg-card p-3 text-sm font-semibold">
+        <span>{a.sale.refund}</span>
+        <span className="tabular-nums">{price(line.unitPrice * pairs)}</span>
+      </div>
     </FormDialog>
   );
 }
 
-/** What was returned or exchanged on this sale; unsaved entries are marked. */
+/** What was returned (or previously exchanged) on this sale; unsaved entries are marked. */
 function AdjustmentsCard({ saved, pending }: { saved: SaleAdjustment[]; pending: SaleAdjustment[] }) {
   const { a } = useAdminI18n();
   const all = [...saved.map((x) => ({ ...x, unsaved: false })), ...pending.map((x) => ({ ...x, unsaved: true }))];
@@ -796,7 +785,7 @@ export function AdjustmentList({ entries }: { entries: (SaleAdjustment & { unsav
           <div
             className={cn(
               "flex size-7 shrink-0 items-center justify-center rounded-full",
-              adj.type === "return" ? "bg-destructive/10 text-destructive" : "bg-sky-500/10 text-sky-700 dark:text-sky-400",
+              adj.type === "return" ? "border bg-card text-foreground" : "border border-sky-500/30 bg-card text-sky-700 dark:text-sky-400",
             )}
           >
             {adj.type === "return" ? <Undo2 className="size-3.5" /> : <ArrowLeftRight className="size-3.5" />}
@@ -804,6 +793,11 @@ export function AdjustmentList({ entries }: { entries: (SaleAdjustment & { unsav
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-semibold">{adj.type === "return" ? a.sale.returned : a.sale.exchanged}</span>
+              {adj.reason && (
+                <Badge variant="secondary" className="h-4 px-1.5 text-[10px] font-medium">
+                  {a.returns.reasons[adj.reason]}
+                </Badge>
+              )}
               {adj.unsaved && (
                 <Badge variant="outline" className="h-4 border-amber-500/40 bg-amber-500/10 px-1 text-[9px] text-amber-700 dark:text-amber-400">
                   {a.sale.unsaved}
@@ -816,7 +810,7 @@ export function AdjustmentList({ entries }: { entries: (SaleAdjustment & { unsav
             </div>
           </div>
           {adj.type === "return" && (
-            <div className="whitespace-nowrap font-semibold tabular-nums text-destructive">− {price(adj.refund)}</div>
+            <div className="whitespace-nowrap font-semibold tabular-nums text-foreground">− {price(adj.refund)}</div>
           )}
           {adj.type === "exchange" && adj.newItem && adj.newItem.unitPrice !== adj.item.unitPrice && (
             <PriceDiffRow

@@ -56,6 +56,10 @@ export type Order = {
   note: string;
   /** Delivery or pickup coordinates shown on the order map. */
   location?: OrderLocation;
+  /** How the order is paid; older orders have none. */
+  paymentMethod?: PaymentMethod;
+  /** Set when `paymentMethod === "bank"`. */
+  bankProvider?: BankProvider;
   /** Google account email of the shopper who placed it on the website, if any. */
   accountEmail?: string;
   createdAt: string;
@@ -83,12 +87,17 @@ export type ReturnReason =
 
 export type ReturnRequest = {
   id: string;
+  /** The order the pairs came from; empty for an in-store sale return. */
   orderId: string;
+  /** Set when the pairs came from an in-store sale (POS) instead of an order. */
+  saleId?: string;
   type: ReturnKind;
   slug: string;
   size: number;
   /** Color of the returned pair, for products stocked in colors. */
   color?: ProductColor;
+  /** Pairs returned from the order line (1 when missing, for older requests). */
+  qty?: number;
   /** Exchanges only: the size the customer is swapping to. */
   newSize?: number;
   /** Exchanges only: the color of the replacement pair. */
@@ -164,7 +173,12 @@ export type ActivityEntry = {
   from?: string;
   to?: string;
   note?: string;
+  /** Field-by-field edits of an update, shown in the product's log dialog. */
+  changes?: ActivityChange[];
 };
+
+/** One edited field: its key (e.g. "price") and the old and new values as display text. */
+export type ActivityChange = { field: string; from: string; to: string };
 
 export type Role = {
   id: string;
@@ -203,10 +217,36 @@ export type StockMovement = {
   reason: StockReason;
   note: string;
   createdAt: string;
+  /** Who made the change in the panel; missing for storefront orders and older lines. */
+  staffName?: string;
+  /** Pairs of this size (and color) on hand before and after the change. */
+  before?: number;
+  after?: number;
 };
 
-export type PaymentMethod = "cash" | "card" | "transfer";
+export const BANK_PROVIDERS = ["fib", "qi", "nasspay", "fastpay"] as const;
+export type BankProvider = (typeof BANK_PROVIDERS)[number];
+
+export const BANK_PROVIDER_LABELS: Record<BankProvider, string> = {
+  fib: "FIB",
+  qi: "QI",
+  nasspay: "NassPay",
+  fastpay: "FastPay",
+};
+
+export type PaymentMethod = "cash" | "bank" | "card" | "transfer";
 export type SaleStatus = "completed" | "voided";
+
+export function formatSalePayment(
+  sale: Pick<Sale, "paymentMethod" | "bankProvider">,
+  payments: Record<PaymentMethod, string>,
+): string {
+  const base = payments[sale.paymentMethod] ?? sale.paymentMethod;
+  if (sale.paymentMethod === "bank" && sale.bankProvider) {
+    return `${base} · ${BANK_PROVIDER_LABELS[sale.bankProvider]}`;
+  }
+  return base;
+}
 
 export type SaleItem = {
   slug: string;
@@ -239,6 +279,8 @@ export type Sale = {
   customerName: string;
   customerPhone?: string;
   paymentMethod: PaymentMethod;
+  /** Set when `paymentMethod === "bank"` (FIB, QI, NassPay, FastPay). */
+  bankProvider?: BankProvider;
   items: SaleItem[];
   /** Extra flat sale-level discount in IQD. */
   discount: number;
@@ -265,6 +307,8 @@ export type SaleAdjustment = {
   newItem?: SaleItem;
   /** Returns only: what the customer gets back (IQD). */
   refund: number;
+  /** Why the pairs came back. */
+  reason?: ReturnReason;
 };
 
 export function saleCatalogSubtotal(sale: Pick<Sale, "items">) {

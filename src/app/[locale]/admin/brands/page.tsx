@@ -1,19 +1,18 @@
 "use client";
 
-import { ImagePlus, Package, PackageX, Plus, X } from "lucide-react";
+import { Package, PackageX, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { BrandMark, brandMarkKind } from "@/components/brand/brand-mark";
+import { BrandForm } from "@/components/admin/brand-form";
 import { DataTable, type Column } from "@/components/admin/data-table";
 import { SoldCell } from "@/components/admin/sold-cell";
 import {
   ConfirmDialog,
-  Field,
   FilterTabs,
-  FormDialog,
   IconAction,
   LoadingRows,
   NoAccess,
@@ -22,12 +21,10 @@ import {
   RowActions,
   SearchInput,
   StatusBadge,
-  TextInput,
 } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import type { BrandItem } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { compressImageFile } from "@/lib/admin/image";
 import { useSoldBy } from "@/lib/admin/sold-by";
 import { logActivity, useSession } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
@@ -36,8 +33,6 @@ import { FALLBACK_BRAND, useBrands } from "@/lib/store/brands";
 import { useSeller } from "@/lib/store/seller-store";
 
 type Filter = "all" | "used" | "empty";
-
-const sameName = (x: string, y: string) => x.trim().toLowerCase() === y.trim().toLowerCase();
 
 /** "New Balance" → "NB", "Puma" → "PU": a stand-in for brands without artwork. */
 function initials(name: string) {
@@ -106,7 +101,7 @@ export default function BrandsPage() {
         const kind = brandMarkKind(b.id, b.image);
         return (
           <div className="flex min-w-[160px] items-center gap-3">
-            <span className="flex h-9 w-14 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-foreground">
+            <span className="flex h-9 w-14 shrink-0 items-center justify-center rounded-md border bg-card text-foreground">
               {kind ? (
                 <BrandMark brand={b.id} image={b.image} className={kind === "path" ? "size-6" : "h-6"} />
               ) : (
@@ -265,127 +260,5 @@ export default function BrandsPage() {
         }}
       />
     </>
-  );
-}
-
-function BrandForm({
-  brand,
-  onClose,
-  onDelete,
-}: {
-  brand: BrandItem | null;
-  onClose: () => void;
-  onDelete?: () => void;
-}) {
-  const { a } = useAdminI18n();
-  const { brands, addBrand, updateBrand } = useBrands();
-  const [name, setName] = useState(brand?.name ?? "");
-  const [image, setImage] = useState(brand?.image ?? "");
-  const [uploading, setUploading] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const pickFile = async (file?: File | null) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) return toast.error(a.brands.logoError);
-    setUploading(true);
-    try {
-      // Logos only ever render a few dozen pixels tall, so keep them small.
-      setImage(await compressImageFile(file, 320));
-    } catch {
-      toast.error(a.brands.logoError);
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  // What the logo will look like: the upload, else the built-in mark, else initials.
-  const kind = brandMarkKind(brand?.id ?? "", image);
-
-  const submit = () => {
-    const clean = name.trim();
-    if (!clean) return toast.error(a.common.required);
-    if (brands.some((b) => b.id !== brand?.id && sameName(b.name, clean))) return toast.error(a.brands.exists);
-
-    if (brand) {
-      updateBrand(brand.id, { name: clean, image });
-      logActivity({
-        module: "brands",
-        action: "update",
-        target: clean,
-        targetId: brand.id,
-        ...(brand.name !== clean && { from: brand.name, to: clean }),
-      });
-      toast.success(a.common.saved);
-    } else {
-      const created = addBrand(clean, image);
-      logActivity({ module: "brands", action: "create", target: created.name, targetId: created.id });
-      toast.success(a.common.created);
-    }
-    onClose();
-  };
-
-  return (
-    <FormDialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={brand ? a.brands.edit : a.brands.add}
-      onSubmit={submit}
-      onDelete={onDelete}
-    >
-      <TextInput label={a.common.name} value={name} onChange={setName} required placeholder="New Balance" />
-
-      <Field label={a.brands.logo} hint={a.brands.logoHint}>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            void pickFile(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-        {/* The box is the upload: click it or drop an image on it. */}
-        <div className="relative w-fit">
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              void pickFile(e.dataTransfer.files?.[0]);
-            }}
-            disabled={uploading}
-            aria-label={a.brands.uploadLogo}
-            title={a.brands.uploadLogo}
-            className="flex h-28 w-40 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed bg-muted/40 text-foreground transition-colors hover:border-foreground/40 hover:bg-muted/70 disabled:cursor-wait disabled:opacity-60"
-          >
-            {kind ? (
-              <BrandMark
-                brand={brand?.id ?? ""}
-                image={image}
-                className={kind === "path" ? "size-12" : "h-14 max-w-[85%]"}
-              />
-            ) : (
-              <>
-                <ImagePlus className="size-7 text-muted-foreground" />
-                <span className="text-[11px] text-muted-foreground">{a.brands.uploadLogo}</span>
-              </>
-            )}
-          </button>
-          {image && (
-            <button
-              type="button"
-              onClick={() => setImage("")}
-              aria-label={a.brands.removeLogo}
-              title={a.brands.removeLogo}
-              className="absolute -inset-e-2 -top-2 flex size-6 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-destructive hover:text-white"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
-        </div>
-      </Field>
-    </FormDialog>
   );
 }

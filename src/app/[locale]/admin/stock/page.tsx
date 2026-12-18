@@ -23,6 +23,7 @@ import {
   type Column,
 } from "@/components/admin/data-table";
 import { SizeColorStock } from "@/components/admin/size-color-stock";
+import { AddSizeControl } from "@/components/admin/size-stock-editor";
 import {
   ConfirmDialog,
   EmptyRows,
@@ -70,6 +71,8 @@ import {
   useServerTable,
   type ServerTable,
 } from "@/lib/admin/use-server-table";
+import { useBrands } from "@/lib/store/brands";
+import { useCategories } from "@/lib/store/categories";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
 
@@ -231,7 +234,7 @@ export default function StockPage() {
       sortable: true,
       cell: (m) => (
         <span
-          className={`font-bold tabular-nums ${m.delta > 0 ? "text-success" : "text-destructive"}`}
+          className={`font-bold tabular-nums ${m.delta > 0 ? "text-success" : "text-muted-foreground"}`}
           dir="ltr"
         >
           {m.delta > 0 ? `+${m.delta}` : m.delta}
@@ -279,11 +282,7 @@ export default function StockPage() {
           products.length > 0 && (
             <Button
               onClick={() =>
-                setDraft({
-                  mode: "receive",
-                  slug: products[0].slug,
-                  size: null,
-                })
+                setDraft({ mode: "receive", slug: "", size: null })
               }
             >
               <PackagePlus data-icon="inline-start" />
@@ -331,12 +330,7 @@ export default function StockPage() {
               onReceive={
                 can("stock", "create")
                   ? (p) =>
-                      setDraft({
-                        mode: "receive",
-                        slug: p.slug,
-                        size: null,
-                        color: colorsOf(p)[0]?.id,
-                      })
+                      setDraft({ mode: "receive", slug: p.slug, size: null })
                   : undefined
               }
             />
@@ -375,7 +369,15 @@ export default function StockPage() {
         </>
       )}
 
-      {draft && (
+      {draft?.mode === "receive" && (
+        <ReceiveForm
+          initialSlug={draft.slug}
+          products={products}
+          onClose={() => setDraft(null)}
+        />
+      )}
+
+      {draft?.mode === "adjust" && (
         <StockForm
           draft={draft}
           onClose={() => setDraft(null)}
@@ -469,7 +471,7 @@ function StockAccordion({
               <div className="flex items-center gap-4 pe-4 hover:bg-muted/40 *:first:min-w-0 *:first:flex-1">
                 <AccordionTrigger className={cn(ROW_GRID, "rounded-none py-3 ps-4 hover:no-underline **:data-[slot=accordion-trigger-icon]:hidden!")}>
                   <span className="flex min-w-0 items-center gap-3">
-                    <span className="relative size-10 shrink-0 overflow-hidden rounded-lg border bg-muted">
+                    <span className="relative size-10 shrink-0 overflow-hidden rounded-lg border bg-card">
                       <Image
                         src={productImage(p)}
                         alt=""
@@ -501,7 +503,7 @@ function StockAccordion({
                           key={s}
                           className={cn(
                             "inline-flex h-6 w-[4.5rem] shrink-0 items-center justify-center gap-1 rounded-md border px-1.5 text-[11px] tabular-nums",
-                            level === "out" && "slash-soldout bg-muted/40 text-muted-foreground/60",
+                            level === "out" && "slash-soldout bg-card text-muted-foreground/60",
                             level === "low" && "border-amber-500/50 bg-amber-500/10",
                           )}
                         >
@@ -554,7 +556,7 @@ function StockAccordion({
                   </Button>
                 </span>
               </div>
-              <AccordionContent className="bg-muted/20 px-4 pt-3 pb-4">
+              <AccordionContent className="bg-card px-4 pt-3 pb-4">
                 {colors.length > 0 ? (
                   <SizeColorStock
                     product={p}
@@ -580,7 +582,7 @@ function StockAccordion({
                           }
                           className={cn(
                             "tabular-nums disabled:opacity-100",
-                            level === "out" && "slash-soldout bg-muted/40 text-muted-foreground/60",
+                            level === "out" && "slash-soldout bg-card text-muted-foreground/60",
                             level === "low" &&
                               "border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20",
                           )}
@@ -610,7 +612,7 @@ function StockAccordion({
 
   return (
     <div aria-busy={table.loading} className="text-xs">
-      <div className="flex items-center gap-4 border-b bg-muted/40 py-2 pe-4 font-semibold text-muted-foreground">
+      <div className="flex items-center gap-4 border-b bg-card py-2 pe-4 font-semibold text-muted-foreground">
         <div className={cn(ROW_GRID, "min-w-0 flex-1 ps-4")}>
           <span className="min-w-0">
             <SortMenu title={a.stock.product} sorted={sortedOf("product")} onSort={(desc) => setSort(desc === null ? null : { id: "product", desc })} />
@@ -636,6 +638,304 @@ function StockAccordion({
         selectedCount={0}
       />
     </div>
+  );
+}
+
+/**
+ * Receiving stock, one step after the other: pick the product, then the
+ * color the pairs came in (one of the product's colors), then type the pairs
+ * to add for each EU size. A product without colors skips the color step.
+ * Every field starts empty.
+ */
+function ReceiveForm({
+  initialSlug,
+  products,
+  onClose,
+}: {
+  initialSlug: string;
+  products: Product[];
+  onClose: () => void;
+}) {
+  const { a, locale, size: fmtSize } = useAdminI18n();
+  const { qtyOf, applyStock } = useStock();
+  const { brands, nameOf: brandName } = useBrands();
+  const { categories, labelOf: categoryLabel } = useCategories();
+
+  // Dropdowns that narrow the product search.
+  const [brandFilter, setBrandFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [genderFilter, setGenderFilter] = useState("all");
+
+  const [slug, setSlug] = useState(initialSlug);
+  const product = products.find((p) => p.slug === slug);
+  /** Colors the product is stocked in; one must be picked when there are any. */
+  const colors = product ? colorsOf(product) : [];
+  const [colorId, setColorId] = useState<string | null>(null);
+  const color = colors.find((c) => c.id === colorId) ?? null;
+  /** Pairs to add per EU size, as typed; empty means none. */
+  const [counts, setCounts] = useState<Record<number, string>>({});
+  /** Extra EU sizes added here (half sizes, or outside 35–48). */
+  const [extraSizes, setExtraSizes] = useState<number[]>([]);
+  const [reason, setReason] = useState<StockReason>("restock");
+  const [note, setNote] = useState("");
+
+  /** Sizes can be filled in once the color is known (or the product has none). */
+  const ready = product !== undefined && (colors.length === 0 || color !== null);
+  /** Pairs on hand of one size, in the chosen color when there is one. */
+  const onHandOf = (s: number) =>
+    product && product.sizes.includes(s) ? qtyOf(product, s, color?.id) : 0;
+  const addOf = (s: number) => {
+    const n = parseInt(counts[s] ?? "", 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  // Every standard size, plus any odd size the product carries or that was added here.
+  const sizes = product
+    ? [...new Set([...ALL_SIZES, ...product.sizes, ...extraSizes])].sort((x, y) => x - y)
+    : [];
+  const totalAdd = sizes.reduce((sum, s) => sum + addOf(s), 0);
+
+  const pickProduct = (v: string | null) => {
+    const picked = v ? products.find((p) => p.slug === v) : undefined;
+    if (!picked || picked.slug === slug) return;
+    setSlug(picked.slug);
+    setColorId(null);
+    setCounts({});
+    setExtraSizes([]);
+  };
+
+  const submit = () => {
+    if (!product) {
+      toast.error(a.stock.pickProduct);
+      return;
+    }
+    if (colors.length > 0 && !color) {
+      toast.error(a.colors.pickColor);
+      return;
+    }
+    if (totalAdd === 0) {
+      toast.error(a.stock.enterQty);
+      return;
+    }
+    const filled = sizes.filter((s) => addOf(s) > 0);
+    applyStock(
+      filled.map((s) => ({
+        product,
+        size: s,
+        color: color?.id,
+        qty: onHandOf(s) + addOf(s),
+        reason,
+        note: note.trim(),
+      })),
+    );
+    logActivity({
+      module: "stock",
+      action: "stock",
+      target: product.name,
+      targetId: product.slug,
+      to: `+${totalAdd}`,
+      note: [
+        ...(color ? [colorName(color, locale)] : []),
+        ...filled.map((s) => `EU ${fmtSize(s)} +${addOf(s)}`),
+      ].join(" · "),
+    });
+    toast.success(a.common.saved);
+    onClose();
+  };
+
+  return (
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={a.stock.addStock}
+      onSubmit={submit}
+      className="sm:w-[70vw] sm:max-w-[70vw]"
+    >
+      <div className="grid gap-3 sm:grid-cols-3">
+        <SelectInput
+          label={a.products.brand}
+          value={brandFilter}
+          onChange={setBrandFilter}
+          options={[
+            { value: "all", label: a.common.all },
+            ...brands.map((b) => ({ value: b.id, label: b.name })),
+          ]}
+        />
+        <SelectInput
+          label={a.products.category}
+          value={categoryFilter}
+          onChange={setCategoryFilter}
+          options={[
+            { value: "all", label: a.common.all },
+            ...categories.map((c) => ({ value: c.id, label: c.label[locale] })),
+          ]}
+        />
+        <SelectInput
+          label={a.products.gender}
+          value={genderFilter}
+          onChange={setGenderFilter}
+          options={[
+            { value: "all", label: a.common.all },
+            ...GENDERS.map((g) => ({ value: g, label: a.products.genders[g] })),
+          ]}
+        />
+      </div>
+
+      <Field label={a.stock.product}>
+        <ComboboxField
+          value={slug || null}
+          onValueChange={pickProduct}
+          placeholder={a.stock.pickProduct}
+          options={products
+            .filter(
+              (p) =>
+                // The picked product stays listed so the field can still show it.
+                p.slug === slug ||
+                ((brandFilter === "all" || p.brand === brandFilter) &&
+                  (categoryFilter === "all" || p.category === categoryFilter) &&
+                  (genderFilter === "all" || p.gender === genderFilter)),
+            )
+            .map((p) => ({
+              value: p.slug,
+              label: p.name,
+              description: `${p.code} · ${brandName(p.brand)} · ${categoryLabel(p.category, locale)} · ${a.products.genders[p.gender]}`,
+              keywords: `${p.code} ${brandName(p.brand)} ${categoryLabel(p.category, locale)}`,
+              icon: (
+                <span className="relative block size-7 shrink-0 overflow-hidden rounded-md border bg-card">
+                  <Image
+                    src={productImage(p)}
+                    alt=""
+                    fill
+                    sizes="28px"
+                    className="object-contain p-0.5"
+                  />
+                </span>
+              ),
+            }))}
+          aria-label={a.stock.product}
+        />
+      </Field>
+
+      {product && (
+        <>
+          <div className="flex items-center gap-3 rounded-lg border bg-card p-3">
+            <div className="relative size-12 shrink-0 overflow-hidden rounded-md border bg-card">
+              <Image
+                src={productImage(product)}
+                alt=""
+                fill
+                sizes="48px"
+                className="object-contain p-1"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-bold">{product.name}</div>
+              <div className="font-mono text-[11px] text-muted-foreground">
+                {product.code}
+              </div>
+            </div>
+            {ready && totalAdd > 0 && (
+              <span className="text-sm font-extrabold text-success tabular-nums" dir="ltr">
+                +{totalAdd}
+              </span>
+            )}
+          </div>
+
+          {colors.length > 0 && (
+            <Field label={a.colors.pickColor}>
+              <div className="flex flex-wrap gap-1.5">
+                {colors.map((c) => (
+                  <Button
+                    key={c.id}
+                    type="button"
+                    size="sm"
+                    variant={colorId === c.id ? "default" : "outline"}
+                    aria-pressed={colorId === c.id}
+                    onClick={() => setColorId(c.id)}
+                  >
+                    <ColorDot color={c} />
+                    {colorName(c, locale)}
+                  </Button>
+                ))}
+              </div>
+            </Field>
+          )}
+        </>
+      )}
+
+      {product && ready && (
+        <Field label={color ? a.stock.sizeCountsReceive : a.stock.qty}>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-7">
+            {sizes.map((s) => {
+              const onHand = onHandOf(s);
+              const add = addOf(s);
+              return (
+                <label
+                  key={s}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border px-2.5 py-1.5",
+                    add > 0 && "border-success/50 bg-success/5",
+                  )}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-bold">
+                      EU {fmtSize(s)}
+                      {!product.sizes.includes(s) && (
+                        <span className="text-muted-foreground"> +</span>
+                      )}
+                    </span>
+                    <span className="block text-[10px] text-muted-foreground tabular-nums whitespace-nowrap">
+                      {a.stock.onHand} {onHand}
+                      {add > 0 && (
+                        <>
+                          {" → "}
+                          <span className="font-bold text-foreground">{onHand + add}</span>
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    dir="ltr"
+                    placeholder="0"
+                    aria-label={
+                      color ? `EU ${fmtSize(s)} · ${colorName(color, locale)}` : `EU ${fmtSize(s)}`
+                    }
+                    value={counts[s] ?? ""}
+                    onChange={(e) => {
+                      const digits = toLatinDigits(e.target.value).replace(/\D/g, "");
+                      setCounts((prev) => ({ ...prev, [s]: digits }));
+                    }}
+                    className="h-8 w-14 text-center tabular-nums"
+                  />
+                </label>
+              );
+            })}
+            <AddSizeControl
+              variant="row"
+              taken={sizes}
+              onAdd={(s) => setExtraSizes((prev) => [...prev, s])}
+            />
+          </div>
+        </Field>
+      )}
+
+      <SelectInput
+        label={a.stock.reason}
+        value={reason}
+        onChange={setReason}
+        options={reasons.map((r) => ({ value: r, label: a.stock.reasons[r] }))}
+      />
+      <TextInput
+        label={`${a.common.notes} (${a.common.optional})`}
+        value={note}
+        onChange={setNote}
+      />
+      <Alert>
+        <Info />
+        <AlertDescription className="text-xs">{a.stock.receiveHint}</AlertDescription>
+      </Alert>
+    </FormDialog>
   );
 }
 
@@ -798,8 +1098,8 @@ function StockForm({
           : undefined
       }
     >
-      <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
-        <div className="relative size-12 rounded-md overflow-hidden bg-muted shrink-0">
+      <div className="flex items-center gap-3 rounded-lg border bg-card p-3">
+        <div className="relative size-12 rounded-md overflow-hidden border bg-card shrink-0">
           <Image
             src={productImage(product)}
             alt=""

@@ -96,14 +96,14 @@
   --secondary-foreground: #0A0A0A;
   --muted: #F4F4F5;
   --muted-foreground: #71717A;
-  --accent: #E01B24;
-  --accent-foreground: #FFFFFF;
+  --accent: #F4F4F5;
+  --accent-foreground: #0A0A0A;
   --destructive: #E01B24;
   --success: #1E9E56;
 
   --border: #E5E5E5;
   --input: #E5E5E5;
-  --ring: #E01B24;
+  --ring: #D4D4D8;
 
   --chart-1: #E01B24;
   --chart-2: #0A0A0A;
@@ -120,7 +120,7 @@
   --sidebar-accent: oklch(0.96 0.002 90);
   --sidebar-accent-foreground: oklch(0.205 0.004 285);
   --sidebar-border: #E5E5E5;
-  --sidebar-ring: #E01B24;
+  --sidebar-ring: #D4D4D8;
 }
 
 .dark {
@@ -138,14 +138,14 @@
   --secondary-foreground: #FFFFFF;
   --muted: #1E1E1E;
   --muted-foreground: #8A8A8A;
-  --accent: #E01B24;
+  --accent: #1E1E1E;
   --accent-foreground: #FFFFFF;
   --destructive: #E01B24;
   --success: #3DDC84;
 
   --border: #262626;
   --input: #262626;
-  --ring: #E01B24;
+  --ring: #3F3F46;
 
   --chart-1: #E01B24;
   --chart-2: #FFFFFF;
@@ -155,12 +155,36 @@
 
   --sidebar: #0A0A0A;
   --sidebar-foreground: #FFFFFF;
-  --sidebar-primary: #E01B24;
-  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-primary: #FFFFFF;
+  --sidebar-primary-foreground: #0A0A0A;
   --sidebar-accent: #1E1E1E;
   --sidebar-accent-foreground: #FFFFFF;
   --sidebar-border: #262626;
-  --sidebar-ring: #E01B24;
+  --sidebar-ring: #3F3F46;
+}
+
+/* Admin panel: pure white single-surface background and monochrome (no-red) palette.
+   Matched on :root / .dark via :has([data-admin-shell]) so portalled dialogs, sheets,
+   popovers, selects, and toasts inherit the exact same tokens. */
+:root:has([data-admin-shell]) {
+  --background: #FFFFFF;
+  --card: #FFFFFF;
+  --popover: #FFFFFF;
+  --sidebar: #FFFFFF;
+  --sidebar-accent: #F4F4F5;
+  --destructive: #0A0A0A;
+  --raven-red: #0A0A0A;
+  --chart-1: #0A0A0A;
+}
+
+.dark:has([data-admin-shell]) {
+  --background: #0A0A0A;
+  --card: #0A0A0A;
+  --popover: #0A0A0A;
+  --sidebar: #0A0A0A;
+  --destructive: #FAFAFA;
+  --raven-red: #FAFAFA;
+  --chart-1: #FAFAFA;
 }
 
 /* Specific curated typography per language. Kurdish uses one single font —
@@ -201,13 +225,26 @@
     font-feature-settings: "cv02", "cv03", "cv04";
   }
 
-  /* Form controls must explicitly inherit font-family */
+  /* Form controls must explicitly inherit font-family and never show focus rings */
   input,
   button,
   select,
   textarea,
   optgroup {
     font-family: inherit;
+  }
+
+  input,
+  select,
+  textarea,
+  input:focus,
+  input:focus-visible,
+  select:focus,
+  select:focus-visible,
+  textarea:focus,
+  textarea:focus-visible {
+    outline: none;
+    box-shadow: none;
   }
 
   /* Explicit Kurdish & RTL typography */
@@ -275,6 +312,10 @@
 
   ::selection {
     @apply bg-raven-red text-white;
+  }
+
+  :where(html:has([data-admin-shell])) ::selection {
+    @apply bg-foreground text-background;
   }
 }
 
@@ -462,4 +503,38 @@
 
 .raven-leaflet-host.raven-leaflet-osm-dark .leaflet-container img.leaflet-tile {
   mix-blend-mode: normal;
+}
+
+/* Dedicated POS sale receipt print isolation */
+[data-sale-print-portal] {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 10mm;
+  }
+
+  html[data-sale-print-active="true"],
+  html[data-sale-print-active="true"] body {
+    background: #ffffff !important;
+    color: #0a0a0a !important;
+    color-scheme: light !important;
+    min-height: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  html[data-sale-print-active="true"] body > *:not([data-sale-print-portal]) {
+    display: none !important;
+  }
+
+  html[data-sale-print-active="true"] body > [data-sale-print-portal] {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #0a0a0a !important;
+  }
 }

@@ -44,7 +44,7 @@ export function SizeColorStock({
         const total = qtyOf(product, size);
         const state = total === 0 ? "out" : total <= LOW_STOCK ? "low" : "ok";
         return (
-          <li key={size} className={cn("-mb-px flex items-center gap-3 border-b px-2.5 py-1.5", state === "out" && "bg-muted/30")}>
+          <li key={size} className="-mb-px flex items-center gap-3 border-b bg-card px-2.5 py-1.5">
             <div className="flex w-16 shrink-0 flex-col leading-tight">
               <span
                 className={cn(

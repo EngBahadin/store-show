@@ -513,7 +513,7 @@ export default function AnalyticsPage() {
             </div>
             <div>
               <dt className="text-muted-foreground">{a.analytics.savings}</dt>
-              <dd className="text-base font-bold tabular-nums text-destructive">{price(t.promo)}</dd>
+              <dd className="text-base font-bold tabular-nums text-foreground">{price(t.promo)}</dd>
             </div>
           </dl>
         }

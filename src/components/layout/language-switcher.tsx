@@ -123,7 +123,7 @@ export function LanguageSwitcher({
       <div className="hidden sm:block">
         <DropdownMenu>
           <DropdownMenuTrigger
-            className={`h-9 px-3 rounded-lg flex items-center gap-1.5 border border-border text-foreground hover:bg-secondary text-xs font-semibold transition-colors focus:outline-none focus:ring-1 focus:ring-ring ${className}`}
+            className={`h-9 px-3 rounded-lg flex items-center gap-1.5 border border-border text-foreground hover:bg-secondary text-xs font-semibold transition-colors outline-none focus:outline-none focus:ring-0 ${className}`}
             aria-label="Change language"
           >
             {showIcon && <Globe className="w-3.5 h-3.5 text-muted-foreground" />}

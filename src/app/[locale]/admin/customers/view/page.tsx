@@ -34,7 +34,14 @@ import {
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import { logActivity, useCustomers, useOrders, useSales, useSession } from "@/lib/admin/stores";
 import { orderStatusTone, saleStatusTone } from "@/lib/admin/tones";
-import { orderPairs, orderTotal, salePairs, saleTotal, type Sale } from "@/lib/admin/types";
+import {
+  formatSalePayment,
+  orderPairs,
+  orderTotal,
+  salePairs,
+  saleTotal,
+  type Sale,
+} from "@/lib/admin/types";
 import { formatNumber } from "@/lib/format";
 
 type Tab = "sales" | "orders";
@@ -68,7 +75,7 @@ export default function ViewCustomerPage() {
       number: (s) => s.number,
       date: (s) => s.createdAt,
       items: (s) => salePairs(s),
-      payment: (s) => a.sale.payments[s.paymentMethod],
+      payment: (s) => formatSalePayment(s, a.sale.payments),
       cashier: (s) => s.staffName,
       total: (s) => saleTotal(s),
       status: (s) => a.sale.statuses[s.status],
@@ -199,7 +206,7 @@ export default function ViewCustomerPage() {
             <EmptyRows title={a.customers.noSales} description="" />
           ) : (
             <Table className="text-xs [&_td]:px-4 [&_td]:py-3">
-              <TableHeader className="bg-muted/40">
+              <TableHeader className="bg-card">
                 <TableRow className="hover:bg-transparent">
                   <SortHead id="number" {...saleSort}>{a.sale.saleNumber}</SortHead>
                   <SortHead id="date" {...saleSort}>{a.common.date}</SortHead>
@@ -220,7 +227,7 @@ export default function ViewCustomerPage() {
                       {formatDate(s.createdAt, locale)}
                     </TableCell>
                     <TableCell className="hidden tabular-nums sm:table-cell">{formatNumber(salePairs(s))}</TableCell>
-                    <TableCell className="hidden md:table-cell">{a.sale.payments[s.paymentMethod]}</TableCell>
+                    <TableCell className="hidden md:table-cell">{formatSalePayment(s, a.sale.payments)}</TableCell>
                     <TableCell className="hidden lg:table-cell">{s.staffName}</TableCell>
                     <TableCell className="whitespace-nowrap font-semibold tabular-nums">{price(saleTotal(s))}</TableCell>
                     <TableCell>
@@ -235,7 +242,7 @@ export default function ViewCustomerPage() {
           <EmptyRows title={a.customers.noOrders} description="" />
         ) : (
           <Table className="text-xs [&_td]:px-4 [&_td]:py-3">
-            <TableHeader className="bg-muted/40">
+            <TableHeader className="bg-card">
               <TableRow className="hover:bg-transparent">
                 <SortHead id="number" {...orderSort}>{a.orders.order}</SortHead>
                 <SortHead id="date" {...orderSort}>{a.common.date}</SortHead>

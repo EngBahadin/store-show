@@ -188,6 +188,8 @@ function spreadOverColors(
 export function applyStockChanges(
   changes: StockChange[],
   updateProduct: (slug: string, updates: Partial<Product>) => void = updateCatalogueProduct,
+  /** Signs the logged movements; left out by the storefront, where a customer made the change. */
+  staffName?: string,
 ) {
   if (changes.length === 0) return;
 
@@ -218,7 +220,8 @@ export function applyStockChanges(
     const known = product.sizes.includes(size);
     const colors = colorsOf(product);
 
-    const log = (delta: number, color?: ProductColor) => {
+    const log = (before: number, after: number, color?: ProductColor) => {
+      const delta = after - before;
       if (delta === 0) return;
       logged.unshift({
         id: newId("mov"),
@@ -226,9 +229,12 @@ export function applyStockChanges(
         size,
         ...(color ? { color } : {}),
         delta,
+        before,
+        after,
         reason: change.reason,
         note: change.note ?? "",
         createdAt: now,
+        ...(staffName ? { staffName } : {}),
       });
     };
 
@@ -262,7 +268,7 @@ export function applyStockChanges(
       // can't bring its old counts back once it has stock again.
       const row = ((colorPatch[slug] ??= {})[key] ??= {});
       Object.assign(row, next);
-      for (const c of colors) log(next[c.id] - current[c.id], c);
+      for (const c of colors) log(current[c.id], next[c.id], c);
       total = ids.reduce((sum, id) => sum + next[id], 0);
       (patch[slug] ??= {})[key] = total;
     } else {
@@ -272,7 +278,7 @@ export function applyStockChanges(
         Math.round(change.qty ?? current + (change.delta ?? 0)),
       );
       (patch[slug] ??= {})[key] = total;
-      log(total - current);
+      log(current, total);
     }
 
     // Sync product sizes & soldOutSizes.
@@ -308,7 +314,8 @@ export function applyStockChanges(
     return {
       levels,
       colorLevels,
-      movements: [...logged, ...prev.movements].slice(0, 400),
+      // Kept long enough that a product's Log tab still shows its older stock changes.
+      movements: [...logged, ...prev.movements].slice(0, 3000),
     };
   });
 }
@@ -346,7 +353,8 @@ export function useStock() {
 
   /** Applies several stock changes in one go; see applyStockChanges. */
   const applyStock = useCallback(
-    (changes: StockChange[]) => applyStockChanges(changes, updateProduct),
+    (changes: StockChange[]) =>
+      applyStockChanges(changes, updateProduct, actingStaff()?.name),
     [updateProduct],
   );
 
@@ -465,12 +473,17 @@ export function setActingStaff(staffId: string) {
  * Appends a line to the activity log, signed by whoever is using the panel.
  * Safe to call from any event handler — it reads the session outside React.
  */
+/** The staff member using the panel right now, read outside React. */
+function actingStaff() {
+  const staffId = sessionStore.getSnapshot().value.staffId;
+  return useStaff.getItems().find((s) => s.id === staffId) ?? useStaff.getItems()[0];
+}
+
 export function logActivity(
   entry: Omit<ActivityEntry, "id" | "createdAt" | "staffId" | "staffName">,
 ) {
   const staffId = sessionStore.getSnapshot().value.staffId;
-  const member =
-    useStaff.getItems().find((s) => s.id === staffId) ?? useStaff.getItems()[0];
+  const member = actingStaff();
   useActivity.create({
     id: newId("act"),
     createdAt: new Date().toISOString(),

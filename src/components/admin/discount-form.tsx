@@ -1,19 +1,12 @@
 "use client";
 
-import { ArrowLeft, Eye, Info, Trash2, TriangleAlert, X } from "lucide-react";
-import Image from "next/image";
+import { ArrowLeft, Eye, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  ChipMultiSelect,
-  DiscountStatusBadge,
-  DiscountValueBadge,
-  ProductPicker,
-  sizesText,
-} from "@/components/admin/discount-parts";
+import { ProductPicker } from "@/components/admin/discount-parts";
 import {
   ChoicePills,
   ConfirmDialog,
@@ -24,46 +17,29 @@ import {
   TextArea,
   TextInput,
 } from "@/components/admin/ui";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  GENDERS,
-  productImage,
-  type Gender,
-  type Product,
-} from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { logActivity, useSession, useStock } from "@/lib/admin/stores";
+import { logActivity, useSession } from "@/lib/admin/stores";
 import { newId } from "@/lib/admin/types";
-import { useBrands } from "@/lib/store/brands";
-import { useCategories } from "@/lib/store/categories";
 import {
-  applyDiscount,
-  coveredSizes,
   coversProduct,
-  DISCOUNT_CHANNELS,
-  discountStatus,
-  useDiscountPricing,
+  EDITABLE_CHANNELS,
+  normaliseCode,
   useDiscounts,
   type Discount,
   type DiscountChannel,
   type DiscountKind,
-  type DiscountScope,
 } from "@/lib/store/discounts";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
-
-/** How many covered products the preview lists before "+N more". */
-const PREVIEW_ROWS = 8;
 
 /** ISO -> the value of a `datetime-local` input, in the browser's time zone. */
 function toLocalInput(iso: string | null) {
@@ -80,40 +56,41 @@ function fromLocalInput(value: string): string | null {
 }
 
 /**
- * Create or edit a discount on its own page: what it takes off, what it
- * covers (whole store, brand/category/gender, or picked products, narrowed to
- * some sizes), where it applies and when it runs. The side column previews
- * the covered products at their sale price as the form changes.
+ * Create or edit a discount on its own page: the products it covers (picked
+ * from a list filtered by brand, category, gender, stock and sales), an
+ * optional coupon code it needs, where it applies and when it runs. The
+ * settings sit in one column; the product list sits beside them in a pane
+ * pinned to the screen height that scrolls on its own, so the page stays short.
  */
 export function DiscountForm({ discount }: { discount?: Discount | null }) {
   const router = useRouter();
-  const { a, locale, href, price, size: fmtSize, t } = useAdminI18n();
+  const { a, href, t } = useAdminI18n();
   const { can } = useSession();
   const { items: discounts, create, update, remove } = useDiscounts();
   const { products } = useSeller();
-  const { brands } = useBrands();
-  const { categories } = useCategories();
-  const { qtyOf } = useStock();
-  const { now } = useDiscountPricing();
   const id = useId();
 
   const [name, setName] = useState(discount?.name ?? "");
   const [note, setNote] = useState(discount?.note ?? "");
   const [kind, setKind] = useState<DiscountKind>(discount?.kind ?? "percent");
   const [value, setValue] = useState(discount?.value ?? 10);
-  const [scope, setScope] = useState<DiscountScope>(
-    discount?.scope ?? "products",
+  // Discounts are always a list of picked products now. One saved by brand,
+  // category or gender (or for the whole store) opens with the products it
+  // covers already ticked, and is saved as that list.
+  const [picked, setPicked] = useState<string[]>(() =>
+    !discount
+      ? []
+      : discount.scope === "products"
+        ? discount.products
+        : products.filter((p) => coversProduct(discount, p)).map((p) => p.slug),
   );
-  const [brandIds, setBrandIds] = useState<string[]>(discount?.brands ?? []);
-  const [categoryIds, setCategoryIds] = useState<string[]>(
-    discount?.categories ?? [],
-  );
-  const [genders, setGenders] = useState<Gender[]>(discount?.genders ?? []);
-  const [picked, setPicked] = useState<string[]>(discount?.products ?? []);
-  const [excluded, setExcluded] = useState<string[]>(discount?.excluded ?? []);
-  const [channels, setChannels] = useState<DiscountChannel[]>(
-    discount?.channels ?? [...DISCOUNT_CHANNELS],
-  );
+  const [code, setCode] = useState(discount?.code ?? "");
+  const [channels, setChannels] = useState<DiscountChannel[]>(() => {
+    const kept = (discount?.channels ?? []).filter((c) =>
+      EDITABLE_CHANNELS.includes(c),
+    );
+    return kept.length > 0 ? kept : [...EDITABLE_CHANNELS];
+  });
   const [startsAt, setStartsAt] = useState(() =>
     toLocalInput(discount?.startsAt ?? null),
   );
@@ -126,7 +103,7 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
   const isEditing = Boolean(discount);
   const currency = t("common.currency");
 
-  /** The form as a discount, for the preview and the status badge. */
+  /** The form as a discount, as it will be saved. */
   const draft = useMemo<Discount>(
     () => ({
       id: discount?.id ?? "draft",
@@ -134,15 +111,16 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
       note: note.trim(),
       kind,
       value,
-      scope,
-      brands: scope === "filters" ? brandIds : [],
-      categories: scope === "filters" ? categoryIds : [],
-      genders: scope === "filters" ? genders : [],
-      products: scope === "products" ? picked : [],
+      scope: "products",
+      brands: [],
+      categories: [],
+      genders: [],
+      products: picked,
       // Sizes are no longer picked in the form: a discount covers every size.
       sizes: [],
-      excluded: scope === "products" ? [] : excluded,
+      excluded: [],
       channels,
+      code: normaliseCode(code),
       startsAt: fromLocalInput(startsAt),
       endsAt: fromLocalInput(endsAt),
       enabled,
@@ -155,53 +133,14 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
       note,
       kind,
       value,
-      scope,
-      brandIds,
-      categoryIds,
-      genders,
       picked,
-      excluded,
+      code,
       channels,
       startsAt,
       endsAt,
       enabled,
     ],
   );
-
-  /** Products the rules match before exclusions: the ones worth offering to leave out. */
-  const excludable = useMemo(() => {
-    const open = { ...draft, excluded: [] };
-    return products.filter(
-      (p) => coversProduct(open, p) || excluded.includes(p.slug),
-    );
-  }, [products, draft, excluded]);
-
-  const covered = useMemo(
-    () =>
-      products
-        .map((p) => ({ product: p, sizes: coveredSizes(draft, p) }))
-        .filter((row) => row.sizes.length > 0),
-    [products, draft],
-  );
-  const coveredPairs = covered.reduce(
-    (sum, row) =>
-      sum + row.sizes.reduce((n, s) => n + qtyOf(row.product, s), 0),
-    0,
-  );
-
-  // Other discounts still to come or running that share a product and a channel with this one.
-  const overlapping = useMemo(() => {
-    const slugs = new Set(covered.map((row) => row.product.slug));
-    return discounts.filter(
-      (d) =>
-        d.id !== discount?.id &&
-        discountStatus(d, now) !== "expired" &&
-        d.channels.some((c) => channels.includes(c)) &&
-        products.some((p) => slugs.has(p.slug) && coversProduct(d, p)),
-    ).length;
-  }, [discounts, discount, now, channels, products, covered]);
-
-  const status = discountStatus(draft, now);
 
   const listHref = href("/admin/discounts/");
   const viewHref = (discountId: string) =>
@@ -213,16 +152,15 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
     if (!(value > 0)) return void toast.error(a.discounts.needValue);
     if (kind === "percent" && (value < 1 || value > 99))
       return void toast.error(a.discounts.percentRange);
-    if (scope === "products" && picked.length === 0)
-      return void toast.error(a.discounts.needProducts);
-    if (
-      scope === "filters" &&
-      brandIds.length === 0 &&
-      categoryIds.length === 0 &&
-      genders.length === 0
-    )
-      return void toast.error(a.discounts.needFilters);
+    if (picked.length === 0) return void toast.error(a.discounts.needProducts);
     if (channels.length === 0) return void toast.error(a.discounts.needChannel);
+    if (
+      draft.code &&
+      discounts.some(
+        (d) => d.id !== discount?.id && normaliseCode(d.code) === draft.code,
+      )
+    )
+      return void toast.error(a.discounts.couponTaken);
     if (draft.startsAt && draft.endsAt && draft.endsAt <= draft.startsAt) {
       return void toast.error(a.discounts.badDates);
     }
@@ -309,7 +247,6 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                     type="button"
                     variant="outline"
                     onClick={() => setConfirmDelete(true)}
-                    className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                   >
                     <Trash2 data-icon="inline-start" />
                     {a.common.delete}
@@ -323,9 +260,14 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
           />
         </div>
 
+        {/*
+          Two panes instead of one long page: the settings on one side, and on
+          large screens the product list beside them, pinned to the screen
+          height so it scrolls inside itself while the settings stay in view.
+        */}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          <div className="space-y-6 lg:col-span-7 xl:col-span-8">
-            {/* Name and note */}
+          {/* Settings: what it takes off, who and where, when */}
+          <div className="space-y-6 lg:col-span-5">
             <Card>
               <CardHeader>
                 <CardTitle>{a.discounts.details}</CardTitle>
@@ -344,16 +286,8 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                   value={note}
                   onChange={setNote}
                 />
-              </CardContent>
-            </Card>
 
-            {/* What it takes off */}
-            <Card>
-              <CardHeader>
-                <CardTitle>{a.discounts.amount}</CardTitle>
-                <CardDescription>{a.discounts.kindHints[kind]}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+                {/* What it takes off */}
                 <ChoicePills
                   label={a.discounts.kind}
                   value={kind}
@@ -370,7 +304,7 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                     }),
                   )}
                 />
-                <div className="max-w-xs">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <NumberInput
                     label={valueLabel}
                     value={value}
@@ -379,94 +313,14 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                     suffix={kind === "percent" ? "%" : currency}
                     hint={kind === "percent" ? undefined : a.discounts.rounding}
                   />
+                  <TextInput
+                    label={`${a.discounts.couponCode} (${a.common.optional})`}
+                    value={code}
+                    onChange={setCode}
+                    dir="ltr"
+                    placeholder={a.discounts.couponPlaceholder}
+                  />
                 </div>
-              </CardContent>
-            </Card>
-
-            {/* What it covers */}
-            <Card>
-              <CardHeader>
-                <CardTitle>{a.discounts.appliesTo}</CardTitle>
-                <CardDescription>
-                  {a.discounts.scopeHints[scope]}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <ChoicePills
-                  label={a.discounts.appliesTo}
-                  value={scope}
-                  onChange={setScope}
-                  // "Whole store" is no longer offered; it stays only on an
-                  // older discount that was saved with it, until changed.
-                  options={(
-                    [
-                      ...(discount?.scope === "all" ? (["all"] as const) : []),
-                      "filters",
-                      "products",
-                    ] as const
-                  ).map((s) => ({
-                    value: s,
-                    label: a.discounts.scopes[s],
-                  }))}
-                />
-
-                {scope === "filters" && (
-                  <div className="space-y-4 rounded-lg border bg-muted/20 p-4">
-                    <ChipMultiSelect
-                      label={a.discounts.brands}
-                      options={brands.map((b) => ({
-                        value: b.id as string,
-                        label: b.name,
-                      }))}
-                      value={brandIds}
-                      onChange={setBrandIds}
-                    />
-                    <ChipMultiSelect
-                      label={a.discounts.categories}
-                      options={categories.map((c) => ({
-                        value: c.id as string,
-                        label: c.label[locale],
-                      }))}
-                      value={categoryIds}
-                      onChange={setCategoryIds}
-                    />
-                    <ChipMultiSelect
-                      label={a.discounts.genders}
-                      options={GENDERS.map((g) => ({
-                        value: g,
-                        label: a.products.genders[g],
-                      }))}
-                      value={genders}
-                      onChange={setGenders}
-                    />
-                  </div>
-                )}
-
-                {scope === "products" && (
-                  <Field label={a.discounts.products} required>
-                    <ProductPicker
-                      products={products}
-                      value={picked}
-                      onChange={setPicked}
-                    />
-                  </Field>
-                )}
-
-                {scope !== "products" && (
-                  <div className="border-t pt-4">
-                    <Field
-                      label={`${a.discounts.excluded} (${a.common.optional})`}
-                      hint={a.discounts.excludedHint}
-                    >
-                      <ProductPicker
-                        products={excludable}
-                        value={excluded}
-                        onChange={setExcluded}
-                        emptyLabel={a.discounts.nothingCovered}
-                      />
-                    </Field>
-                  </div>
-                )}
               </CardContent>
             </Card>
 
@@ -479,44 +333,47 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                 <fieldset className="space-y-2">
                   <legend className="mb-1.5 text-sm font-medium">
                     {a.discounts.channels}
-                    <span className="text-destructive" aria-hidden>
+                    <span className="text-muted-foreground" aria-hidden>
                       *
                     </span>
                   </legend>
-                  {DISCOUNT_CHANNELS.map((c) => {
-                    const checked = channels.includes(c);
-                    return (
-                      <label
-                        key={c}
-                        className={cn(
-                          "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/40",
-                          checked && "border-primary/40 bg-primary/5",
-                        )}
-                      >
-                        <Checkbox
-                          className="mt-0.5"
-                          checked={checked}
-                          onCheckedChange={(on) =>
-                            setChannels((prev) =>
-                              on
-                                ? DISCOUNT_CHANNELS.filter(
-                                    (x) => x === c || prev.includes(x),
-                                  )
-                                : prev.filter((x) => x !== c),
-                            )
-                          }
-                        />
-                        <span className="min-w-0">
-                          <span className="block text-sm font-medium">
-                            {a.discounts.channelNames[c]}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {EDITABLE_CHANNELS.map((c) => {
+                      const checked = channels.includes(c);
+                      return (
+                        <label
+                          key={c}
+                          title={a.discounts.channelHints[c]}
+                          className={cn(
+                            "flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 transition-colors hover:bg-muted/40",
+                            checked && "border-primary/40 bg-primary/5",
+                          )}
+                        >
+                          <Checkbox
+                            className="mt-0.5"
+                            checked={checked}
+                            onCheckedChange={(on) =>
+                              setChannels((prev) =>
+                                on
+                                  ? EDITABLE_CHANNELS.filter(
+                                      (x) => x === c || prev.includes(x),
+                                    )
+                                  : prev.filter((x) => x !== c),
+                              )
+                            }
+                          />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium">
+                              {a.discounts.channelNames[c]}
+                            </span>
+                            <span className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+                              {a.discounts.channelHints[c]}
+                            </span>
                           </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {a.discounts.channelHints[c]}
-                          </span>
-                        </span>
-                      </label>
-                    );
-                  })}
+                        </label>
+                      );
+                    })}
+                  </div>
                 </fieldset>
 
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -551,95 +408,26 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
             </Card>
           </div>
 
-          {/* Live preview */}
-          <div className="space-y-6 lg:sticky lg:top-18 lg:col-span-5 xl:col-span-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>{a.discounts.preview}</CardTitle>
-                <CardDescription>{a.discounts.previewHint}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <DiscountStatusBadge status={status} />
-                  <DiscountValueBadge discount={{ kind, value }} />
-                  {name.trim() && (
-                    <span className="truncate text-sm font-semibold">
-                      {name.trim()}
-                    </span>
-                  )}
-                </div>
-
-                <dl className="grid grid-cols-2 gap-3">
-                  <div className="rounded-lg border p-3">
-                    <dt className="text-[11px] text-muted-foreground">
-                      {a.discounts.coveredProducts}
-                    </dt>
-                    <dd className="text-xl font-bold tabular-nums">
-                      {covered.length}
-                    </dd>
-                  </div>
-                  <div className="rounded-lg border p-3">
-                    <dt className="text-[11px] text-muted-foreground">
-                      {a.discounts.coveredPairs}
-                    </dt>
-                    <dd className="text-xl font-bold tabular-nums">
-                      {coveredPairs}
-                    </dd>
-                  </div>
-                </dl>
-
-                {overlapping > 0 && (
-                  <Alert className="border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200">
-                    <TriangleAlert />
-                    <AlertDescription className="text-xs text-current">
-                      {a.discounts.overlap.replace(
-                        "{count}",
-                        String(overlapping),
-                      )}
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {covered.length === 0 ? (
-                  <Alert>
-                    <Info />
-                    <AlertDescription className="text-xs">
-                      {a.discounts.nothingCovered}
-                    </AlertDescription>
-                  </Alert>
-                ) : (
-                  <ul className="divide-y rounded-lg border">
-                    {covered
-                      .slice(0, PREVIEW_ROWS)
-                      .map(({ product, sizes: onSizes }) => (
-                        <PreviewRow
-                          key={product.slug}
-                          product={product}
-                          sale={applyDiscount({ kind, value }, product.price)}
-                          sizes={
-                            onSizes.length === product.sizes.length
-                              ? null
-                              : onSizes
-                          }
-                          price={price}
-                          sizeLabel={(list) =>
-                            sizesText(list, fmtSize, a.discounts.sizesList)
-                          }
-                        />
-                      ))}
-                    {covered.length > PREVIEW_ROWS && (
-                      <li className="px-3 py-2 text-center text-xs text-muted-foreground">
-                        {a.discounts.moreProducts.replace(
-                          "{count}",
-                          String(covered.length - PREVIEW_ROWS),
-                        )}
-                      </li>
-                    )}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+          {/* What it covers: pinned to the screen height on large screens */}
+          <Card className="gap-3 lg:sticky lg:top-18 lg:col-span-7 lg:h-[calc(100dvh-5.5rem)]">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-1">
+                {a.discounts.products}
+                <span className="text-muted-foreground" aria-hidden>
+                  *
+                </span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col">
+              <ProductPicker
+                products={products}
+                value={picked}
+                onChange={setPicked}
+                fill
+                className="min-h-0 flex-1"
+              />
+            </CardContent>
+          </Card>
         </div>
       </form>
 
@@ -663,65 +451,6 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
         />
       )}
     </>
-  );
-}
-
-function PreviewRow({
-  product,
-  sale,
-  sizes,
-  price,
-  sizeLabel,
-}: {
-  product: Product;
-  sale: number;
-  /** The covered sizes, when not all of them. */
-  sizes: number[] | null;
-  price: (n: number) => string;
-  sizeLabel: (sizes: number[]) => string;
-}) {
-  const unpriced = product.price <= 0;
-  return (
-    <li className="flex items-center gap-3 px-3 py-2">
-      <span className="relative size-10 shrink-0 overflow-hidden rounded-md border bg-white dark:bg-card">
-        <Image
-          src={productImage(product)}
-          alt=""
-          fill
-          sizes="40px"
-          className="object-contain p-0.5"
-        />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-semibold">
-          {product.name}
-        </span>
-        {sizes && (
-          <span
-            className="block truncate text-[11px] text-muted-foreground"
-            dir="ltr"
-          >
-            {sizeLabel(sizes)}
-          </span>
-        )}
-      </span>
-      <span className="shrink-0 text-end tabular-nums">
-        {unpriced ? (
-          <span className="text-xs text-muted-foreground">—</span>
-        ) : (
-          <>
-            <span className="block text-xs font-bold text-destructive">
-              {price(sale)}
-            </span>
-            {sale < product.price && (
-              <span className="block text-[10px] text-muted-foreground line-through">
-                {price(product.price)}
-              </span>
-            )}
-          </>
-        )}
-      </span>
-    </li>
   );
 }
 

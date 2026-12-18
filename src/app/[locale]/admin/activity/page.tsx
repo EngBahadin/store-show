@@ -170,7 +170,7 @@ export default function ActivityPage() {
         actions={
           can("activity", "delete") &&
           activity.items.length > 0 && (
-            <Button variant="destructive" onClick={() => setClearing(true)}>
+            <Button variant="outline" onClick={() => setClearing(true)}>
               <Trash2 data-icon="inline-start" />
               {a.activity.clear}
             </Button>

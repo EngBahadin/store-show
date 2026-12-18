@@ -2,19 +2,16 @@
 
 import {
   ArrowLeft,
-  ArrowLeftRight,
   ArrowRight,
   ChevronDown,
   Copy,
   ExternalLink,
-  Map as MapIcon,
   MapPin,
   MessageCircle,
   Navigation,
   Pencil,
   Phone,
   Trash2,
-  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -72,6 +69,7 @@ import {
   orderPairs,
   orderSubtotal,
   orderTotal,
+  formatSalePayment,
   type Order,
   type OrderStatus,
 } from "@/lib/admin/types";
@@ -87,7 +85,6 @@ export function OrderDetailView({ order }: { order: Order }) {
   const { items: activity } = useActivity();
   const { products } = useSeller();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [confirmCancel, setConfirmCancel] = useState(false);
 
   const canEdit = can("orders", "edit");
   const canDelete = can("orders", "delete");
@@ -157,42 +154,6 @@ export function OrderDetailView({ order }: { order: Order }) {
                   {a.orders.statuses[order.status]}
                 </StatusBadge>
               )}
-              {canEdit && order.status !== "cancelled" && (
-                <Button
-                  variant="outline"
-                  onClick={() => setConfirmCancel(true)}
-                  className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
-                >
-                  <X data-icon="inline-start" />
-                  {a.orders.cancelOrder}
-                </Button>
-              )}
-              {can("returns", "create") && order.status !== "cancelled" && (
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={
-                    <Link
-                      href={`${href("/admin/returns/new/")}?order=${encodeURIComponent(order.id)}`}
-                    />
-                  }
-                >
-                  <ArrowLeftRight data-icon="inline-start" />
-                  {a.nav.returns}
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={
-                  <Link
-                    href={`${href("/admin/orders/")}?view=map&order=${encodeURIComponent(order.id)}`}
-                  />
-                }
-              >
-                <MapIcon data-icon="inline-start" />
-                {a.orders.showOnMap}
-              </Button>
               {canEdit && (
                 <Button
                   nativeButton={false}
@@ -210,7 +171,6 @@ export function OrderDetailView({ order }: { order: Order }) {
                 <Button
                   variant="outline"
                   onClick={() => setConfirmDelete(true)}
-                  className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
                 >
                   <Trash2 data-icon="inline-start" />
                   {a.common.delete}
@@ -234,7 +194,7 @@ export function OrderDetailView({ order }: { order: Order }) {
             }
           >
             <Table className="text-xs">
-              <TableHeader className="bg-muted/40">
+              <TableHeader className="bg-card">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="px-4">{a.orders.product}</TableHead>
                   <TableHead className="px-2 text-center">
@@ -261,7 +221,7 @@ export function OrderDetailView({ order }: { order: Order }) {
                     <TableRow key={`${item.slug}-${item.size}-${idx}`}>
                       <TableCell className="px-4">
                         <div className="flex items-center gap-3 min-w-[180px]">
-                          <div className="relative size-11 shrink-0 overflow-hidden rounded-lg border bg-muted">
+                          <div className="relative size-11 shrink-0 overflow-hidden rounded-lg border bg-card">
                             <Image
                               src={productImage(product ?? { slug: item.slug })}
                               alt=""
@@ -321,18 +281,9 @@ export function OrderDetailView({ order }: { order: Order }) {
           <Panel
             title={
               <span className="inline-flex items-center gap-1.5">
-                <MapPin className="size-4 text-raven-red" />
+                <MapPin className="size-4 text-foreground" />
                 {a.orders.deliveryLocation}
               </span>
-            }
-            action={
-              <Badge variant="outline" className="text-[10px]">
-                {order.channel === "store"
-                  ? a.orders.inStorePickup
-                  : loc.isPinned
-                    ? a.orders.exactPin
-                    : a.orders.estimatedPin}
-              </Badge>
             }
           >
             <div className="space-y-3 p-4">
@@ -546,6 +497,17 @@ export function OrderDetailView({ order }: { order: Order }) {
             </CardHeader>
             <CardContent className="space-y-1.5  text-xs">
               <SummaryRow
+                label={a.sale.paymentMethod}
+                value={
+                  order.paymentMethod
+                    ? formatSalePayment(
+                        { paymentMethod: order.paymentMethod, bankProvider: order.bankProvider },
+                        a.sale.payments,
+                      )
+                    : "—"
+                }
+              />
+              <SummaryRow
                 label={a.orders.subtotal}
                 value={price(orderSubtotal(order))}
               />
@@ -583,15 +545,6 @@ export function OrderDetailView({ order }: { order: Order }) {
           )}
         </div>
       </div>
-
-      <ConfirmDialog
-        open={confirmCancel}
-        onOpenChange={setConfirmCancel}
-        title={a.orders.cancelOrder}
-        confirmLabel={a.orders.cancelOrder}
-        icon={<X />}
-        onConfirm={() => changeStatus("cancelled")}
-      />
 
       <ConfirmDialog
         open={confirmDelete}

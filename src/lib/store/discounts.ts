@@ -25,6 +25,8 @@ export type DiscountScope = "all" | "filters" | "products";
 export type DiscountStatus = "active" | "scheduled" | "expired" | "paused";
 
 export const DISCOUNT_CHANNELS: readonly DiscountChannel[] = ["website", "pos", "orders"];
+/** The channels a discount can be set up for in the panel: panel orders and the in-store register. */
+export const EDITABLE_CHANNELS: readonly DiscountChannel[] = ["orders", "pos"];
 export const DISCOUNT_STATUSES: readonly DiscountStatus[] = ["active", "scheduled", "paused", "expired"];
 
 export type Discount = {
@@ -47,6 +49,12 @@ export type Discount = {
   /** scope "all" and "filters": products left out even though they match. */
   excluded: string[];
   channels: DiscountChannel[];
+  /**
+   * Coupon code: when set, the discount prices only orders and register
+   * sales where this code is typed in. Empty (or missing on discounts saved
+   * before this existed) means it applies without a code.
+   */
+  code?: string;
   /** ISO; null starts at once. */
   startsAt: string | null;
   /** ISO; null runs until it is paused or deleted. */
@@ -82,6 +90,21 @@ export function coversProduct(d: Discount, p: Product): boolean {
     (d.categories.length === 0 || d.categories.includes(p.category)) &&
     (d.genders.length === 0 || d.genders.includes(p.gender))
   );
+}
+
+/** Coupon codes compare without spaces, case or Arabic-Indic digits mattering. */
+export function normaliseCode(code: string | null | undefined): string {
+  return (code ?? "")
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+    .replace(/\s+/g, "")
+    .toUpperCase();
+}
+
+/** Whether the discount applies with this coupon code (one without a code always does). */
+export function coversCode(d: Pick<Discount, "code">, code?: string | null): boolean {
+  const own = normaliseCode(d.code);
+  return own === "" || own === normaliseCode(code);
 }
 
 export function coversSize(d: Discount, size: number): boolean {
@@ -297,11 +320,23 @@ export const seedDiscounts: Discount[] = [
 
 export const useDiscounts = createCollection<Discount>("raven.discounts", seedDiscounts);
 
-/** Live discounts honoured on a channel at `now`, read outside React. */
-export function liveDiscounts(channel: DiscountChannel, now = Date.now()): Discount[] {
+/**
+ * Live discounts honoured on a channel at `now`, read outside React. A coupon
+ * counts only when its `code` is given.
+ */
+export function liveDiscounts(
+  channel: DiscountChannel,
+  now = Date.now(),
+  code?: string | null,
+): Discount[] {
   return useDiscounts
     .getItems()
-    .filter((d) => d.channels.includes(channel) && discountStatus(d, now) === "active");
+    .filter(
+      (d) =>
+        d.channels.includes(channel) &&
+        discountStatus(d, now) === "active" &&
+        coversCode(d, code),
+    );
 }
 
 /** Pre-rendered pages price against the catalogue's own date, then the real clock takes over. */
@@ -311,13 +346,19 @@ const SERVER_NOW = new Date(catalogueDate).getTime();
  * Prices with the live discounts of one channel, re-checked every minute so a
  * sale that starts or ends while the page is open takes effect.
  */
-export function useDiscountPricing(channel: DiscountChannel = "website") {
+export function useDiscountPricing(channel: DiscountChannel = "website", code?: string | null) {
   const { items, hydrated } = useDiscounts();
   const now = useClock(SERVER_NOW);
 
   const live = useMemo(
-    () => items.filter((d) => d.channels.includes(channel) && discountStatus(d, now) === "active"),
-    [items, now, channel],
+    () =>
+      items.filter(
+        (d) =>
+          d.channels.includes(channel) &&
+          discountStatus(d, now) === "active" &&
+          coversCode(d, code),
+      ),
+    [items, now, channel, code],
   );
 
   const quoteOf = useCallback((p: Product, size?: number) => quote(p, size, live), [live]);

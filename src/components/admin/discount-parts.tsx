@@ -1,23 +1,31 @@
 "use client";
 
+import { Ticket } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 
 import { SearchInput, StatusBadge } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { productImage, type Product } from "@/data/products";
+import { GENDERS, productImage, type Product } from "@/data/products";
 import { formatDateTime, useAdminI18n } from "@/lib/admin/i18n";
-import { useCustomers, useOrders, useSales } from "@/lib/admin/stores";
+import { LOW_STOCK, useCustomers, useOrders, useSales, useStock } from "@/lib/admin/stores";
 import { discountStatusTone } from "@/lib/admin/tones";
 import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
 import {
+  discountStatus,
   discountValueLabel,
+  normaliseCode,
+  useDiscountPricing,
+  useDiscounts,
   type Discount,
+  type DiscountChannel,
   type DiscountStatus,
 } from "@/lib/store/discounts";
 import { cn } from "@/lib/utils";
@@ -41,7 +49,7 @@ export function DiscountValueBadge({
   return (
     <Badge
       variant="outline"
-      className={cn("border-destructive/40 bg-destructive/10 font-bold tabular-nums text-destructive", className)}
+      className={cn("border-foreground/25 bg-card font-bold tabular-nums text-foreground", className)}
     >
       <span dir="ltr">{discountValueLabel(discount, price)}</span>
     </Badge>
@@ -203,6 +211,58 @@ export function useDiscountUsage() {
 /* ----------------------------------------------------------------- inputs */
 
 /**
+ * Where an order or a register sale takes a coupon code. Says under the box
+ * whether the code matches a coupon running on that channel.
+ */
+export function CouponCodeInput({
+  channel,
+  value,
+  onChange,
+}: {
+  channel: DiscountChannel;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { a } = useAdminI18n();
+  const id = useId();
+  const { items } = useDiscounts();
+  const { now } = useDiscountPricing(channel);
+  const code = normaliseCode(value);
+  const match = code
+    ? items.find(
+        (d) =>
+          normaliseCode(d.code) === code &&
+          d.channels.includes(channel) &&
+          discountStatus(d, now) === "active",
+      )
+    : undefined;
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="text-xs font-medium">
+        {a.discounts.couponCode}
+      </label>
+      <div className="relative">
+        <Ticket className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id={id}
+          dir="ltr"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={a.discounts.couponPlaceholder}
+          aria-invalid={(code !== "" && !match) || undefined}
+          className="h-9 ps-8 text-start font-mono uppercase"
+        />
+      </div>
+      {code !== "" && (
+        <p className={cn("text-xs", match ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
+          {match ? a.discounts.couponApplied.replace("{name}", match.name) : a.discounts.couponUnknown}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
  * Several-of-many choice as a row of chips. Nothing picked means "any",
  * which the legend says out loud.
  */
@@ -266,33 +326,128 @@ export function ChipMultiSelect<T extends string | number>({
   );
 }
 
-/** A searchable checklist of products, for "specific products" and exclusions. */
+type StockFilter = "all" | "in" | "low" | "out";
+type SalesSort = "none" | "high" | "low";
+
+/** Pairs sold of each product (by slug): orders not cancelled and register sales not voided. */
+function useSoldCounts() {
+  const { items: orders } = useOrders();
+  const { items: sales } = useSales();
+  return useMemo(() => {
+    const sold = new Map<string, number>();
+    const add = (slug: string, qty: number) => sold.set(slug, (sold.get(slug) ?? 0) + qty);
+    for (const o of orders) if (o.status !== "cancelled") o.items.forEach((it) => add(it.slug, it.qty));
+    for (const sl of sales) if (sl.status !== "voided") sl.items.forEach((it) => add(it.slug, it.qty));
+    return sold;
+  }, [orders, sales]);
+}
+
+/** A compact dropdown for the picker's filter row; `"all"` (or the first option) means no filter. */
+function PickerSelect<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: string }[];
+  label: string;
+}) {
+  return (
+    <Select
+      items={options}
+      value={value}
+      onValueChange={(next) => {
+        if (next != null) onChange(next as T);
+      }}
+    >
+      <SelectTrigger size="sm" aria-label={label} className="h-8 w-full min-w-0 text-xs">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/**
+ * A searchable checklist of products, narrowed by brand, category, gender and
+ * stock, and sortable by how many pairs each has sold.
+ */
 export function ProductPicker({
   products,
   value,
   onChange,
   emptyLabel,
+  fill = false,
+  className,
 }: {
   products: Product[];
   value: string[];
   onChange: (slugs: string[]) => void;
   /** Shown when there is nothing to list at all. */
   emptyLabel?: string;
+  /**
+   * Grow to the height of the parent (which must give it one) and scroll the
+   * list inside, instead of capping the list at a share of the screen.
+   */
+  fill?: boolean;
+  className?: string;
 }) {
-  const { a, price } = useAdminI18n();
-  const { nameOf } = useBrands();
+  const { a, locale, price } = useAdminI18n();
+  const { brands, nameOf } = useBrands();
+  const { categories } = useCategories();
+  const { qtyOf, totalOf } = useStock();
+  const soldOf = useSoldCounts();
   const [search, setSearch] = useState("");
   const [onlySelected, setOnlySelected] = useState(false);
+  const [brand, setBrand] = useState("all");
+  const [category, setCategory] = useState("all");
+  const [gender, setGender] = useState("all");
+  const [stock, setStock] = useState<StockFilter>("all");
+  const [sort, setSort] = useState<SalesSort>("none");
+
+  const stockOf = useCallback(
+    (p: Product): Exclude<StockFilter, "all"> => {
+      if (totalOf(p) <= 0) return "out";
+      return p.sizes.some((sz) => {
+        const q = qtyOf(p, sz);
+        return q > 0 && q <= LOW_STOCK;
+      })
+        ? "low"
+        : "in";
+    },
+    [qtyOf, totalOf],
+  );
 
   const selected = useMemo(() => new Set(value), [value]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       if (onlySelected && !selected.has(p.slug)) return false;
+      if (brand !== "all" && p.brand !== brand) return false;
+      if (category !== "all" && p.category !== category) return false;
+      if (gender !== "all" && p.gender !== gender) return false;
+      if (stock !== "all") {
+        const level = stockOf(p);
+        // "In stock" includes the ones running low: they still have pairs.
+        if (stock === "in" ? level === "out" : level !== stock) return false;
+      }
       if (!q) return true;
       return `${p.name} ${p.code} ${nameOf(p.brand)}`.toLowerCase().includes(q);
     });
-  }, [products, search, onlySelected, selected, nameOf]);
+    if (sort !== "none") {
+      const dir = sort === "high" ? -1 : 1;
+      list.sort((x, y) => dir * ((soldOf.get(x.slug) ?? 0) - (soldOf.get(y.slug) ?? 0)));
+    }
+    return list;
+  }, [products, search, onlySelected, selected, nameOf, brand, category, gender, stock, stockOf, sort, soldOf]);
 
   const toggle = (slug: string, on: boolean) =>
     onChange(on ? [...value, slug] : value.filter((s) => s !== slug));
@@ -304,39 +459,93 @@ export function ProductPicker({
   };
 
   return (
-    <div className="overflow-hidden rounded-lg border">
-      <div className="flex flex-col gap-2 border-b bg-muted/30 p-2 sm:flex-row sm:items-center">
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          delay={0}
-          placeholder={a.discounts.searchProducts}
-          className="sm:max-w-none sm:flex-1"
-        />
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant={onlySelected ? "secondary" : "ghost"}
-            size="sm"
-            onClick={() => setOnlySelected((v) => !v)}
-            aria-pressed={onlySelected}
-          >
-            {a.discounts.showSelected}
-            <Badge variant="outline" className="h-4 px-1 text-[10px] tabular-nums">
-              {value.length}
-            </Badge>
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={selectShown} disabled={shown.length === 0}>
-            {a.discounts.selectShown}
-          </Button>
-          {value.length > 0 && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => onChange([])}>
-              {a.discounts.clearSelection}
+    <div className={cn("flex flex-col overflow-hidden rounded-lg border", className)}>
+      <div className="shrink-0 space-y-2 border-b bg-card p-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            delay={0}
+            placeholder={a.discounts.searchProducts}
+            className="sm:max-w-none sm:flex-1"
+          />
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant={onlySelected ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setOnlySelected((v) => !v)}
+              aria-pressed={onlySelected}
+            >
+              {a.discounts.showSelected}
+              <Badge variant="outline" className="h-4 px-1 text-[10px] tabular-nums">
+                {value.length}
+              </Badge>
             </Button>
-          )}
+            <Button type="button" variant="ghost" size="sm" onClick={selectShown} disabled={shown.length === 0}>
+              {a.discounts.selectShown}
+            </Button>
+            {value.length > 0 && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => onChange([])}>
+                {a.discounts.clearSelection}
+              </Button>
+            )}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+          <PickerSelect
+            label={a.discounts.brands}
+            value={brand}
+            onChange={setBrand}
+            options={[
+              { value: "all", label: a.discounts.allBrands },
+              ...brands.map((b) => ({ value: b.id as string, label: b.name })),
+            ]}
+          />
+          <PickerSelect
+            label={a.discounts.categories}
+            value={category}
+            onChange={setCategory}
+            options={[
+              { value: "all", label: a.discounts.allCategories },
+              ...categories.map((c) => ({ value: c.id as string, label: c.label[locale] })),
+            ]}
+          />
+          <PickerSelect
+            label={a.discounts.genders}
+            value={gender}
+            onChange={setGender}
+            options={[
+              { value: "all", label: a.discounts.allGenders },
+              ...GENDERS.map((g) => ({ value: g as string, label: a.products.genders[g] })),
+            ]}
+          />
+          <PickerSelect
+            label={a.discounts.stockFilter.all}
+            value={stock}
+            onChange={setStock}
+            options={(["all", "in", "low", "out"] as const).map((k) => ({
+              value: k,
+              label: a.discounts.stockFilter[k],
+            }))}
+          />
+          <PickerSelect
+            label={a.discounts.salesSort.none}
+            value={sort}
+            onChange={setSort}
+            options={(["none", "high", "low"] as const).map((k) => ({
+              value: k,
+              label: a.discounts.salesSort[k],
+            }))}
+          />
         </div>
       </div>
-      <ul className="max-h-80 divide-y overflow-y-auto">
+      <ul
+        className={cn(
+          "divide-y overflow-y-auto overscroll-contain",
+          fill ? "max-h-[60vh] min-h-0 flex-1 lg:max-h-none" : "max-h-[70vh]",
+        )}
+      >
         {shown.length === 0 ? (
           <li className="px-3 py-8 text-center text-xs text-muted-foreground">
             {products.length === 0 && emptyLabel ? emptyLabel : a.discounts.noProductMatch}
@@ -344,6 +553,8 @@ export function ProductPicker({
         ) : (
           shown.map((p) => {
             const checked = selected.has(p.slug);
+            const pairs = totalOf(p);
+            const level = stockOf(p);
             return (
               <li key={p.slug}>
                 <label
@@ -364,6 +575,20 @@ export function ProductPicker({
                       </span>
                       {" · "}
                       {nameOf(p.brand)}
+                      {" · "}
+                      <span
+                        className={cn(
+                          "tabular-nums",
+                          level === "out" && "text-destructive",
+                          level === "low" && "text-amber-600 dark:text-amber-400",
+                        )}
+                      >
+                        {level === "out" ? a.discounts.stockFilter.out : `${pairs} ${a.discounts.coveredPairs}`}
+                      </span>
+                      {" · "}
+                      <span className="tabular-nums">
+                        {a.discounts.soldCount.replace("{count}", String(soldOf.get(p.slug) ?? 0))}
+                      </span>
                     </span>
                   </span>
                   <span className="shrink-0 text-xs font-semibold tabular-nums">

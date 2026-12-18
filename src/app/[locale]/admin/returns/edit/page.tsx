@@ -6,7 +6,7 @@ import { NotFoundCard } from "@/components/admin/not-found-card";
 import { ReturnForm } from "@/components/admin/return-form";
 import { LoadingRows, NoAccess } from "@/components/admin/ui";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { useCustomers, useOrders, useReturns, useSession } from "@/lib/admin/stores";
+import { useCustomers, useOrders, useReturns, useSales, useSession } from "@/lib/admin/stores";
 
 export default function EditReturnPage() {
   const id = useSearchParams().get("id") ?? "";
@@ -15,9 +15,10 @@ export default function EditReturnPage() {
   const returns = useReturns();
   const orders = useOrders();
   const customers = useCustomers();
+  const sales = useSales();
 
   if (!can("returns", "edit")) return <NoAccess />;
-  if (!returns.hydrated || !orders.hydrated || !customers.hydrated) return <LoadingRows />;
+  if (!returns.hydrated || !orders.hydrated || !customers.hydrated || !sales.hydrated) return <LoadingRows />;
 
   const request = returns.items.find((r) => r.id === id);
   if (!request) {

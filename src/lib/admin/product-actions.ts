@@ -3,11 +3,12 @@
 import { useCallback } from "react";
 
 import type { BrandId, CategoryId, Gender, Product, ProductColor } from "@/data/products";
-import { colorsOf } from "@/lib/colors";
+import { colorName, colorsOf } from "@/lib/colors";
 import type { Locale } from "@/lib/i18n/config";
 import { useSeller } from "@/lib/store/seller-store";
 
 import { logActivity, useStock, type StockChange } from "./stores";
+import type { ActivityChange } from "./types";
 
 /**
  * One EU size and how many pairs of it are on hand. For a product stocked in
@@ -84,6 +85,43 @@ export type ProductInput = {
   /** Colors the product is stocked in; empty or missing counts pairs per size only. */
   colors?: ProductColor[];
 };
+
+/**
+ * The fields a save changes, as raw values (ids, numbers, "true"/"false");
+ * the product page translates them when it shows the log. Photos are compared
+ * by count, plus a "main photo replaced" line, since their sources are long URLs.
+ */
+function productChanges(
+  original: Product,
+  input: ProductInput,
+  sizes: number[],
+  extras: string[],
+  colors: ProductColor[] | undefined,
+  locale: Locale,
+): ActivityChange[] {
+  const out: ActivityChange[] = [];
+  const add = (field: string, from: string, to: string) => {
+    if (from !== to) out.push({ field, from, to });
+  };
+  add("name", original.name, input.name.trim() || original.name);
+  add("code", original.code, input.code.trim() || original.code);
+  add("price", String(original.price), String(input.price));
+  add("compareAt", String(original.compareAt ?? ""), String(input.compareAt ?? ""));
+  add("brand", original.brand, input.brand);
+  add("category", original.category, input.category);
+  add("gender", original.gender, input.gender);
+  add("colorway", original.colorway[locale] ?? "", input.colorway.trim() || original.colorway[locale] || "");
+  add("description", original.description[locale] ?? "", input.description.trim() || original.description[locale] || "");
+  add("videoUrl", original.videoUrl ?? "", input.videoUrl?.trim() ?? "");
+  add("featured", String(Boolean(original.featured)), String(input.featured));
+  const nextMain = input.image === original.slug ? undefined : input.image;
+  if ((original.image ?? "") !== (nextMain ?? "")) out.push({ field: "image", from: "", to: "" });
+  add("images", String(original.images?.length ?? 0), String(extras.length));
+  add("sizes", original.sizes.join(", "), sizes.join(", "));
+  const names = (list: ProductColor[]) => list.map((c) => colorName(c, locale)).join(", ");
+  add("colors", names(colorsOf(original)), names(colors ?? []));
+  return out;
+}
 
 /** One stock change per size, or per size and color when the product has colors. */
 function rowChanges(product: Product, rows: SizeRow[], reason: StockChange["reason"], note: string): StockChange[] {
@@ -279,6 +317,7 @@ export function useProductActions() {
       action: "update",
       target: input.name.trim() || original.name,
       targetId: original.slug,
+      changes: productChanges(original, input, sizes, extras, colors, locale),
     });
   };
 

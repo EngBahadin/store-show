@@ -8,7 +8,7 @@ import { getCatalogue } from "@/lib/store/seller-store";
 
 /**
  * The register's open cart. It is shared by the sale page (where items are
- * picked) and the cart page (where prices, customer and payment are set), and
+ * picked) and the cart page (where prices, customer, coupon and payment are set), and
  * kept in localStorage so a reload mid-sale doesn't lose it.
  */
 export type CartLine = SaleItem & { key: string };
@@ -32,7 +32,7 @@ const setLines = (updater: (prev: CartLine[]) => CartLine[]) =>
  * on the line so the sale shows what it saved.
  */
 function registerPrice(product: Product, size: number) {
-  const q = quote(product, size, liveDiscounts("pos"));
+  const q = quote(product, size, liveDiscounts("pos", Date.now(), cartCoupon));
   return {
     catalogPrice: q.price,
     discountId: q.discount?.id,
@@ -40,6 +40,9 @@ function registerPrice(product: Product, size: number) {
     listPrice: q.discount ? q.base : undefined,
   };
 }
+
+/** The coupon code typed on the cart page; coupon discounts price lines only with it. */
+let cartCoupon: string | null = null;
 
 /** Line price fields, charged at the register price, leaving out the discount ones when none applies. */
 function withPrice(price: ReturnType<typeof registerPrice>) {
@@ -144,10 +147,36 @@ function setVariant(key: string, size: number, color: ProductColor | undefined, 
   });
 }
 
+/**
+ * Sets the sale's coupon code and re-prices every line, so a coupon discount
+ * kicks in (or drops out). Prices typed by hand stay.
+ */
+function setCoupon(code: string | null) {
+  cartCoupon = code;
+  const catalogue = getCatalogue();
+  setLines((prev) => {
+    let changed = false;
+    const next = prev.map((l) => {
+      const product = catalogue.find((p) => p.slug === l.slug);
+      if (!product) return l;
+      const price = registerPrice(product, l.size);
+      if (price.catalogPrice === l.catalogPrice && price.discountId === l.discountId) return l;
+      changed = true;
+      const { discountId: _d, discountName: _n, listPrice: _l, ...plain } = l;
+      void _d;
+      void _n;
+      void _l;
+      const custom = l.unitPrice !== l.catalogPrice;
+      return { ...plain, ...withPrice(price), ...(custom ? { unitPrice: l.unitPrice } : {}) };
+    });
+    return changed ? next : prev;
+  });
+}
+
 const remove = (key: string) => setLines((prev) => prev.filter((l) => l.key !== key));
 const clear = () => setLines(() => []);
 
 export function usePosCart() {
   const { value, hydrated } = usePersistedStore(store);
-  return { lines: value.lines, hydrated, add, setQty, setPrice, setVariant, remove, clear };
+  return { lines: value.lines, hydrated, add, setQty, setPrice, setVariant, setCoupon, remove, clear };
 }

@@ -326,7 +326,7 @@ export default function CustomersPage() {
           <BulkBar count={selected.length} onClear={() => setSelected([])}>
             <Button
               size="sm"
-              variant="destructive"
+              variant="outline"
               onClick={() => setConfirm(selected)}
             >
               {a.common.deleteSelected}

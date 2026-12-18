@@ -1,32 +1,54 @@
 "use client";
 
-import { ArrowLeft, BadgePercent, CheckCircle2, Minus, Plus, RotateCcw, ShoppingCart, Tag, Trash2, UserRound, X } from "lucide-react";
+import {
+  ArrowLeft,
+  BadgePercent,
+  Banknote,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Landmark,
+  Minus,
+  Plus,
+  RotateCcw,
+  ShoppingCart,
+  Tag,
+  Trash2,
+  UserRound,
+  X,
+} from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ColorDot } from "@/components/admin/color-picker";
 import { ComboboxField, type ComboOption } from "@/components/admin/combobox";
+import { CouponCodeInput } from "@/components/admin/discount-parts";
 import { QuickCustomerDialog } from "@/components/admin/quick-create";
 import { SaleReceiptSheet } from "@/components/admin/sale-history";
-import { Field, LoadingRows, NoAccess, NumberInput, PageHeader } from "@/components/admin/ui";
+import { Field, LabelAddButton, LoadingRows, NoAccess, NumberInput, PageHeader } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
+import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from "@/components/ui/popover";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { productImage, type ProductColor } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { usePosCart, type CartLine } from "@/lib/admin/pos-cart";
 import { logActivity, useCustomers, useSales, useSession, useStock } from "@/lib/admin/stores";
 import {
+  BANK_PROVIDERS,
+  BANK_PROVIDER_LABELS,
   newId,
   saleCatalogSubtotal,
   salePairs,
   saleSubtotal,
+  type BankProvider,
   type Customer,
   type Sale,
   type SaleItem,
@@ -50,9 +72,24 @@ export default function SaleCartPage() {
 
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [customerQuery, setCustomerQuery] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "bank">("cash");
+  const [bankProvider, setBankProvider] = useState<BankProvider | null>(null);
+  const [bankPopoverOpen, setBankPopoverOpen] = useState(false);
+  const bankCardRef = useRef<HTMLDivElement>(null);
   const [discount, setDiscount] = useState(0);
   const [note, setNote] = useState("");
   const [receipt, setReceipt] = useState<Sale | null>(null);
+
+  // Coupon discounts price the cart only while their code is typed in.
+  const [coupon, setCoupon] = useState("");
+  const { setCoupon: priceCartWith } = cart;
+  const cartReady = cart.hydrated;
+  useEffect(() => {
+    if (!cartReady) return;
+    priceCartWith(coupon);
+  }, [cartReady, coupon, priceCartWith]);
+  // Leaving the cart page drops the code, so lines go back to their usual price.
+  useEffect(() => () => priceCartWith(null), [priceCartWith]);
 
   const productBySlug = useMemo(() => new Map(products.map((p) => [p.slug, p])), [products]);
   const customerOptions = useMemo<ComboOption[]>(
@@ -125,6 +162,10 @@ export default function SaleCartPage() {
 
   const completeSale = () => {
     if (lines.length === 0) return void toast.error(a.sale.emptyCartError);
+    if (paymentMethod === "bank" && !bankProvider) {
+      setBankPopoverOpen(true);
+      return void toast.error(a.sale.needBank);
+    }
     for (const line of lines) {
       const product = productBySlug.get(line.slug);
       // Every pair needs one of its product's own colors.
@@ -159,7 +200,8 @@ export default function SaleCartPage() {
       customerId: selectedCustomer?.id,
       customerName: selectedCustomer?.name ?? "",
       customerPhone: selectedCustomer?.phone,
-      paymentMethod: "cash",
+      paymentMethod,
+      ...(paymentMethod === "bank" && bankProvider ? { bankProvider } : {}),
       items,
       discount,
       status: "completed",
@@ -188,6 +230,8 @@ export default function SaleCartPage() {
     );
 
     cart.clear();
+    setCoupon("");
+    setBankPopoverOpen(false);
     setReceipt(sale);
     toast.success(`${a.sale.saleCompleted} (#S-${number})`);
   };
@@ -231,7 +275,7 @@ export default function SaleCartPage() {
                 size="xs"
                 variant="ghost"
                 onClick={cart.clear}
-                className="text-muted-foreground hover:text-destructive"
+                className="text-muted-foreground hover:text-foreground"
               >
                 {a.sale.clearCart}
               </Button>
@@ -264,7 +308,7 @@ export default function SaleCartPage() {
                   <li key={line.key} className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
                     {/* Product + remove */}
                     <div className="flex items-start gap-3">
-                      <div className="relative size-14 shrink-0 overflow-hidden rounded-lg border bg-muted">
+                      <div className="relative size-14 shrink-0 overflow-hidden rounded-lg border bg-card">
                         <Image
                           src={productImage({ slug: line.slug, image: line.image })}
                           alt=""
@@ -287,7 +331,7 @@ export default function SaleCartPage() {
                         {line.discountName && (
                           <Badge
                             variant="outline"
-                            className="mt-1 h-4 border-destructive/40 bg-destructive/10 px-1.5 text-[9px] text-destructive"
+                            className="mt-1 h-4 border-foreground/25 bg-card px-1.5 text-[9px] text-foreground"
                           >
                             <BadgePercent className="size-2.5" />
                             {line.discountName}
@@ -310,7 +354,7 @@ export default function SaleCartPage() {
                         size="icon-sm"
                         onClick={() => cart.remove(line.key)}
                         aria-label={a.common.delete}
-                        className="-me-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        className="-me-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         <Trash2 className="size-4" />
                       </Button>
@@ -478,9 +522,16 @@ export default function SaleCartPage() {
           {/* Checkout: customer (optional), payment, totals */}
           <Card className="gap-0 py-0 lg:sticky lg:top-18 lg:col-span-5 xl:col-span-4">
             <CardContent className="space-y-4 p-4">
-              <Field label={a.sale.customerOptional}>
+              <Field
+                label={a.sale.customerOptional}
+                action={
+                  can("customers", "create") && (
+                    <LabelAddButton label={a.customers.add} onClick={() => setCustomerQuery("")} />
+                  )
+                }
+              >
                 {selectedCustomer ? (
-                  <div className="flex items-center gap-2.5 rounded-lg border bg-muted/40 px-3 py-2">
+                  <div className="flex items-center gap-2.5 rounded-lg border bg-card px-3 py-2">
                     <UserRound className="size-4 shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1 leading-tight">
                       <div className="truncate text-sm font-semibold">{selectedCustomer.name}</div>
@@ -513,6 +564,136 @@ export default function SaleCartPage() {
                 )}
               </Field>
 
+              <Field label={a.sale.paymentMethod}>
+                <RadioGroup
+                  value={paymentMethod}
+                  onValueChange={(v) => {
+                    const next = v === "bank" ? "bank" : "cash";
+                    setPaymentMethod(next);
+                    setBankPopoverOpen(next === "bank");
+                  }}
+                  className="grid grid-cols-2 gap-2"
+                >
+                  <div
+                    onClick={() => {
+                      setPaymentMethod("cash");
+                      setBankPopoverOpen(false);
+                    }}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors",
+                      paymentMethod === "cash"
+                        ? "border-primary bg-primary/5 text-foreground"
+                        : "bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                    )}
+                  >
+                    <RadioGroupItem
+                      value="cash"
+                      aria-label={a.sale.payments.cash}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <Banknote className="size-4 shrink-0" />
+                    <span className="truncate">{a.sale.payments.cash}</span>
+                  </div>
+
+                  <div
+                    ref={bankCardRef}
+                    onClick={() => {
+                      if (paymentMethod !== "bank") {
+                        setPaymentMethod("bank");
+                        setBankPopoverOpen(true);
+                      } else {
+                        setBankPopoverOpen((prev) => !prev);
+                      }
+                    }}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors",
+                      paymentMethod === "bank"
+                        ? "border-primary bg-primary/5 text-foreground"
+                        : "bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                    )}
+                  >
+                    <RadioGroupItem
+                      value="bank"
+                      aria-label={a.sale.payments.bank}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (paymentMethod === "bank") {
+                          setBankPopoverOpen((prev) => !prev);
+                        }
+                      }}
+                    />
+                    <Landmark className="size-4 shrink-0" />
+                    <span className="truncate">{a.sale.payments.bank}</span>
+                    {paymentMethod === "bank" && bankProvider && (
+                      <Badge variant="secondary" className="ms-auto h-5 px-1.5 text-[10px] font-bold">
+                        {BANK_PROVIDER_LABELS[bankProvider]}
+                      </Badge>
+                    )}
+                    <ChevronDown
+                      className={cn(
+                        "size-3.5 shrink-0 opacity-60",
+                        !(paymentMethod === "bank" && bankProvider) && "ms-auto",
+                      )}
+                    />
+                  </div>
+                </RadioGroup>
+
+                <Popover
+                  open={bankPopoverOpen}
+                  onOpenChange={(open, details) => {
+                    if (
+                      !open &&
+                      details.reason === "outside-press" &&
+                      details.event.target instanceof Node &&
+                      bankCardRef.current?.contains(details.event.target)
+                    ) {
+                      return;
+                    }
+                    setBankPopoverOpen(open);
+                  }}
+                >
+                  <PopoverContent
+                    anchor={bankCardRef}
+                    align="end"
+                    sideOffset={6}
+                    className="w-60 gap-2 p-2.5"
+                  >
+                    <PopoverHeader className="px-1">
+                      <PopoverTitle className="text-xs font-semibold text-muted-foreground">
+                        {a.sale.selectBank}
+                      </PopoverTitle>
+                    </PopoverHeader>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {BANK_PROVIDERS.map((provider) => {
+                        const selected = bankProvider === provider;
+                        return (
+                          <button
+                            key={provider}
+                            type="button"
+                            onClick={() => {
+                              setPaymentMethod("bank");
+                              setBankProvider(provider);
+                              setBankPopoverOpen(false);
+                            }}
+                            className={cn(
+                              "flex cursor-pointer items-center justify-between gap-1.5 rounded-md border px-2.5 py-2 text-xs font-semibold transition-colors",
+                              selected
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "bg-card text-foreground hover:bg-muted",
+                            )}
+                          >
+                            <span>{BANK_PROVIDER_LABELS[provider]}</span>
+                            {selected && <Check className="size-3.5 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </Field>
+
+              <CouponCodeInput channel="pos" value={coupon} onChange={setCoupon} />
+
               <NumberInput label={a.sale.discount} value={discount} onChange={setDiscount} suffix={currency} />
 
               <Input
@@ -522,7 +703,7 @@ export default function SaleCartPage() {
                 className="h-9 text-sm"
               />
 
-              <div className="space-y-1.5 rounded-lg bg-muted/60 p-3.5 text-xs">
+              <div className="space-y-1.5 rounded-lg border bg-card p-3.5 text-xs">
                 {priceDiff !== 0 && (
                   <>
                     <div className="flex items-center justify-between text-muted-foreground">
@@ -542,9 +723,9 @@ export default function SaleCartPage() {
                   <span className="font-semibold text-foreground tabular-nums">{price(subtotal)}</span>
                 </div>
                 {discount > 0 && (
-                  <div className="flex items-center justify-between text-destructive">
+                  <div className="flex items-center justify-between text-muted-foreground">
                     <span>{a.sale.discount}</span>
-                    <span className="font-semibold tabular-nums">− {price(discount)}</span>
+                    <span className="font-semibold tabular-nums text-foreground">− {price(discount)}</span>
                   </div>
                 )}
                 <div className="flex items-center justify-between border-t pt-2 text-base font-extrabold">

@@ -245,7 +245,7 @@ function RoleForm({
 
       <div className="rounded-lg border overflow-hidden">
         <Table className="text-xs">
-          <TableHeader className="bg-muted/40">
+          <TableHeader className="bg-card">
             <TableRow className="hover:bg-transparent">
               <TableHead scope="col" className="px-3 text-xs font-semibold text-muted-foreground">
                 {a.permissions.module}

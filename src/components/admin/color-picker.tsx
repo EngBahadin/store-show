@@ -3,6 +3,7 @@
 import { Check, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 
+import { LabelAddButton } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -102,16 +103,15 @@ export function ProductColorSelect({
 
   return (
     <div className="space-y-2">
-      <div>
+      <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-sm font-medium">
           {a.colors.color}
         </label>
-        <p className="text-xs text-muted-foreground">{a.colors.singleHint}</p>
+        <LabelAddButton label={a.colors.add} onClick={() => setAdding(true)} />
       </div>
 
-      <div className="flex items-center gap-2">
-        <Select items={items} value={value?.id ?? NO_COLOR} onValueChange={pick}>
-          <SelectTrigger id={id} className="h-9 min-w-0 flex-1">
+      <Select items={items} value={value?.id ?? NO_COLOR} onValueChange={pick}>
+          <SelectTrigger id={id} className="h-9 w-full min-w-0">
             <SelectValue>
               {() =>
                 value ? (
@@ -141,18 +141,6 @@ export function ProductColorSelect({
             ))}
           </SelectContent>
         </Select>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-lg"
-          onClick={() => setAdding(true)}
-          aria-label={a.colors.custom}
-          title={a.colors.custom}
-          className="shrink-0"
-        >
-          <Plus />
-        </Button>
-      </div>
 
       {adding && (
         <CustomColorDialog existing={options} onClose={() => setAdding(false)} onAdd={addCustom} />
@@ -200,7 +188,7 @@ function CustomColorDialog({
           <div className="space-y-1.5">
             <label htmlFor={nameId} className="text-sm font-medium">
               {a.colors.namePlaceholder}
-              <span className="text-destructive">*</span>
+              <span className="text-muted-foreground">*</span>
             </label>
             <Input
               id={nameId}
@@ -241,7 +229,7 @@ function CustomColorDialog({
                   className="h-9 w-12 shrink-0 cursor-pointer rounded-md border bg-background p-0.5"
                 />
               )}
-              <span className="inline-flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border bg-muted/30 px-3 text-sm">
+              <span className="inline-flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border bg-card px-3 text-sm">
                 <ColorDot color={{ hex, hex2: gradient ? hex2 : undefined }} className="size-4" />
                 <span className="truncate">{name.trim() || a.colors.namePlaceholder}</span>
                 <span className="ms-auto font-mono text-xs uppercase text-muted-foreground" dir="ltr">
@@ -412,7 +400,7 @@ export function ProductColorsField({
           {value.map((color) => (
             <li
               key={color.id}
-              className="inline-flex h-7 items-center gap-1 rounded-full border bg-muted/40 ps-2 pe-1 text-xs font-medium"
+              className="inline-flex h-7 items-center gap-1 rounded-full border bg-card ps-2 pe-1 text-xs font-medium"
             >
               <ColorTag color={color} />
               {!isLocked(color) && (
@@ -421,7 +409,7 @@ export function ProductColorsField({
                 onClick={() => toggle(color)}
                 aria-label={`${a.colors.remove}: ${colorName(color, locale)}`}
                 title={a.colors.remove}
-                className="flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                className="flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <X className="size-3" />
               </button>

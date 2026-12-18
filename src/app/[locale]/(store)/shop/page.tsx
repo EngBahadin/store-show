@@ -266,7 +266,7 @@ function ShopContent() {
               "Search name, brand or code...",
             )}
             // 16px on phones: anything smaller makes iOS Safari zoom the page on focus.
-            className="w-full h-10 bg-card border border-border rounded-lg ps-10 pe-9 text-base sm:text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors [&::-webkit-search-cancel-button]:hidden"
+            className="w-full h-10 bg-card border border-border rounded-lg ps-10 pe-9 text-base sm:text-xs text-foreground placeholder:text-muted-foreground outline-none ring-0 focus:outline-none focus:ring-0 focus:border-foreground/40 transition-colors [&::-webkit-search-cancel-button]:hidden"
           />
           {query && (
             <button

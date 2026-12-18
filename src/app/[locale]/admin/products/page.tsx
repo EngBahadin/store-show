@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Images, Plus } from "lucide-react";
+import { Eye, Images, Plus, Star } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,7 +23,6 @@ import {
 import { DataTable, type Column } from "@/components/admin/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -41,33 +40,23 @@ import {
   type Product,
 } from "@/data/products";
 import { formatDateTime, useAdminI18n } from "@/lib/admin/i18n";
-import { logActivity, useSession } from "@/lib/admin/stores";
+import { logActivity, useOrders, useSales, useSession, useStock } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { useServerTable } from "@/lib/admin/use-server-table";
 import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
-import {
-  applyDiscount,
-  coversProduct,
-  discountStatus,
-  useDiscounts,
-  type Discount,
-} from "@/lib/store/discounts";
 import { useMountTime } from "@/lib/store/persisted";
 import { useSeller } from "@/lib/store/seller-store";
 
 /**
  * Filters of the product list; "stale" = not updated within the freshness window.
- * "unpriced" has no tab of its own: the overview's "No price" card links to it.
+ * "unpriced" and "stale" have no tab of their own: the overview's cards link to them.
  */
-type Filter = "all" | "in-stock" | "sold-out" | "sale" | "unpriced" | "stale";
+type Filter = "all" | "in-stock" | "sold-out" | "sale" | "featured" | "unpriced" | "stale";
 
 const isSoldOut = (p: Product) =>
   p.stock === 0 || (p.soldOutSizes?.length ?? 0) >= p.sizes.length;
 const isOnSale = (p: Product) => Boolean(p.compareAt && p.compareAt > p.price);
-/** Whether the discount actually takes money off this product (it covers it and the price drops). */
-const takesOff = (d: Discount, p: Product) =>
-  p.price > 0 && coversProduct(d, p) && applyDiscount(d, p.price) < p.price;
 
 export default function ProductsPage() {
   const router = useRouter();
@@ -76,7 +65,9 @@ export default function ProductsPage() {
   const { products, deleteProduct, bulkDelete, bulkMarkSoldOut } = useSeller();
   const { categories, labelOf } = useCategories();
   const { brands, nameOf: brandName } = useBrands();
-  const { items: discounts } = useDiscounts();
+  const { totalOf } = useStock();
+  const { items: orders } = useOrders();
+  const { items: sales } = useSales();
 
   const [selected, setSelected] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string[] | null>(null);
@@ -85,11 +76,14 @@ export default function ProductsPage() {
   const now = useMountTime(new Date(catalogueDate).getTime());
   const staleCutoff = now - FRESHNESS_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
-  // The discounts running now: the "Discounted" switch shows the products they lower the price of.
-  const liveDiscounts = useMemo(
-    () => discounts.filter((d) => discountStatus(d, now) === "active"),
-    [discounts, now],
-  );
+  // Pairs sold per product: orders (cancelled left out) plus in-store sales (voided left out).
+  const soldBySlug = useMemo(() => {
+    const map = new Map<string, number>();
+    const tally = (slug: string, qty: number) => map.set(slug, (map.get(slug) ?? 0) + qty);
+    for (const o of orders) if (o.status !== "cancelled") for (const i of o.items) tally(i.slug, i.qty);
+    for (const s of sales) if (s.status !== "voided") for (const i of s.items) tally(i.slug, i.qty);
+    return map;
+  }, [orders, sales]);
 
   const counts = useMemo(
     () => ({
@@ -97,9 +91,9 @@ export default function ProductsPage() {
       "in-stock": products.filter((p) => !isSoldOut(p)).length,
       "sold-out": products.filter(isSoldOut).length,
       sale: products.filter(isOnSale).length,
-      stale: products.filter((p) => new Date(lastUpdated(p)).getTime() <= staleCutoff).length,
+      featured: products.filter((p) => p.featured).length,
     }),
-    [products, staleCutoff],
+    [products],
   );
 
   const source = useMemo(
@@ -110,8 +104,6 @@ export default function ProductsPage() {
           brand: (p, value) => p.brand === value,
           category: (p, value) => p.category === value,
           gender: (p, value) => p.gender === value,
-          discount: (p, value) =>
-            value === "on" ? liveDiscounts.some((d) => takesOff(d, p)) : true,
           availability: (p, value) =>
             value === "in-stock"
               ? !isSoldOut(p)
@@ -119,7 +111,9 @@ export default function ProductsPage() {
                 ? isSoldOut(p)
                 : value === "sale"
                   ? isOnSale(p)
-                  : value === "unpriced"
+                  : value === "featured"
+                    ? Boolean(p.featured)
+                    : value === "unpriced"
                     ? p.price <= 0
                     : value === "stale"
                       ? new Date(lastUpdated(p)).getTime() <= staleCutoff
@@ -131,21 +125,20 @@ export default function ProductsPage() {
           category: (p) => labelOf(p.category, locale),
           price: (p) => p.price,
           sizes: (p) => p.sizes.length - (p.soldOutSizes?.length ?? 0),
-          status: (p) => (isSoldOut(p) ? 2 : p.price <= 0 ? 1 : 0),
+          stock: (p) => totalOf(p),
+          sold: (p) => soldBySlug.get(p.slug) ?? 0,
           updated: (p) => new Date(lastUpdated(p)).getTime(),
         },
       }),
-    [products, locale, labelOf, brandName, staleCutoff, liveDiscounts],
+    [products, locale, labelOf, brandName, staleCutoff, totalOf, soldBySlug],
   );
-  const table = useServerTable({ source, filterKeys: ["availability", "brand", "category", "gender", "discount"] });
+  const table = useServerTable({ source, filterKeys: ["availability", "brand", "category", "gender"] });
   const filter = (table.query.filters.availability ?? "all") as Filter;
   const brand = table.query.filters.brand ?? "all";
   const categoryFilter = table.query.filters.category ?? "all";
   const genderFilter = table.query.filters.gender ?? "all";
-  const discountedOnly = table.query.filters.discount === "on";
   const filtersActive =
     brand !== "all" ||
-    discountedOnly ||
     categoryFilter !== "all" ||
     genderFilter !== "all" ||
     table.query.search.trim() !== "";
@@ -172,13 +165,19 @@ export default function ProductsPage() {
         const photoCount = productImages(p).length;
         return (
           <div className="flex items-center gap-3 min-w-[180px]">
-            <div className="relative size-11 rounded-lg overflow-hidden border bg-muted shrink-0">
+            <div className="relative size-11 rounded-lg overflow-hidden border bg-card shrink-0">
               <Image src={productImage(p)} alt="" fill sizes="44px" className="object-contain p-1" />
             </div>
             <div className="min-w-0">
               <div className="font-bold truncate">{p.name}</div>
               <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                 <span className="font-mono">{p.code}</span>
+                {p.featured && (
+                  <Star
+                    className="size-3 fill-amber-400 text-amber-400"
+                    aria-label={a.products.featured}
+                  />
+                )}
                 {photoCount > 1 && (
                   <span className="inline-flex items-center gap-0.5 tabular-nums">
                     <Images className="size-3" />
@@ -213,12 +212,17 @@ export default function ProductsPage() {
       label: a.products.price,
       sortable: true,
       cell: (p) => (
-        <div className="whitespace-nowrap">
+        <div className="flex items-center gap-2 whitespace-nowrap">
+          {isOnSale(p) && (
+            <span className="text-xs text-muted-foreground line-through tabular-nums">
+              {price(p.compareAt!)}
+            </span>
+          )}
           <span className="font-bold tabular-nums">
             {p.price > 0 ? price(p.price) : a.products.askPrice}
           </span>
           {isOnSale(p) && (
-            <Badge className="ms-2 h-4 bg-destructive px-1.5 text-[10px] text-white">
+            <Badge className="h-4 bg-red-600 px-1.5 text-[10px] text-white tabular-nums">
               -{Math.round(((p.compareAt! - p.price) / p.compareAt!) * 100)}%
             </Badge>
           )}
@@ -238,20 +242,36 @@ export default function ProductsPage() {
       ),
     },
     {
-      key: "status",
-      header: a.products.availability,
-      label: a.products.availability,
+      key: "stock",
+      header: a.products.stockCol,
+      label: a.products.stockCol,
       sortable: true,
-      cell: (p) =>
-        isSoldOut(p) ? (
+      cell: (p) => {
+        const pairs = totalOf(p);
+        return isSoldOut(p) || pairs === 0 ? (
           <StatusBadge tone="neutral">{a.products.soldOut}</StatusBadge>
-        ) : p.price <= 0 ? (
-          <StatusBadge tone="warning">{a.products.unpriced}</StatusBadge>
         ) : (
-          <StatusBadge tone="success">{a.products.inStock}</StatusBadge>
-        ),
+          <StatusBadge tone="success">
+            <span className="tabular-nums">{pairs}</span> {a.common.pairs}
+          </StatusBadge>
+        );
+      },
     },
-    // The "Not updated" tab shows when each listing was last saved.
+    {
+      key: "sold",
+      header: a.products.sold,
+      label: a.products.sold,
+      sortable: true,
+      cell: (p) => {
+        const sold = soldBySlug.get(p.slug) ?? 0;
+        return (
+          <span className={sold > 0 ? "font-semibold tabular-nums" : "tabular-nums text-muted-foreground"}>
+            {sold} <span className="text-xs font-normal text-muted-foreground">{a.common.pairs}</span>
+          </span>
+        );
+      },
+    },
+    // The overview's "not updated" link shows when each listing was last saved.
     ...(filter === "stale"
       ? [
           {
@@ -309,13 +329,13 @@ export default function ProductsPage() {
             { id: "in-stock", label: a.products.inStock, count: counts["in-stock"] },
             { id: "sold-out", label: a.products.soldOut, count: counts["sold-out"] },
             { id: "sale", label: a.products.sale, count: counts.sale },
-            { id: "stale", label: a.products.stale, count: counts.stale },
+            { id: "featured", label: a.products.featuredTab, count: counts.featured },
           ]}
         />
         <FilterRow
           onClear={
             filtersActive
-              ? () => table.setQuery({ search: "", filters: { brand: "all", category: "all", gender: "all", discount: "all" } })
+              ? () => table.setQuery({ search: "", filters: { brand: "all", category: "all", gender: "all" } })
               : undefined
           }
         >
@@ -386,14 +406,6 @@ export default function ProductsPage() {
               ))}
             </SelectContent>
           </Select>
-          <label className="flex h-9 cursor-pointer items-center justify-between gap-2.5 rounded-lg border bg-card px-3 text-sm font-medium sm:justify-start">
-            {a.products.discountedOnly}
-            <Switch
-              checked={discountedOnly}
-              onCheckedChange={(on) => table.setFilter("discount", on ? "on" : "all")}
-              aria-label={a.products.discountedOnly}
-            />
-          </label>
         </FilterRow>
       </div>
 
@@ -417,7 +429,7 @@ export default function ProductsPage() {
             </Button>
           )}
           {canDelete && (
-            <Button size="sm" variant="destructive" onClick={() => setConfirm(selected)}>
+            <Button size="sm" variant="outline" onClick={() => setConfirm(selected)}>
               {a.common.deleteSelected}
             </Button>
           )}

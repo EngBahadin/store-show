@@ -37,13 +37,6 @@ import {
 } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDate, useAdminI18n } from "@/lib/admin/i18n";
 import { resolveOrderLocation } from "@/lib/admin/locations";
@@ -53,8 +46,6 @@ import { orderStatusTone } from "@/lib/admin/tones";
 import { orderTotal, type Order, type OrderStatus } from "@/lib/admin/types";
 import { useServerTable } from "@/lib/admin/use-server-table";
 import { colorName } from "@/lib/colors";
-import { GENDERS } from "@/data/products";
-import { useSeller } from "@/lib/store/seller-store";
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -63,7 +54,6 @@ export default function OrdersPage() {
   const { can } = useSession();
   const orders = useOrders();
   const { items: customers } = useCustomers();
-  const { products } = useSeller();
 
   const [view, setView] = useState<"table" | "map">(() =>
     searchParams.get("view") === "map" ? "map" : "table",
@@ -78,14 +68,6 @@ export default function OrdersPage() {
     () => new Map(customers.map((c) => [c.id, c])),
     [customers],
   );
-
-  const genderBySlug = useMemo(
-    () => new Map(products.map((p) => [p.slug, p.gender])),
-    [products],
-  );
-  /** An order matches a gender when any of its pairs is of that gender. */
-  const hasGender = (o: Order, gender: string) =>
-    o.items.some((i) => genderBySlug.get(i.slug) === gender);
 
   const searchTextOf = (o: Order) => {
     const c = customerById.get(o.customerId);
@@ -103,8 +85,6 @@ export default function OrdersPage() {
         },
         filters: {
           status: (o, value) => o.status === value,
-          gender: (o, value) =>
-            o.items.some((i) => genderBySlug.get(i.slug) === value),
         },
         sorters: {
           number: (o) => o.number,
@@ -115,22 +95,20 @@ export default function OrdersPage() {
           status: (o) => ORDER_STATUSES.indexOf(o.status),
         },
       }),
-    [orders.items, customerById, genderBySlug, locale],
+    [orders.items, customerById, locale],
   );
   const table = useServerTable({
     source,
-    filterKeys: ["status", "gender"],
+    filterKeys: ["status"],
     defaults: { sort: { id: "number", desc: true } },
   });
   const filter = (table.query.filters.status ?? "all") as OrderStatus | "all";
-  const genderFilter = table.query.filters.gender ?? "all";
 
   // Same status + search filter applied to the map so both views stay in sync.
   const q = table.query.search.trim().toLowerCase();
   const mapOrders = orders.items.filter(
     (o) =>
       (filter === "all" || o.status === filter) &&
-      (genderFilter === "all" || hasGender(o, genderFilter)) &&
       (!q || searchTextOf(o).toLowerCase().includes(q)),
   );
 
@@ -238,7 +216,7 @@ export default function OrdersPage() {
             title={a.orders.showOnMap}
             className="group flex items-start gap-1.5 max-w-[200px] text-start cursor-pointer"
           >
-            <MapPin className="size-3.5 text-raven-red shrink-0 mt-0.5 transition-transform group-hover:scale-110" />
+            <MapPin className="size-3.5 text-foreground shrink-0 mt-0.5 transition-transform group-hover:scale-110" />
             <div className="min-w-0">
               <div className="font-medium truncate group-hover:underline">
                 {loc.city || "—"}
@@ -281,7 +259,7 @@ export default function OrdersPage() {
               trigger={
                 <button
                   type="button"
-                  className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  className="rounded-lg outline-none cursor-pointer"
                 >
                   <StatusBadge tone={orderStatusTone[o.status]}>
                     {a.orders.statuses[o.status]}
@@ -372,33 +350,8 @@ export default function OrdersPage() {
         {/* Tabs on the start side, search on the end side (the left in RTL). */}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
           <SearchInput value={table.query.search} onChange={table.setSearch} />
-          <Select
-            items={[
-              { value: "all", label: `${a.products.gender}: ${a.common.all}` },
-              ...GENDERS.map((g) => ({ value: g as string, label: a.products.genders[g] })),
-            ]}
-            value={genderFilter}
-            onValueChange={(v) => v && table.setFilter("gender", v)}
-          >
-            <SelectTrigger
-              aria-label={a.products.gender}
-              className="h-10 w-full bg-card sm:w-auto sm:min-w-36"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                {a.products.gender}: {a.common.all}
-              </SelectItem>
-              {GENDERS.map((g) => (
-                <SelectItem key={g} value={g}>
-                  {a.products.genders[g]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
 
-          <TabsList className="h-10 p-1">
+          <TabsList className="h-9 p-1 group-data-horizontal/tabs:h-9">
             <TabsTrigger value="table" className="px-4 gap-2">
               <List className="size-4" />
               <span>{a.orders.tabTable}</span>
@@ -441,7 +394,7 @@ export default function OrdersPage() {
               {canDelete && (
                 <Button
                   size="sm"
-                  variant="destructive"
+                  variant="outline"
                   onClick={() => setConfirm(selected)}
                 >
                   {a.common.deleteSelected}

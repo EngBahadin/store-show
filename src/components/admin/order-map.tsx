@@ -5,18 +5,13 @@ import "leaflet/dist/leaflet.css";
 import type L from "leaflet";
 import {
   AlertTriangle,
-  Crosshair,
-  ExternalLink,
   Eye,
-  Layers,
   Loader2,
   LocateFixed,
   MapPin,
-  Maximize2,
   Navigation,
   Phone,
   RefreshCw,
-  Search,
   UserCheck,
 } from "lucide-react";
 import Link from "next/link";
@@ -50,11 +45,8 @@ import {
   CITY_PRESETS,
   DEFAULT_MAP_CENTER,
   distanceKm,
-  formatCoords,
   googleMapsDirectionsUrl,
-  googleMapsUrl,
   distanceFromStore,
-  parseLocationInput,
   resolveOrderLocation,
 } from "@/lib/admin/locations";
 import { orderStatusTone } from "@/lib/admin/tones";
@@ -94,7 +86,7 @@ const STATUS_HEX: Record<OrderStatus, string> = {
   confirmed: "#2563eb",
   shipped: "#7c3aed",
   delivered: "#16a34a",
-  cancelled: "#dc2626",
+  cancelled: "#71717a",
 };
 
 const ALL_STATUSES: OrderStatus[] = [
@@ -179,9 +171,9 @@ function attachTileLayer(
 
 function buildOrderPinHtml(orderNumber: number, status: OrderStatus, selected: boolean) {
   const color = STATUS_HEX[status];
-  const bg = selected ? "#E01B24" : "#0A0A0A";
+  const bg = "#0A0A0A";
   const ring = selected
-    ? "0 0 0 4px rgba(224,27,36,0.28), 0 6px 18px rgba(0,0,0,0.35)"
+    ? "0 0 0 3px rgba(10,10,10,0.22), 0 6px 18px rgba(0,0,0,0.35)"
     : "0 3px 10px rgba(0,0,0,0.28)";
   const scale = selected ? " scale(1.12)" : "";
   return `
@@ -199,7 +191,7 @@ function buildDraggablePinHtml() {
   return `
     <div style="position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;cursor:grab;filter:drop-shadow(0 4px 10px rgba(0,0,0,0.35));">
       <svg width="32" height="42" viewBox="0 0 32 42" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M16 1.5C7.99187 1.5 1.5 7.99187 1.5 16C1.5 26.6 14.3 39.2 15.18 40.04C15.64 40.48 16.36 40.48 16.82 40.04C17.7 39.2 30.5 26.6 30.5 16C30.5 7.99187 24.0081 1.5 16 1.5Z" fill="#E01B24" stroke="#FFFFFF" stroke-width="2.5"/>
+        <path d="M16 1.5C7.99187 1.5 1.5 7.99187 1.5 16C1.5 26.6 14.3 39.2 15.18 40.04C15.64 40.48 16.36 40.48 16.82 40.04C17.7 39.2 30.5 26.6 30.5 16C30.5 7.99187 24.0081 1.5 16 1.5Z" fill="#0A0A0A" stroke="#FFFFFF" stroke-width="2.5"/>
         <circle cx="16" cy="16" r="5" fill="#FFFFFF"/>
       </svg>
     </div>
@@ -246,50 +238,6 @@ function computeDisplayPositions<
   }
 
   return positions;
-}
-
-function MapLayerToggle({
-  value,
-  onChange,
-  compact,
-}: {
-  value: MapLayerStyle;
-  onChange: (style: MapLayerStyle) => void;
-  compact?: boolean;
-}) {
-  const { a } = useAdminI18n();
-  const options: { id: MapLayerStyle; label: string }[] = [
-    { id: "clean", label: a.orders.mapLayerClean },
-    { id: "satellite", label: a.orders.mapLayerSatellite },
-  ];
-
-  return (
-    <div
-      className={cn(
-        "inline-flex items-center rounded-lg border bg-background/95 p-0.5 shadow-xs backdrop-blur-xs",
-        compact ? "gap-0.5" : "gap-0.5",
-      )}
-      role="group"
-      aria-label={a.orders.tabMap}
-    >
-      <Layers className="mx-1.5 size-3 text-muted-foreground shrink-0" aria-hidden />
-      {options.map((opt) => (
-        <button
-          key={opt.id}
-          type="button"
-          onClick={() => onChange(opt.id)}
-          className={cn(
-            "rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap",
-            value === opt.id
-              ? "bg-primary text-primary-foreground shadow-2xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted",
-          )}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 /* ==========================================================================
@@ -417,14 +365,14 @@ export function OrderLocationMap({
   return (
     <div
       className={cn(
-        "raven-leaflet-host relative w-full overflow-hidden rounded-lg border bg-muted",
+        "raven-leaflet-host relative w-full overflow-hidden rounded-lg border bg-card",
         darkTileClass(layerStyle, isDark),
         className ?? "h-[260px]",
       )}
     >
       <div ref={hostRef} dir="ltr" className="h-full w-full" />
       {!mapReady && (
-        <div className="pointer-events-none absolute inset-0 z-1001 flex items-center justify-center gap-2 bg-muted/75 text-xs text-muted-foreground">
+        <div className="pointer-events-none absolute inset-0 z-1001 flex items-center justify-center gap-2 bg-card/85 text-xs text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
           <span>{a.orders.mapLoading}</span>
         </div>
@@ -475,10 +423,9 @@ export function OrderLocationPicker({
   }, [onChange]);
 
   const [mapReady, setMapReady] = useState(false);
-  const [layerStyle, setLayerStyle] = useState<MapLayerStyle>("clean");
+  const layerStyle: MapLayerStyle = "clean";
   const [tileError, setTileError] = useState(false);
   const [tileRetryKey, setTileRetryKey] = useState(0);
-  const [coordInput, setCoordInput] = useState("");
   const [locating, setLocating] = useState(false);
 
   // Mount Leaflet map once
@@ -636,16 +583,37 @@ export function OrderLocationPicker({
     }
   }, [mapReady, value.lat, value.lng]);
 
-  const applyParsedInput = () => {
-    const parsed = parseLocationInput(coordInput);
-    if (!parsed) {
-      toast.error(a.orders.invalidCoords);
+  // City dropdown: the preset cities, plus a legacy free-text city if the order has one.
+  const cityOptions = useMemo(() => {
+    const opts = CITY_PRESETS.map((c) => ({ value: c.name.en, label: c.name[locale] }));
+    const current = value.city?.trim();
+    if (
+      current &&
+      !CITY_PRESETS.some(
+        (c) =>
+          c.name.en.toLowerCase() === current.toLowerCase() ||
+          c.name[locale] === current,
+      )
+    ) {
+      opts.push({ value: current, label: current });
+    }
+    return opts;
+  }, [locale, value.city]);
+
+  const selectCity = (name: string) => {
+    const preset = CITY_PRESETS.find((c) => c.name.en === name);
+    if (!preset) {
+      onChange({ ...value, city: name });
       return;
     }
-    onChange({ ...value, lat: parsed.lat, lng: parsed.lng });
-    mapRef.current?.setView([parsed.lat, parsed.lng], 15, { animate: true });
-    setCoordInput("");
-    toast.success(a.orders.locationFound);
+    // Keep a precise pin inside the chosen city; otherwise drop it on the city centre.
+    const far = distanceKm(value.lat, value.lng, preset.lat, preset.lng) > 15;
+    onChange({
+      ...value,
+      city: preset.name.en,
+      ...(far ? { lat: preset.lat, lng: preset.lng } : {}),
+    });
+    if (far) mapRef.current?.setView([preset.lat, preset.lng], 13, { animate: true });
   };
 
   const handleGeolocate = () => {
@@ -672,143 +640,50 @@ export function OrderLocationPicker({
   };
 
   return (
-    <div className="rounded-lg border bg-muted/20 p-3.5 space-y-3">
+    <div className="rounded-lg border bg-card p-3.5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-sm font-semibold">
-          <MapPin className="size-4 text-raven-red" />
+          <MapPin className="size-4 text-foreground" />
           <span>{a.orders.deliveryLocation}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="outline" className="font-mono text-[10px] tabular-nums" dir="ltr">
-            {formatCoords(value.lat, value.lng)}
-          </Badge>
+        {customer && onUseCustomerAddress && (
           <Button
             type="button"
             size="xs"
             variant="outline"
-            nativeButton={false}
-            render={
-              <a
-                href={googleMapsUrl(value.lat, value.lng)}
-                target="_blank"
-                rel="noopener noreferrer"
-              />
-            }
+            onClick={onUseCustomerAddress}
           >
-            <ExternalLink className="size-3 rtl:-scale-x-100" />
-            {a.orders.openGoogleMaps}
+            <UserCheck className="size-3" />
+            {a.orders.useCustomerAddress}
           </Button>
-        </div>
-      </div>
-
-      {/* Quick actions: City presets + Use customer + My location */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {CITY_PRESETS.slice(0, 6).map((city) => {
-          const active =
-            value.city?.toLowerCase() === city.name.en.toLowerCase() ||
-            value.city === city.name[locale];
-          return (
-            <button
-              key={city.id}
-              type="button"
-              onClick={() => {
-                onChange({
-                  ...value,
-                  lat: city.lat,
-                  lng: city.lng,
-                  city: city.name.en,
-                });
-                mapRef.current?.setView([city.lat, city.lng], 13, { animate: true });
-              }}
-              className={cn(
-                "rounded-lg border px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
-                active
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted",
-              )}
-            >
-              {city.name[locale]}
-            </button>
-          );
-        })}
-
-        <div className="ms-auto flex items-center gap-1.5">
-          {customer && onUseCustomerAddress && (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={onUseCustomerAddress}
-            >
-              <UserCheck className="size-3" />
-              {a.orders.useCustomerAddress}
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            disabled={locating}
-            onClick={handleGeolocate}
-          >
-            <LocateFixed className={cn("size-3", locating && "animate-spin")} />
-            {a.orders.myLocation}
-          </Button>
-        </div>
-      </div>
-
-      {/* Paste coordinates or Google Maps link */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-          <Input
-            value={coordInput}
-            onChange={(e) => setCoordInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                applyParsedInput();
-              }
-            }}
-            placeholder={a.orders.coordsPlaceholder}
-            className="h-8 ps-8 text-xs bg-card"
-          />
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          disabled={!coordInput.trim()}
-          onClick={applyParsedInput}
-          className="h-8"
-        >
-          <Crosshair className="size-3.5" />
-          {a.orders.applyCoords}
-        </Button>
+        )}
       </div>
 
       {/* Interactive Map Canvas */}
       <div
         className={cn(
-          "raven-leaflet-host relative h-[230px] w-full overflow-hidden rounded-lg border bg-muted",
+          "raven-leaflet-host relative h-[230px] w-full overflow-hidden rounded-lg border bg-card",
           darkTileClass(layerStyle, isDark),
         )}
       >
         <div ref={hostRef} dir="ltr" className="h-full w-full" />
 
         <div className="pointer-events-auto absolute top-2 right-2 z-1001">
-          <MapLayerToggle
-            compact
-            value={layerStyle}
-            onChange={(next) => {
-              setTileError(false);
-              setLayerStyle(next);
-            }}
-          />
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={locating}
+            onClick={handleGeolocate}
+            className="bg-background/95 shadow-xs backdrop-blur-xs"
+          >
+            <LocateFixed className={cn("size-3", locating && "animate-spin")} />
+            {a.orders.myLocation}
+          </Button>
         </div>
 
         {!mapReady && (
-          <div className="pointer-events-none absolute inset-0 z-1001 flex items-center justify-center gap-2 bg-muted/75 text-xs text-muted-foreground backdrop-blur-[1px]">
+          <div className="pointer-events-none absolute inset-0 z-1001 flex items-center justify-center gap-2 bg-card/85 text-xs text-muted-foreground backdrop-blur-[1px]">
             <Loader2 className="size-4 animate-spin" />
             <span>{a.orders.mapLoading}</span>
           </div>
@@ -842,12 +717,29 @@ export function OrderLocationPicker({
           <label className="text-xs font-medium text-muted-foreground">
             {a.common.city}
           </label>
-          <Input
+          <Select
+            items={cityOptions}
             value={value.city ?? ""}
-            onChange={(e) => onChange({ ...value, city: e.target.value })}
-            placeholder="Sulaymaniyah"
-            className="h-8 text-xs bg-card"
-          />
+            onValueChange={(v) => {
+              if (v == null) return;
+              selectCity(v);
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label={a.common.city}
+              className="h-8 w-full text-xs bg-card"
+            >
+              <SelectValue placeholder={a.common.city} />
+            </SelectTrigger>
+            <SelectContent>
+              {cityOptions.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="space-y-1 sm:col-span-2">
           <label className="text-xs font-medium text-muted-foreground">
@@ -901,10 +793,9 @@ export function OrdersMapView({
   const isDark = resolvedTheme === "dark";
 
   const [cityFilter, setCityFilter] = useState<string>("all");
-  const [layerStyle, setLayerStyle] = useState<MapLayerStyle>("clean");
+  const layerStyle: MapLayerStyle = "clean";
   const [tileError, setTileError] = useState(false);
   const [tileRetryKey, setTileRetryKey] = useState(0);
-  const [fitVersion, setFitVersion] = useState(0);
   /** Order whose dialog is open; kept as a copy so a status change that filters it off the map doesn't close it. */
   const [dialogOrder, setDialogOrder] = useState<Order | null>(null);
 
@@ -1117,12 +1008,12 @@ export function OrdersMapView({
     });
   }, [mapReady, selectedOrderId, visibleEntries, displayPositions]);
 
-  // Fit bounds on initial mount, city filter change, or explicit "Fit all" click
+  // Fit bounds on initial mount or city filter change
   useEffect(() => {
     const map = mapRef.current;
     const Leaf = leafletRef.current;
     if (!mapReady || !map || !Leaf) return;
-    if (selectedOrderId && fitVersion === 0) return;
+    if (selectedOrderId) return;
 
     map.stop();
     map.invalidateSize({ animate: false });
@@ -1143,7 +1034,7 @@ export function OrdersMapView({
     const bounds = Leaf.latLngBounds(points);
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14, animate: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapReady, effectiveCityFilter, fitVersion]);
+  }, [mapReady, effectiveCityFilter]);
 
   return (
     <div className="space-y-4">
@@ -1151,7 +1042,7 @@ export function OrdersMapView({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3.5 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary" className="gap-1.5 tabular-nums">
-            <MapPin className="size-3.5 text-raven-red" />
+            <MapPin className="size-3.5 text-foreground" />
             <span>
               {formatNumber(visibleEntries.length)} {a.orders.ordersOnMap}
             </span>
@@ -1184,25 +1075,6 @@ export function OrdersMapView({
             </SelectContent>
           </Select>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <MapLayerToggle
-            value={layerStyle}
-            onChange={(next) => {
-              setTileError(false);
-              setLayerStyle(next);
-            }}
-          />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setFitVersion((v) => v + 1)}
-          >
-            <Maximize2 data-icon="inline-start" />
-            {a.orders.fitAll}
-          </Button>
-        </div>
       </div>
 
       {/* Main Split: Map (8 cols) + Selected Order & List (4 cols) */}
@@ -1210,14 +1082,14 @@ export function OrdersMapView({
         <div className="lg:col-span-8 space-y-2.5">
           <div
             className={cn(
-              "raven-leaflet-host relative h-[440px] lg:h-[600px] w-full overflow-hidden rounded-lg border bg-muted shadow-xs",
+              "raven-leaflet-host relative h-[440px] lg:h-[600px] w-full overflow-hidden rounded-lg border bg-card shadow-xs",
               darkTileClass(layerStyle, isDark),
             )}
           >
             <div ref={hostRef} dir="ltr" className="h-full w-full" />
 
             {!mapReady && (
-              <div className="pointer-events-none absolute inset-0 z-1001 flex items-center justify-center gap-2 bg-muted/75 text-xs text-muted-foreground backdrop-blur-[1px]">
+              <div className="pointer-events-none absolute inset-0 z-1001 flex items-center justify-center gap-2 bg-card/85 text-xs text-muted-foreground backdrop-blur-[1px]">
                 <Loader2 className="size-4 animate-spin" />
                 <span>{a.orders.mapLoading}</span>
               </div>
@@ -1404,8 +1276,8 @@ function OrderPinDialog({
             </div>
           </div>
 
-          <div className="flex items-start gap-1.5 rounded-lg border bg-muted/40 p-2.5">
-            <MapPin className="mt-0.5 size-3.5 shrink-0 text-raven-red" />
+          <div className="flex items-start gap-1.5 rounded-lg border bg-card p-2.5">
+            <MapPin className="mt-0.5 size-3.5 shrink-0 text-foreground" />
             <div className="min-w-0">
               <div className="font-semibold">{loc.city || "—"}</div>
               {loc.address && <div className="break-words text-muted-foreground">{loc.address}</div>}

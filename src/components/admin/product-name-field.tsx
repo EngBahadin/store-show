@@ -89,7 +89,7 @@ export function ProductNameField({
     >
       <Autocomplete.InputGroup
         className={cn(
-          "relative flex h-9 w-full min-w-0 items-center gap-1.5 rounded-lg border border-input ps-2 pe-1 transition-colors outline-none focus-within:border-ring dark:bg-input/30",
+          "relative flex h-9 w-full min-w-0 items-center gap-1.5 rounded-lg border border-input ps-2 pe-1 transition-colors outline-none ring-0 focus-within:border-foreground/40 focus-within:ring-0 dark:bg-input/30",
           FIELD_SURFACE,
         )}
       >
@@ -126,7 +126,7 @@ export function ProductNameField({
                     onClick={() => onPick(item.product)}
                     className="flex cursor-default items-center gap-2.5 rounded-md px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                   >
-                    <span className="relative size-9 shrink-0 overflow-hidden rounded-md border bg-muted/40">
+                    <span className="relative size-9 shrink-0 overflow-hidden rounded-md border bg-card">
                       <Image
                         src={resolveProductImageSrc(item.product.image ?? item.product.slug)}
                         alt=""

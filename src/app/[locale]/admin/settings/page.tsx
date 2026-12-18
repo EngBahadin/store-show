@@ -112,7 +112,7 @@ export default function SettingsPage() {
                   {a.nav.categories}, {a.nav.discounts}
                 </p>
                 <Button
-                  variant="destructive"
+                  variant="outline"
                   className="shrink-0"
                   onClick={() => setConfirmReset(true)}
                 >
@@ -438,7 +438,7 @@ function LogoInput({
           disabled={disabled || uploading}
           aria-label={a.settings.uploadLogo}
           title={disabled ? undefined : a.settings.uploadLogo}
-          className="group flex h-32 w-56 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed bg-muted/40 p-3 transition-colors hover:border-foreground/40 hover:bg-muted/70 disabled:cursor-default disabled:hover:border-border disabled:hover:bg-muted/40 aria-busy:cursor-wait aria-busy:opacity-60"
+          className="group flex h-32 w-56 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed bg-card p-3 transition-colors hover:border-foreground/40 hover:bg-muted/40 disabled:cursor-default disabled:hover:border-border disabled:hover:bg-card aria-busy:cursor-wait aria-busy:opacity-60"
           aria-busy={uploading}
         >
           {value ? (
@@ -479,7 +479,7 @@ function LogoInput({
             onClick={() => onChange("")}
             aria-label={a.settings.removeLogo}
             title={a.settings.removeLogo}
-            className="absolute -inset-e-2 -top-2 flex size-6 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-destructive hover:text-white"
+            className="absolute -inset-e-2 -top-2 flex size-6 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-primary hover:text-primary-foreground"
           >
             <X className="size-3.5" />
           </button>
