@@ -103,7 +103,7 @@ export default function SettingsPage() {
           <LanguagePanel />
 
           {isOwner && (
-            <Panel title={a.common.resetDemo}>
+            <Panel className="border" title={a.common.resetDemo}>
               <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-muted-foreground">
                   {a.settings.resetDemoHint} {a.nav.sale}, {a.nav.orders},{" "}
@@ -227,6 +227,7 @@ function StoreSettingsForm({
       className="space-y-5"
     >
       <Panel
+        className="border"
         title={a.settings.storeDetails}
         description={a.settings.storeDetailsHint}
         action={
@@ -324,7 +325,7 @@ function StoreSettingsForm({
         </div>
       </Panel>
 
-      <Panel title={a.settings.delivery} description={a.settings.deliveryHint}>
+      <Panel className="border" title={a.settings.delivery} description={a.settings.deliveryHint}>
         <Section>
           <div className="grid gap-4 sm:grid-cols-2">
             <NumberInput
@@ -504,7 +505,7 @@ function LanguagePanel() {
   };
 
   return (
-    <Panel title={a.settings.language} description={a.settings.languageHint}>
+    <Panel className="border" title={a.settings.language} description={a.settings.languageHint}>
       <div className="flex items-center justify-between gap-4 p-4">
         <span className="flex items-center gap-2 text-sm text-muted-foreground">
           <Languages className="size-4" />

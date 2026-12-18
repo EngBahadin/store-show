@@ -1043,7 +1043,7 @@ export function ProductDetailView({ product }: { product: Product }) {
 
       {/* Activity tabs: sold (orders / in-store sales), log and returns */}
       {activeTab !== "info" && (
-        <Card className="gap-0 overflow-hidden py-0">
+        <Card className="gap-0 overflow-hidden border py-0">
           {activeTab === "sold" && (
             <SubTabs
               value={soldTab}

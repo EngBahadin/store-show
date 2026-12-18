@@ -146,7 +146,7 @@ export function SalePos() {
   return (
     <div className="space-y-4">
       {/* Search, category and brand (tick several of each), and in-stock — one row. */}
-      <Card className="py-3">
+      <Card className="border py-3">
         <CardContent className="flex flex-col gap-2 lg:flex-row lg:items-center">
           <SearchInput
             value={search}
@@ -210,7 +210,7 @@ export function SalePos() {
             const colors = colorsOf(p);
             const activeColor = activeColorOf(p);
             return (
-              <Card key={p.slug} size="sm" className="gap-3 py-3.5">
+              <Card key={p.slug} size="sm" className="gap-3 border py-3.5">
                 <CardContent className="space-y-3">
                   <div className="flex items-start gap-3">
                     <div className="relative size-14 shrink-0 overflow-hidden rounded-lg border bg-card">

@@ -87,7 +87,7 @@ export default function PermissionsPage() {
         {roles.items.map((role) => {
           const people = members(role.id);
           return (
-            <Card key={role.id}>
+            <Card key={role.id} className="border">
               <CardHeader>
                 <CardTitle className="flex items-center gap-1.5 font-semibold">
                   {role.locked && <Lock className="size-3.5 text-muted-foreground" />}

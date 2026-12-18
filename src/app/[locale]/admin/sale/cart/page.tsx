@@ -515,7 +515,7 @@ export default function SaleCartPage() {
           </div>
 
           {/* Checkout: customer (optional), payment, totals */}
-          <Card className="gap-0 py-0 lg:sticky lg:top-18 lg:col-span-5 xl:col-span-4">
+          <Card className="gap-0 border py-0 lg:sticky lg:top-18 lg:col-span-5 xl:col-span-4">
             <CardContent className="space-y-4 p-4">
               <Field
                 label={a.sale.customerOptional}

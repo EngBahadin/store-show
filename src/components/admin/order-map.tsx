@@ -21,9 +21,7 @@ import { toast } from "sonner";
 
 import { ColorDot } from "@/components/admin/color-picker";
 import { StatusBadge } from "@/components/admin/ui";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -169,7 +167,11 @@ function attachTileLayer(
   return layer;
 }
 
-function buildOrderPinHtml(orderNumber: number, status: OrderStatus, selected: boolean) {
+function buildOrderPinHtml(
+  orderNumber: number,
+  status: OrderStatus,
+  selected: boolean,
+) {
   const color = STATUS_HEX[status];
   const bg = "#0A0A0A";
   const ring = selected
@@ -306,7 +308,8 @@ export function OrderLocationMap({
       setMapReady(true);
 
       observer = new ResizeObserver(() => {
-        if (!cancelled && mapRef.current === map) map.invalidateSize({ animate: false });
+        if (!cancelled && mapRef.current === map)
+          map.invalidateSize({ animate: false });
       });
       observer.observe(hostRef.current);
     });
@@ -585,7 +588,10 @@ export function OrderLocationPicker({
 
   // City dropdown: the preset cities, plus a legacy free-text city if the order has one.
   const cityOptions = useMemo(() => {
-    const opts = CITY_PRESETS.map((c) => ({ value: c.name.en, label: c.name[locale] }));
+    const opts = CITY_PRESETS.map((c) => ({
+      value: c.name.en,
+      label: c.name[locale],
+    }));
     const current = value.city?.trim();
     if (
       current &&
@@ -613,7 +619,8 @@ export function OrderLocationPicker({
       city: preset.name.en,
       ...(far ? { lat: preset.lat, lng: preset.lng } : {}),
     });
-    if (far) mapRef.current?.setView([preset.lat, preset.lng], 13, { animate: true });
+    if (far)
+      mapRef.current?.setView([preset.lat, preset.lng], 13, { animate: true });
   };
 
   const handleGeolocate = () => {
@@ -709,7 +716,9 @@ export function OrderLocationPicker({
         )}
       </div>
 
-      <p className="text-[11px] text-muted-foreground">{a.orders.deliveryMapHint}</p>
+      <p className="text-[11px] text-muted-foreground">
+        {a.orders.deliveryMapHint}
+      </p>
 
       {/* City, Address & Landmark inputs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -768,7 +777,7 @@ export function OrderLocationPicker({
 }
 
 /* ==========================================================================
-   2. OrdersMapView — interactive orders map; a pin opens the order's dialog
+   2. OrdersMapView — interactive orders map; the list flies to a pin, a pin opens the order's dialog
    ========================================================================== */
 
 export function OrdersMapView({
@@ -845,6 +854,7 @@ export function OrdersMapView({
   const mapRef = useRef<L.Map | null>(null);
   const tileRef = useRef<L.TileLayer | null>(null);
   const orderLayerRef = useRef<L.LayerGroup | null>(null);
+  const markerByIdRef = useRef(new Map<string, L.Marker>());
   const onSelectRef = useRef(onSelectOrder);
   const lastFlownKeyRef = useRef<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -956,6 +966,7 @@ export function OrdersMapView({
     if (!mapReady || !Leaf || !layer) return;
 
     layer.clearLayers();
+    markerByIdRef.current.clear();
     const activeId = activeEntry?.order.id ?? null;
 
     for (const { order, customer, loc } of visibleEntries) {
@@ -972,18 +983,29 @@ export function OrdersMapView({
       });
 
       const tooltipTitle = `#${order.number} · ${customer?.name ?? a.customers.unknown}`;
-      marker.bindTooltip(`<div dir="${dir}">${escapeHtml(tooltipTitle)}</div>`, {
-        direction: "top",
-        offset: [0, -34],
-      });
+      marker.bindTooltip(
+        `<div dir="${dir}">${escapeHtml(tooltipTitle)}</div>`,
+        {
+          direction: "top",
+          offset: [0, -34],
+        },
+      );
 
       marker.on("click", () => {
         onSelectRef.current(order.id);
         setDialogOrder(order);
       });
       marker.addTo(layer);
+      markerByIdRef.current.set(order.id, marker);
     }
-  }, [mapReady, visibleEntries, displayPositions, activeEntry?.order.id, a.customers.unknown, dir]);
+  }, [
+    mapReady,
+    visibleEntries,
+    displayPositions,
+    activeEntry?.order.id,
+    a.customers.unknown,
+    dir,
+  ]);
 
   // Fly to explicitly selected order only when selection or its coordinates actually change
   useEffect(() => {
@@ -1003,8 +1025,12 @@ export function OrdersMapView({
     lastFlownKeyRef.current = flyKey;
 
     map.invalidateSize({ animate: false });
-    map.flyTo([pos.lat, pos.lng], Math.max(map.getZoom(), 14), {
+    map.flyTo([pos.lat, pos.lng], Math.max(map.getZoom(), 15), {
       duration: 0.45,
+    });
+    // Point the selected pin out once the map lands, so the user can tap it.
+    map.once("moveend", () => {
+      markerByIdRef.current.get(entry.order.id)?.openTooltip();
     });
   }, [mapReady, selectedOrderId, visibleEntries, displayPositions]);
 
@@ -1038,45 +1064,6 @@ export function OrdersMapView({
 
   return (
     <div className="space-y-4">
-      {/* Map Controls Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="secondary" className="gap-1.5 tabular-nums">
-            <MapPin className="size-3.5 text-foreground" />
-            <span>
-              {formatNumber(visibleEntries.length)} {a.orders.ordersOnMap}
-            </span>
-          </Badge>
-
-          <Select
-            items={[
-              { value: "all", label: `${a.common.city}: ${a.orders.allCities}` },
-              ...cities.map((c) => ({ value: c, label: c })),
-            ]}
-            value={effectiveCityFilter}
-            onValueChange={(v) => {
-              if (!v) return;
-              setCityFilter(v);
-              onSelectOrder(null);
-            }}
-          >
-            <SelectTrigger size="sm" className="min-w-36 bg-background">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                {a.common.city}: {a.orders.allCities}
-              </SelectItem>
-              {cities.map((city) => (
-                <SelectItem key={city} value={city}>
-                  {city}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
       {/* Main Split: Map (8 cols) + Selected Order & List (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div className="lg:col-span-8 space-y-2.5">
@@ -1087,6 +1074,45 @@ export function OrdersMapView({
             )}
           >
             <div ref={hostRef} dir="ltr" className="h-full w-full" />
+
+            {/* Compact city filter, floating over the map */}
+            <div className="absolute top-2.5 right-2.5 z-1001">
+              <Select
+                items={[
+                  { value: "all", label: a.orders.allCities },
+                  ...cities.map((c) => ({ value: c, label: c })),
+                ]}
+                value={effectiveCityFilter}
+                onValueChange={(v) => {
+                  if (!v) return;
+                  setCityFilter(v);
+                  onSelectOrder(null);
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  aria-label={a.common.city}
+                  className="h-7 gap-1.5 rounded-md border-0 bg-background/95 px-2.5 text-xs font-medium shadow-md backdrop-blur-xs"
+                >
+                  <MapPin className="size-3.5 text-muted-foreground" />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent
+                  alignItemWithTrigger={false}
+                  side="bottom"
+                  align="end"
+                  sideOffset={6}
+                  className="w-auto min-w-40 max-h-72"
+                >
+                  <SelectItem value="all">{a.orders.allCities}</SelectItem>
+                  {cities.map((city) => (
+                    <SelectItem key={city} value={city}>
+                      {city}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
             {!mapReady && (
               <div className="pointer-events-none absolute inset-0 z-1001 flex items-center justify-center gap-2 bg-card/85 text-xs text-muted-foreground backdrop-blur-[1px]">
@@ -1130,19 +1156,16 @@ export function OrdersMapView({
           </div>
         </div>
 
-        {/* Side Column: every pin as a list; picking one opens the same dialog */}
-        <div className="lg:col-span-4 space-y-4">
-          {/* Compact scrollable order pins list */}
-          <Card className="overflow-hidden">
-            <CardHeader className="border-b py-2.5 px-3.5">
-              <div className="flex items-center justify-between text-xs">
-                <CardTitle className="text-xs font-semibold">{a.nav.orders}</CardTitle>
-                <span className="text-muted-foreground tabular-nums">
-                  {formatNumber(visibleEntries.length)}
-                </span>
-              </div>
-            </CardHeader>
-            <div className="max-h-[360px] lg:max-h-[548px] overflow-y-auto divide-y">
+        {/* Side Column: every pin as a list; picking one shows it on the map */}
+        <div className="lg:col-span-4">
+          <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="flex items-center justify-between px-3.5 pt-3 pb-2 text-xs">
+              <span className="font-semibold">{a.nav.orders}</span>
+              <span className="text-muted-foreground tabular-nums">
+                {formatNumber(visibleEntries.length)}
+              </span>
+            </div>
+            <div className="max-h-[360px] lg:max-h-[556px] overflow-y-auto px-1.5 pb-1.5 space-y-0.5">
               {visibleEntries.length === 0 ? (
                 <div className="py-8 text-center text-xs text-muted-foreground">
                   {a.common.noResults}
@@ -1155,11 +1178,27 @@ export function OrdersMapView({
                       key={order.id}
                       type="button"
                       onClick={() => {
-                        onSelectOrder(order.id);
-                        setDialogOrder(order);
+                        // Show the order on the map; tapping its pin opens the dialog.
+                        lastFlownKeyRef.current = null;
+                        if (order.id === selectedOrderId) {
+                          const map = mapRef.current;
+                          const pos = displayPositions.get(order.id) ?? loc;
+                          map?.flyTo(
+                            [pos.lat, pos.lng],
+                            Math.max(map.getZoom(), 15),
+                            {
+                              duration: 0.45,
+                            },
+                          );
+                          map?.once("moveend", () =>
+                            markerByIdRef.current.get(order.id)?.openTooltip(),
+                          );
+                        } else {
+                          onSelectOrder(order.id);
+                        }
                       }}
                       className={cn(
-                        "w-full px-3.5 py-2.5 text-start flex items-center justify-between gap-2 transition-colors cursor-pointer",
+                        "w-full rounded-md px-2.5 py-2.5 text-start flex items-center justify-between gap-2 transition-colors cursor-pointer",
                         selected ? "bg-muted" : "hover:bg-muted/50",
                       )}
                     >
@@ -1171,13 +1210,17 @@ export function OrdersMapView({
                         />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 text-xs">
-                            <span className="font-mono font-bold">#{order.number}</span>
+                            <span className="font-mono font-bold">
+                              #{order.number}
+                            </span>
                             <span className="font-medium truncate">
                               {customer?.name ?? a.customers.unknown}
                             </span>
                           </div>
                           <div className="text-[10px] text-muted-foreground truncate">
-                            {[loc.city, loc.address].filter(Boolean).join(" · ") || "—"}
+                            {[loc.city, loc.address]
+                              .filter(Boolean)
+                              .join(" · ") || "—"}
                           </div>
                         </div>
                       </div>
@@ -1189,7 +1232,7 @@ export function OrdersMapView({
                 })
               )}
             </div>
-          </Card>
+          </div>
         </div>
       </div>
 
@@ -1243,10 +1286,13 @@ function OrderPinDialog({
         <DialogHeader className="border-b p-4 pe-12">
           <DialogTitle className="flex flex-wrap items-center gap-2 text-base font-semibold">
             <span className="font-mono">#{order.number}</span>
-            <StatusBadge tone={orderStatusTone[order.status]}>{a.orders.statuses[order.status]}</StatusBadge>
+            <StatusBadge tone={orderStatusTone[order.status]}>
+              {a.orders.statuses[order.status]}
+            </StatusBadge>
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {formatDate(order.createdAt, locale)} · {a.orders.channels[order.channel]}
+            {formatDate(order.createdAt, locale)} ·{" "}
+            {a.orders.channels[order.channel]}
           </DialogDescription>
         </DialogHeader>
 
@@ -1255,7 +1301,9 @@ function OrderPinDialog({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-sm font-bold">
                 {customer?.name ?? a.customers.unknown}
-                {customer?.vip && <StatusBadge tone="info">{a.customers.vip}</StatusBadge>}
+                {customer?.vip && (
+                  <StatusBadge tone="info">{a.customers.vip}</StatusBadge>
+                )}
               </div>
               {customer?.phone && (
                 <a
@@ -1269,7 +1317,9 @@ function OrderPinDialog({
               )}
             </div>
             <div className="text-end">
-              <div className="text-sm font-extrabold tabular-nums">{price(orderTotal(order))}</div>
+              <div className="text-sm font-extrabold tabular-nums">
+                {price(orderTotal(order))}
+              </div>
               <div className="text-muted-foreground tabular-nums">
                 {pairs} {pairs === 1 ? a.common.pair : a.common.pairs}
               </div>
@@ -1280,10 +1330,16 @@ function OrderPinDialog({
             <MapPin className="mt-0.5 size-3.5 shrink-0 text-foreground" />
             <div className="min-w-0">
               <div className="font-semibold">{loc.city || "—"}</div>
-              {loc.address && <div className="break-words text-muted-foreground">{loc.address}</div>}
+              {loc.address && (
+                <div className="break-words text-muted-foreground">
+                  {loc.address}
+                </div>
+              )}
               {Number.isFinite(nearest.km) && (
                 <div className="text-[11px] text-muted-foreground tabular-nums">
-                  {nearest.km < 1 ? `${Math.round(nearest.km * 1000)} m` : `${nearest.km.toFixed(1)} km`}{" "}
+                  {nearest.km < 1
+                    ? `${Math.round(nearest.km * 1000)} m`
+                    : `${nearest.km.toFixed(1)} km`}{" "}
                   {a.orders.distanceFromStore}
                 </div>
               )}
@@ -1292,10 +1348,17 @@ function OrderPinDialog({
 
           <ul className="divide-y rounded-lg border">
             {shown.map((item, idx) => (
-              <li key={`${item.slug}-${item.size}-${idx}`} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-                <span className="min-w-0 truncate font-medium">{item.name}</span>
+              <li
+                key={`${item.slug}-${item.size}-${idx}`}
+                className="flex items-center justify-between gap-2 px-2.5 py-1.5"
+              >
+                <span className="min-w-0 truncate font-medium">
+                  {item.name}
+                </span>
                 <span className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground tabular-nums">
-                  {item.color && <ColorDot color={item.color} className="size-2.5" />}
+                  {item.color && (
+                    <ColorDot color={item.color} className="size-2.5" />
+                  )}
                   EU {fmtSize(item.size)} × {item.qty}
                 </span>
               </li>
@@ -1309,7 +1372,9 @@ function OrderPinDialog({
 
           {onChangeStatus && (
             <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold text-muted-foreground">{a.orders.changeStatus}</div>
+              <div className="text-[11px] font-semibold text-muted-foreground">
+                {a.orders.changeStatus}
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {ALL_STATUSES.map((status) => {
                   const active = status === order.status;
@@ -1340,7 +1405,11 @@ function OrderPinDialog({
             variant="outline"
             nativeButton={false}
             render={
-              <a href={googleMapsDirectionsUrl(loc.lat, loc.lng)} target="_blank" rel="noopener noreferrer" />
+              <a
+                href={googleMapsDirectionsUrl(loc.lat, loc.lng)}
+                target="_blank"
+                rel="noopener noreferrer"
+              />
             }
           >
             <Navigation data-icon="inline-start" />

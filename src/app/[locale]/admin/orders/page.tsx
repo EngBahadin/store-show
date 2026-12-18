@@ -7,6 +7,7 @@ import {
   Map as MapIcon,
   MapPin,
   Plus,
+  Printer,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,6 +17,7 @@ import { toast } from "sonner";
 import { ColorDot } from "@/components/admin/color-picker";
 import { DataTable, type Column } from "@/components/admin/data-table";
 import { OrdersMapView } from "@/components/admin/order-map";
+import { OrderPrintPortal } from "@/components/admin/order-print";
 import {
   deleteOrders,
   ORDER_STATUSES,
@@ -47,6 +49,7 @@ import { useCustomers, useOrders, useSession } from "@/lib/admin/stores";
 import { createLocalSource } from "@/lib/admin/table-query";
 import { orderStatusTone } from "@/lib/admin/tones";
 import { orderTotal, type Order, type OrderStatus } from "@/lib/admin/types";
+import { usePrintJob } from "@/lib/admin/use-print-job";
 import { useServerTable } from "@/lib/admin/use-server-table";
 import { colorName } from "@/lib/colors";
 
@@ -66,6 +69,7 @@ export default function OrdersPage() {
   );
   const [selected, setSelected] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string[] | null>(null);
+  const { printing, print } = usePrintJob<Order>();
 
   const customerById = useMemo(
     () => new Map(customers.map((c) => [c.id, c])),
@@ -296,6 +300,9 @@ export default function OrdersPage() {
           <IconAction label={a.orders.viewOrder} onClick={() => openOrder(o)}>
             <Eye />
           </IconAction>
+          <IconAction label={a.orders.printOrder} onClick={() => print(o)}>
+            <Printer />
+          </IconAction>
           <IconAction
             label={a.orders.showOnMap}
             onClick={() => showOrderOnMap(o)}
@@ -430,6 +437,13 @@ export default function OrdersPage() {
           />
         </TabsContent>
       </Tabs>
+
+      {printing && (
+        <OrderPrintPortal
+          order={printing}
+          customer={customerById.get(printing.customerId)}
+        />
+      )}
 
       <ConfirmDialog
         open={confirm !== null}

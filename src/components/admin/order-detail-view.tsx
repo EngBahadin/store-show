@@ -10,6 +10,7 @@ import {
   Navigation,
   Pencil,
   Phone,
+  Printer,
   Trash2,
 } from "lucide-react";
 import Image from "next/image";
@@ -22,6 +23,7 @@ import { BackLink } from "@/components/admin/back-link";
 import { ColorTag } from "@/components/admin/color-picker";
 import { SummaryRow } from "@/components/admin/order-form";
 import { OrderLocationMap } from "@/components/admin/order-map";
+import { OrderPrintPortal } from "@/components/admin/order-print";
 import {
   deleteOrders,
   OrderStatusMenu,
@@ -73,6 +75,7 @@ import {
   type Order,
   type OrderStatus,
 } from "@/lib/admin/types";
+import { usePrintJob } from "@/lib/admin/use-print-job";
 import { formatNumber } from "@/lib/format";
 import { useSeller } from "@/lib/store/seller-store";
 
@@ -85,6 +88,7 @@ export function OrderDetailView({ order }: { order: Order }) {
   const { items: activity } = useActivity();
   const { products } = useSeller();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const { printing, print } = usePrintJob<Order>();
 
   const canEdit = can("orders", "edit");
   const canDelete = can("orders", "delete");
@@ -148,6 +152,10 @@ export function OrderDetailView({ order }: { order: Order }) {
                   {a.orders.statuses[order.status]}
                 </StatusBadge>
               )}
+              <Button variant="outline" onClick={() => print(order)}>
+                <Printer data-icon="inline-start" />
+                {a.orders.printOrder}
+              </Button>
               {canEdit && (
                 <Button
                   nativeButton={false}
@@ -539,6 +547,8 @@ export function OrderDetailView({ order }: { order: Order }) {
           )}
         </div>
       </div>
+
+      {printing && <OrderPrintPortal order={printing} customer={customer} />}
 
       <ConfirmDialog
         open={confirmDelete}

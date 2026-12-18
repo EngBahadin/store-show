@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
@@ -66,6 +66,7 @@ import {
   type Sale,
   type SaleStatus,
 } from "@/lib/admin/types";
+import { usePrintJob } from "@/lib/admin/use-print-job";
 import { useServerTable } from "@/lib/admin/use-server-table";
 import { colorName, colorSwatch } from "@/lib/colors";
 import { formatNumber } from "@/lib/format";
@@ -79,7 +80,7 @@ export function SaleHistory() {
   const { can } = useSession();
   const sales = useSales();
   const voidSale = useVoidSale();
-  const { printingSale, printSale } = useSalePrinter();
+  const { printing: printingSale, print: printSale } = usePrintJob<Sale>();
 
   const [viewing, setViewing] = useState<Sale | null>(null);
   const [voiding, setVoiding] = useState<Sale | null>(null);
@@ -438,45 +439,6 @@ export function SaleHistory() {
   );
 }
 
-/** Triggers isolated receipt printing for any sale without printing the admin UI. */
-function useSalePrinter() {
-  const [printingSale, setPrintingSale] = useState<Sale | null>(null);
-
-  useEffect(() => {
-    if (!printingSale) return;
-    const html = document.documentElement;
-    html.setAttribute("data-sale-print-active", "true");
-
-    let cancelled = false;
-    const cleanup = () => {
-      html.removeAttribute("data-sale-print-active");
-      setPrintingSale(null);
-    };
-
-    window.addEventListener("afterprint", cleanup, { once: true });
-
-    // Wait two animation frames so the portal DOM and images settle before window.print().
-    const raf1 = requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (!cancelled) window.print();
-      });
-    });
-
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf1);
-      window.removeEventListener("afterprint", cleanup);
-      html.removeAttribute("data-sale-print-active");
-    };
-  }, [printingSale]);
-
-  const printSale = useCallback((sale: Sale) => {
-    setPrintingSale({ ...sale });
-  }, []);
-
-  return { printingSale, printSale };
-}
-
 /** A sale's details and receipt, in a side sheet. */
 export function SaleReceiptSheet({
   sale,
@@ -495,7 +457,7 @@ export function SaleReceiptSheet({
 }) {
   const { a, locale, price, size: fmtSize } = useAdminI18n();
   const { settings } = useStoreSettings();
-  const { printingSale, printSale } = useSalePrinter();
+  const { printing: printingSale, print: printSale } = usePrintJob<Sale>();
 
   if (!sale) return null;
   const side = locale === "en" ? "right" : "left";
