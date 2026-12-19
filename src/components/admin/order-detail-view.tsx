@@ -171,7 +171,7 @@ export function OrderDetailView({ order }: { order: Order }) {
               )}
               {canDelete && (
                 <Button
-                  variant="outline"
+                  variant="destructive"
                   onClick={() => setConfirmDelete(true)}
                 >
                   <Trash2 data-icon="inline-start" />

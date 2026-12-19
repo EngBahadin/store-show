@@ -522,7 +522,7 @@ export function ProductDetailView({ product }: { product: Product }) {
               )}
               {canDelete && (
                 <Button
-                  variant="outline"
+                  variant="destructive"
                   onClick={() => setConfirmDelete(true)}
                 >
                   <Trash2 data-icon="inline-start" />

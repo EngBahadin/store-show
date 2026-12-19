@@ -146,7 +146,7 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
               )}
               {can("discounts", "delete") && (
                 <Button
-                  variant="outline"
+                  variant="destructive"
                   onClick={() => setConfirmDelete(true)}
                 >
                   <Trash2 data-icon="inline-start" />

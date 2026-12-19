@@ -645,7 +645,7 @@ export function ReturnForm({
                 {request && can("returns", "delete") && (
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="destructive"
                     onClick={() => setConfirmDelete(true)}
                   >
                     <Trash2 data-icon="inline-start" />

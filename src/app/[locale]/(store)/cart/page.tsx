@@ -91,7 +91,7 @@ export default function CartPage() {
         {items.length > 0 && (
           <button
             onClick={clear}
-            className="text-xs text-muted-foreground hover:text-[#E01B24] transition-colors cursor-pointer"
+            className="text-xs text-destructive hover:text-destructive/80 transition-colors cursor-pointer"
           >
             {t("cart.clear")}
           </button>
@@ -207,7 +207,7 @@ export default function CartPage() {
                         <button
                           onClick={() => remove(item)}
                           aria-label={t("cart.remove")}
-                          className="text-muted-foreground hover:text-[#E01B24] p-1.5 transition-colors cursor-pointer"
+                          className="text-destructive hover:text-destructive/80 p-1.5 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

@@ -564,7 +564,7 @@ export function byHour(txns: readonly Txn[]): Group<number>[] {
   return Array.from({ length: 24 }, (_, h) => map.get(h) ?? { key: h, revenue: 0, pairs: 0, count: 0 });
 }
 
-export const PAYMENT_METHODS: readonly PaymentMethod[] = ["cash", "bank", "card", "transfer"];
+export const PAYMENT_METHODS: readonly PaymentMethod[] = ["cash", "bank", "card"];
 
 /** Register sales per payment method, largest first. */
 export function byPayment(txns: readonly Txn[]): Group<PaymentMethod>[] {

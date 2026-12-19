@@ -246,7 +246,7 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                 {discount && can("discounts", "delete") && (
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="destructive"
                     onClick={() => setConfirmDelete(true)}
                   >
                     <Trash2 data-icon="inline-start" />

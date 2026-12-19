@@ -72,7 +72,7 @@ import { colorName, colorSwatch } from "@/lib/colors";
 import { formatNumber } from "@/lib/format";
 import { useStoreSettings } from "@/lib/store/store-settings";
 
-const LEGACY_PAYMENTS: PaymentMethod[] = ["card", "transfer"];
+const LEGACY_PAYMENTS: PaymentMethod[] = ["card"];
 
 export function SaleHistory() {
   const router = useRouter();

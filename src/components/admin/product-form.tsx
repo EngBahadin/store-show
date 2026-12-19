@@ -512,7 +512,7 @@ export function ProductForm({
                 {isEditing && productToEdit && canDelete && (
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="destructive"
                     onClick={() => setConfirmDelete(true)}
                   >
                     <Trash2 data-icon="inline-start" />
@@ -862,7 +862,7 @@ export function ProductForm({
                                     aria-label={a.products.removeImage}
                                     title={a.products.removeImage}
                                     className={cn(
-                                      "absolute z-10 flex cursor-pointer items-center justify-center rounded-full bg-background/95 text-muted-foreground shadow-xs backdrop-blur-xs transition-all hover:bg-primary hover:text-primary-foreground",
+                                      "absolute z-10 flex cursor-pointer items-center justify-center rounded-full bg-background/95 text-destructive shadow-xs backdrop-blur-xs transition-all hover:bg-destructive hover:text-white",
                                       isMain
                                         ? "top-1.5 end-1.5 size-5 @md:opacity-0 @md:group-hover/slot:opacity-100 @md:group-focus-within/slot:opacity-100"
                                         : "-top-1 -end-1 size-4 @md:opacity-0 @md:group-hover/slot:opacity-100 @md:group-focus-within/slot:opacity-100",

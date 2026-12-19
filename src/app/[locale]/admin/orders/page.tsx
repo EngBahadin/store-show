@@ -401,7 +401,7 @@ export default function OrdersPage() {
               {canDelete && (
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="destructive"
                   onClick={() => setConfirm(selected)}
                 >
                   {a.common.deleteSelected}

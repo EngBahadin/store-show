@@ -69,7 +69,7 @@ export function CartSheet() {
             {items.length > 0 && (
               <button
                 onClick={clear}
-                className="text-xs text-muted-foreground hover:text-[#E01B24] transition-colors font-medium px-2 py-1 rounded hover:bg-secondary cursor-pointer"
+                className="text-xs text-destructive hover:text-destructive/80 transition-colors font-medium px-2 py-1 rounded hover:bg-secondary cursor-pointer"
               >
                 {t("cart.clear") || "بەتاڵکردن"}
               </button>
@@ -237,7 +237,7 @@ export function CartSheet() {
 
                       <button
                         onClick={() => remove(item)}
-                        className="text-muted-foreground hover:text-[#E01B24] p-1 transition-colors"
+                        className="text-destructive hover:text-destructive/80 p-1 transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

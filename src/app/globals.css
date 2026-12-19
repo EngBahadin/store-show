@@ -163,7 +163,8 @@
   --sidebar-ring: #3F3F46;
 }
 
-/* Admin panel: pure white single-surface background and monochrome (no-red) palette.
+/* Admin panel: pure white single-surface background and monochrome palette;
+   red (--destructive, inherited from above) is reserved for delete actions and errors.
    Matched on :root / .dark via :has([data-admin-shell]) so portalled dialogs, sheets,
    popovers, selects, and toasts inherit the exact same tokens. */
 :root:has([data-admin-shell]) {
@@ -172,7 +173,6 @@
   --popover: #FFFFFF;
   --sidebar: #FFFFFF;
   --sidebar-accent: #F4F4F5;
-  --destructive: #0A0A0A;
   --raven-red: #0A0A0A;
   --chart-1: #0A0A0A;
 }
@@ -183,7 +183,6 @@
   --popover: #0A0A0A;
   --sidebar: #0A0A0A;
   --sidebar-accent: #1E1E1E;
-  --destructive: #FAFAFA;
   --raven-red: #FAFAFA;
   --chart-1: #FAFAFA;
 }

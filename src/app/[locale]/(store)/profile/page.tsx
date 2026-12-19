@@ -196,9 +196,9 @@ function ProfileContent({
           cta={tr("دەستپێکردنی کڕین", "ابدأ التسوق", "Start shopping")}
         />
       ) : (
-        <div className="rounded-lg border border-border bg-card shadow-xs divide-y divide-border overflow-hidden">
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {orders.map((order) => (
-            <OrderRow key={order.id} order={order} email={user.email} tr={tr} />
+            <OrderCard key={order.id} order={order} email={user.email} tr={tr} />
           ))}
         </div>
       )}
@@ -206,8 +206,8 @@ function ProfileContent({
   );
 }
 
-/** One order on one line: number, date, status, pairs and total, with its actions. */
-function OrderRow({
+/** One order as a card: number, date and status, then pairs and total, then its actions. */
+function OrderCard({
   order,
   email,
   tr,
@@ -226,38 +226,39 @@ function OrderRow({
   const detailHref = `${href("/profile/order/")}?id=${encodeURIComponent(order.id)}`;
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 sm:px-5 py-4">
-      <div className="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5">
+    <article className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4 shadow-xs">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-extrabold" dir="ltr">
-            #{order.number}
+          <p className="text-sm font-extrabold">
+            <span dir="ltr">#{order.number}</span>
           </p>
           <p className="text-[11px] text-muted-foreground">{date}</p>
         </div>
         <span
-          className={`justify-self-end sm:justify-self-center text-[11px] font-bold px-2.5 py-1 rounded-lg ${ORDER_STATUS_CLASS[order.status]}`}
+          className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-lg ${ORDER_STATUS_CLASS[order.status]}`}
         >
           {ORDER_STATUS_LABEL[order.status][locale]}
         </span>
-        <div className="col-span-2 sm:col-span-1 sm:text-end">
-          <p className="text-sm font-extrabold">{price(orderTotal(order))}</p>
-          <p className="text-[11px] text-muted-foreground">
-            {tr(`${pairs} جووت`, `${pairs} زوج`, `${pairs} pair${pairs === 1 ? "" : "s"}`)}
-          </p>
-        </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:shrink-0">
-        <CancelOrderButton order={order} email={email} className="flex-1 sm:flex-none" />
+      <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+        <p className="text-xs text-muted-foreground">
+          {tr(`${pairs} جووت`, `${pairs} زوج`, `${pairs} pair${pairs === 1 ? "" : "s"}`)}
+        </p>
+        <p className="text-base font-extrabold">{price(orderTotal(order))}</p>
+      </div>
+
+      <div className="mt-auto flex items-center gap-2">
+        <CancelOrderButton order={order} email={email} className="flex-1" />
         <Link
           href={detailHref}
-          className="flex-1 sm:flex-none h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
+          className="flex-1 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity"
         >
           {tr("بینینی وردەکاری", "عرض التفاصيل", "View details")}
           <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
         </Link>
       </div>
-    </div>
+    </article>
   );
 }
 
