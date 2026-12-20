@@ -65,7 +65,7 @@ function SideCard({ side, tone, label }: { side?: PairSide; tone: Tone; label: s
               alt=""
               fill
               sizes="52px"
-              className="object-contain p-1"
+              className="object-cover"
             />
           </div>
           <div className="min-w-0 flex-1 space-y-1">

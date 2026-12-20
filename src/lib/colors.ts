@@ -118,23 +118,61 @@ function hashOf(text: string) {
 
 /** Words in a slug or colorway that mean a preset color. */
 const COLOR_WORDS: Record<string, string[]> = {
-  grey: ["grey", "gray"],
+  grey: ["grey", "gray", "charcoal"],
   beige: ["beige", "cream", "sail", "tan"],
   navy: ["navy"],
 };
 
+/** Where a preset color is first named in `text`, or -1 when it isn't. */
+function firstMention(text: string, solidId: string): number {
+  let best = -1;
+  for (const word of COLOR_WORDS[solidId] ?? [solidId]) {
+    const match = new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).exec(text);
+    if (!match) continue;
+    const at = match.index + match[1].length;
+    if (best === -1 || at < best) best = at;
+  }
+  return best;
+}
+
 /**
- * Placeholder colors for a catalogue product that has none: the preset colors
- * its slug or English colorway name (black, red, cream…), then others picked
- * from the slug, 3 or 4 in all. Always the same for the same product.
+ * The color of a catalogue product's own photo, for a product written without
+ * colors: the preset its English colorway names first ("Black / Tour Yellow"
+ * → black; "True Red / Black" → the red/black two-tone), else the first one its
+ * slug names. Only that one color is listed, because it is the only color with
+ * a photo; the shop adds others, each with its own photo, from the admin.
  */
 export function placeholderColorsFor(product: Pick<Product, "slug" | "colorway">): ProductColor[] {
+  const pick = (text: string): ProductColor | undefined => {
+    let best: { color: ProductColor; at: number } | undefined;
+    // Two-tones first, so they win a tie with their own first tone.
+    for (const color of [...TWO_TONE_COLORS, ...SOLID_COLORS]) {
+      const tones = color.id.split("-");
+      const at = tones.map((id) => firstMention(text, id));
+      if (at.some((i) => i === -1)) continue;
+      const first = Math.min(...at);
+      if (!best || first < best.at) best = { color, at: first };
+    }
+    return best?.color;
+  };
+  const color =
+    pick((product.colorway?.en ?? "").toLowerCase()) ??
+    pick(product.slug.toLowerCase().replace(/-/g, " ")) ??
+    SOLID_COLORS[hashOf(product.slug) % SOLID_COLORS.length];
+  return [color];
+}
+
+/**
+ * The 3–4 made-up colors catalogue products used to get, none with a photo of
+ * its own. Kept only so saved shops can recognise and drop them.
+ */
+export function legacyPlaceholderColorIds(product: Pick<Product, "slug" | "colorway">): string[] {
   const text = `${product.slug} ${product.colorway?.en ?? ""}`.toLowerCase();
+  const legacyWords: Record<string, string[]> = { ...COLOR_WORDS, grey: ["grey", "gray"] };
   const mentions = (solidId: string) =>
-    (COLOR_WORDS[solidId] ?? [solidId]).some((word) =>
+    (legacyWords[solidId] ?? [solidId]).some((word) =>
       new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(text),
     );
-  // A two-tone colorway whose two colors are both named ("True Red / Black") comes first.
   const named = [
     ...TWO_TONE_COLORS.filter((c) => c.id.split("-").every(mentions)),
     ...SOLID_COLORS.filter((c) => mentions(c.id)),
@@ -144,7 +182,7 @@ export function placeholderColorsFor(product: Pick<Product, "slug" | "colorway">
   const rest = SOLID_COLORS.map((_, i) => SOLID_COLORS[(i * 5 + hash) % SOLID_COLORS.length]).filter(
     (c, i, all) => !named.includes(c) && all.indexOf(c) === i,
   );
-  return [...named, ...rest].slice(0, count);
+  return [...named, ...rest].slice(0, count).map((c) => c.id);
 }
 
 /**

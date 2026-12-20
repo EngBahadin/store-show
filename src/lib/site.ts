@@ -4,7 +4,7 @@
  * metadata and JSON-LD.
  */
 export const site = {
-  name: "RAVEN",
+  name: "Lodestar",
   /** Used in <title> and social cards. */
   tagline: {
     en: "Authentic sneakers, straight from the shelf",
@@ -12,16 +12,17 @@ export const site = {
     ar: "أحذية رياضية أصلية، مباشرة من الرف",
   },
   /** Public site origin. Set this before you deploy — used for canonical URLs. */
-  url: "https://raven.example.com",
+  url: "https://lodestar.example.com",
 
   /** Digits only, international format, no + or spaces. Used to build wa.me links. */
   whatsapp: "9647500000000",
   /** Human-readable, shown in the UI. */
   phone: "+964 750 000 0000",
-  email: "hello@raven.iq",
+  email: "hello@lodestar.iq",
+  /** Placeholder handle: claim it on Instagram (or swap in yours) before launch. */
   instagram: {
-    handle: "raven_shoess",
-    url: "https://www.instagram.com/raven_shoess/",
+    handle: "lodestar.team",
+    url: "https://www.instagram.com/lodestar.team/",
   },
 
   address: {
@@ -32,22 +33,14 @@ export const site = {
   /** Physical stores. Each `maps` link opens the branch in Google Maps. */
   branches: [
     {
-      id: "ashti",
+      id: "main",
       name: {
-        ku: "هەنارەکەی ئاشتی",
-        en: "Ashti (Hanarakay Ashti)",
-        ar: "آشتي (رمانة آشتي)",
+        ku: "لقی سەرەکی",
+        en: "Main branch",
+        ar: "الفرع الرئيسي",
       },
-      maps: "https://maps.app.goo.gl/Xq843EnAtybv4tq38",
-    },
-    {
-      id: "bazaar",
-      name: {
-        ku: "پرتەقاڵەکەی بازاڕ",
-        en: "Bazaar (Portaqalakay Bazar)",
-        ar: "البازار (برتقالة البازار)",
-      },
-      maps: "https://maps.app.goo.gl/PPHDeLPHJnw1mjzQ9",
+      /** Placeholder: replace with the branch's own Google Maps share link. */
+      maps: "https://www.google.com/maps/search/?api=1&query=Sulaymaniyah",
     },
   ],
 

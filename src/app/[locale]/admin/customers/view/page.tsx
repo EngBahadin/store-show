@@ -286,7 +286,9 @@ export default function ViewCustomerPage() {
             canDelete
               ? () => {
                   setEditing(false);
-                  setConfirmDelete(true);
+                  // Their orders need the name and phone, so a customer with orders stays.
+                  if (orders.length > 0) toast.error(a.customers.cannotDeleteWithOrders);
+                  else setConfirmDelete(true);
                 }
               : undefined
           }
@@ -296,7 +298,7 @@ export default function ViewCustomerPage() {
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        body={sales.length + orders.length > 0 ? a.customers.hasOrders : undefined}
+        body={undefined}
         onConfirm={() => {
           customers.removeMany([customer.id]);
           logActivity({ module: "customers", action: "delete", target: customer.name, targetId: customer.id });

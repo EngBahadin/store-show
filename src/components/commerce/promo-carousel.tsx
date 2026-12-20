@@ -45,7 +45,7 @@ function pick(id: SlideId, fallback: () => Product | undefined) {
 
 /** Slides earn a discount badge from the shoe itself, never by hand. */
 function discountBadge(product: Product) {
-  return product.compareAt && product.compareAt > product.price
+  return product.compareAt && product.price > 0 && product.compareAt > product.price
     ? `-${discountPercent(product.price, product.compareAt)}%`
     : undefined;
 }
@@ -148,10 +148,10 @@ export function PromoCarousel() {
       <div
         ref={trackRef}
         onScroll={handleScroll}
-        className="flex overflow-x-auto snap-x snap-mandatory scrollbar-none rounded-lg"
+        className="flex overflow-x-auto snap-x snap-mandatory scrollbar-none"
       >
         {slides.map((slide, i) => {
-          const blur = getBlur(slide.product.slug);
+          const blur = getBlur(slide.product.image ?? slide.product.slug);
           // Studio shots are cut out on white, so letting them fill the card
           // would slice the shoe in half; contained on a white card instead,
           // their own background blends into it and the slide still reads
@@ -163,7 +163,7 @@ export function PromoCarousel() {
               href={href(slide.href)}
               aria-hidden={i !== active}
               tabIndex={i === active ? undefined : -1}
-              className="relative flex-none w-full snap-center overflow-hidden rounded-lg bg-white"
+              className="relative flex-none w-full snap-center overflow-hidden bg-white"
             >
               <div className="relative h-[200px] sm:h-[260px] w-full">
                 <Image
@@ -186,11 +186,11 @@ export function PromoCarousel() {
 
                 <div className="absolute inset-x-0 bottom-0 flex flex-col items-start gap-1.5 p-4 sm:p-5">
                   <div className="flex items-center gap-1.5">
-                    <span className="rounded-lg bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/90 backdrop-blur-xs">
+                    <span className="bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/90 backdrop-blur-xs">
                       {categoryLabel(slide.product, locale)}
                     </span>
                     {discountBadge(slide.product) && (
-                      <span className="rounded-lg bg-[#E01B24] px-2 py-0.5 text-[10px] font-bold text-white">
+                      <span className="bg-[#E01B24] px-2 py-0.5 text-[10px] font-bold text-white">
                         {discountBadge(slide.product)}
                       </span>
                     )}

@@ -110,7 +110,7 @@ export function ShopFilters({
           <button
             type="button"
             onClick={onReset}
-            className="flex items-center gap-1 text-[11px] text-[#E01B24] hover:underline cursor-pointer"
+            className="flex items-center gap-1 text-[11px] text-foreground hover:underline cursor-pointer"
           >
             <X className="size-3" />
             {tr("سڕینەوە", "مسح الكل", "Clear all")}
@@ -168,7 +168,10 @@ export function ShopFilters({
                   b.id,
                   <span className="flex items-center gap-2">
                     <span className="flex h-5 w-8 items-center justify-center">
-                      {kind && (
+                      {/* Icon marks and uploaded logos only: a built-in
+                          wordmark (HOKA, SKECHERS) is unreadable this small
+                          and only repeats the name beside it. */}
+                      {(kind === "path" || (kind === "image" && b.image)) && (
                         <BrandMark
                           brand={b.id}
                           image={b.image}

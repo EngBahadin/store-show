@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { RETURN_REASONS as reasons } from "@/components/admin/return-form";
+import { RETURN_REASONS as reasons, useUndoReturnStock } from "@/components/admin/return-form";
 import {
   ConfirmDialog,
   FilterRow,
@@ -46,6 +46,7 @@ export default function ReturnsPage() {
   const { a, locale, href, price } = useAdminI18n();
   const { can } = useSession();
   const returns = useReturns();
+  const undoReturnStock = useUndoReturnStock();
   const { items: orders } = useOrders();
   const { items: customers } = useCustomers();
   const { items: sales } = useSales();
@@ -320,9 +321,15 @@ export default function ReturnsPage() {
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => !open && setConfirm(null)}
+        body={
+          returns.items.find((r) => r.id === confirm)?.status === "completed"
+            ? a.returns.deleteUndoBody
+            : undefined
+        }
         onConfirm={() => {
           if (!confirm) return;
           const gone = returns.items.find((r) => r.id === confirm);
+          if (gone) undoReturnStock(gone, `${a.common.delete}: ${originOf(gone).label}`);
           returns.remove(confirm);
           if (gone) {
             const origin = originOf(gone);

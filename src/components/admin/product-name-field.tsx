@@ -132,7 +132,7 @@ export function ProductNameField({
                         alt=""
                         fill
                         sizes="36px"
-                        className="object-contain p-0.5"
+                        className="object-cover"
                       />
                     </span>
                     <span className="min-w-0 flex-1 text-start">

@@ -145,7 +145,7 @@ export default function StaffPage() {
           onEdit={canEdit ? () => setEditing(s) : undefined}
           onDelete={canDelete ? () => requestDelete(s) : undefined}
         >
-          {s.active && s.id !== me?.id && (
+          {canEdit && s.active && s.id !== me?.id && (
             <IconAction
               label={`${a.staff.switchTo} ${s.name}`}
               onClick={() => {

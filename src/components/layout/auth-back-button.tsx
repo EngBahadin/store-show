@@ -8,8 +8,7 @@ import { useI18n } from "@/lib/i18n/provider";
 /** Goes back to where the shopper came from, or home when they landed here directly. */
 export function AuthBackButton() {
   const router = useRouter();
-  const { href, locale } = useI18n();
-  const label = locale === "ku" ? "گەڕانەوە" : locale === "ar" ? "رجوع" : "Back";
+  const { href, t } = useI18n();
 
   return (
     <button
@@ -22,10 +21,10 @@ export function AuthBackButton() {
         else if (window.history.length > 1) router.back();
         else router.push(href("/"));
       }}
-      className="h-10 px-4 rounded-lg border border-border bg-card text-sm font-semibold inline-flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer"
+      className="inline-flex h-10 cursor-pointer items-center gap-2 border border-foreground px-4 text-xs font-bold hover:bg-foreground hover:text-background"
     >
       <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-      {label}
+      {t("nav.back")}
     </button>
   );
 }

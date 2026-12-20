@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useI18n } from "@/lib/i18n/provider";
 import { createPersistedStore, usePersistedStore } from "@/lib/store/persisted";
 
 /**
@@ -178,6 +179,7 @@ export function GoogleSignInButton({
   locale: string;
   onSignedIn?: (user: AuthUser) => void;
 }) {
+  const { t } = useI18n();
   const { handleCredential, configured } = useAuth();
   const ref = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -205,7 +207,7 @@ export function GoogleSignInButton({
           type: "standard",
           theme: "outline",
           size: "large",
-          shape: "pill",
+          shape: "rectangular",
           text: "continue_with",
           logo_alignment: "left",
           width: 300,
@@ -221,18 +223,17 @@ export function GoogleSignInButton({
 
   if (!configured) {
     return (
-      <p className="text-xs text-[#E01B24] text-center max-w-xs" dir="ltr">
-        Google sign-in is not configured. Set NEXT_PUBLIC_GOOGLE_CLIENT_ID in
-        .env.local and rebuild.
+      <p className="max-w-xs text-start text-xs text-destructive">
+        {t("account.googleUnavailable")}
       </p>
     );
   }
   if (failed) {
     return (
-      <p className="text-xs text-[#E01B24] text-center" dir="ltr">
-        Could not reach Google. Check your connection and reload.
+      <p className="text-start text-xs text-destructive">
+        {t("account.googleLoadError")}
       </p>
     );
   }
-  return <div ref={ref} className="min-h-11 flex justify-center" />;
+  return <div ref={ref} className="flex min-h-11 max-w-full" />;
 }

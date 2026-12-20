@@ -9,9 +9,12 @@ import {
 } from "react";
 
 import {
+  ADDED_COLORWAY_SLUGS,
   catalogueDate,
   FRESHNESS_WINDOW_DAYS,
+  getProduct,
   lastUpdated,
+  LISTING_BATCHES,
   products as initialProducts,
   type Product,
 } from "@/data/products";
@@ -20,12 +23,18 @@ import {
   useMountTime,
   usePersistedStore,
 } from "@/lib/store/persisted";
-import { placeholderColorsFor } from "@/lib/colors";
+import { legacyPlaceholderColorIds, placeholderColorsFor } from "@/lib/colors";
 
 type SellerState = {
   products: Product[];
   /** Set once saved products have been given placeholder colors, so a product later saved without colors stays that way. */
   colorsSeeded?: boolean;
+  /** Set once the made-up extra colors (none with a photo) have been dropped from saved products. */
+  colorsTrimmed?: boolean;
+  /** Set once the photographed colorways added to the catalogue (and the renamed Jordans) reached this save. */
+  colorwaysAdded?: boolean;
+  /** Number of stock listing batches already applied to this save. */
+  listingBatchCount: number;
 };
 
 type SellerContextValue = {
@@ -49,20 +58,81 @@ const SellerContext = createContext<SellerContextValue | null>(null);
 const store = createPersistedStore<SellerState>({
   key: "raven.seller",
   version: 1,
-  initial: { products: initialProducts, colorsSeeded: true },
-  parse: (payload) =>
-    Array.isArray(payload.products)
-      ? {
+  initial: {
+    products: initialProducts,
+    colorsSeeded: true,
+    colorsTrimmed: true,
+    colorwaysAdded: true,
+    listingBatchCount: LISTING_BATCHES.length,
+  },
+  parse: (payload) => {
+    if (!Array.isArray(payload.products)) return null;
+
+    const saved = (payload.products as Product[]).map((product) => {
+        // Older saves without photo overrides can pick up the new seed gallery.
+        const seed = product.image === undefined && product.images === undefined
+          ? getProduct(product.slug)
+          : undefined;
+        return {
+          ...product,
+          ...(seed?.image && seed.images ? { image: seed.image, images: seed.images } : {}),
           // Saves from before every product had colors get placeholder ones, once.
-          products: payload.colorsSeeded
-            ? (payload.products as Product[])
-            : (payload.products as Product[]).map((p) =>
-                p.colors?.length ? p : { ...p, colors: placeholderColorsFor(p) },
-              ),
-          colorsSeeded: true,
-        }
-      : null,
+          ...(payload.colorsSeeded || product.colors?.length
+            ? {}
+            : { colors: placeholderColorsFor(product) }),
+          // Products still holding the old made-up colors keep only the one in their photo.
+          ...(!payload.colorsTrimmed && hasLegacyPlaceholderColors(product)
+            ? { colors: placeholderColorsFor(product) }
+            : {}),
+          // Jordans whose nickname moved from the name into the colorway, still unedited.
+          ...(!payload.colorwaysAdded && RENAMED_FROM[product.slug] === product.name
+            ? renamedFields(product.slug)
+            : {}),
+        };
+      });
+    // New colorways of saved shoes, added once; ones the shop deletes later stay deleted.
+    const savedSlugs = new Set(saved.map((product) => product.slug));
+    const missingColorways = payload.colorwaysAdded
+      ? []
+      : ADDED_COLORWAY_SLUGS.filter((slug) => !savedSlugs.has(slug))
+          .map((slug) => getProduct(slug))
+          .filter((p): p is Product => p !== undefined);
+    const savedBatchCount = payload.listingBatchCount;
+    const legacyBatchCount = payload.additionalListingsAdded === true ? 1 : 0;
+    const appliedBatches =
+      typeof savedBatchCount === "number" && Number.isInteger(savedBatchCount) && savedBatchCount >= 0
+        ? savedBatchCount
+        : legacyBatchCount;
+    const missingListings = LISTING_BATCHES.slice(appliedBatches).flat()
+      .filter((product) => !savedSlugs.has(product.slug));
+    return {
+      products: [...saved, ...missingColorways, ...missingListings],
+      colorsSeeded: true,
+      colorsTrimmed: true,
+      colorwaysAdded: true,
+      listingBatchCount: Math.max(appliedBatches, LISTING_BATCHES.length),
+    };
+  },
 });
+
+/** Old names of products whose nickname moved into their colorway. */
+const RENAMED_FROM: Record<string, string> = {
+  "jordan-4-thunder": 'Air Jordan 4 Retro "Thunder"',
+  "jordan-1-high-lost-and-found": 'Air Jordan 1 Retro High OG "Lost & Found"',
+};
+
+function renamedFields(slug: string): Partial<Product> {
+  const seed = getProduct(slug);
+  return seed ? { name: seed.name, colorway: seed.colorway } : {};
+}
+
+/** True while a product's colors are exactly the old made-up set and none has its own photo. */
+function hasLegacyPlaceholderColors(product: Product): boolean {
+  const colors = product.colors ?? [];
+  if (colors.length < 2 || colors.some((c) => c.image?.trim())) return false;
+  const legacy = legacyPlaceholderColorIds(product);
+  return legacy.length === colors.length && colors.every((c, i) => c.id === legacy[i]);
+}
 
 export function SellerProvider({ children }: { children: ReactNode }) {
   const { value: state, hydrated } = usePersistedStore(store);

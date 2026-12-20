@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AdminShell } from "@/components/admin/admin-shell";
 
 export const metadata: Metadata = {
-  title: "RAVEN — Seller Panel",
+  title: "Lodestar — Seller Panel",
   robots: { index: false, follow: false },
 };
 

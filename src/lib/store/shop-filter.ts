@@ -1,4 +1,5 @@
 import type { BrandItem, CategoryItem, Product } from "@/data/products";
+import type { MessageKey, Translator } from "@/lib/i18n/dictionaries";
 
 export type SortOption = "newest" | "price-asc" | "price-desc" | "popular";
 
@@ -125,4 +126,41 @@ export function sortProducts(
   return [...products].sort(
     (a, b) => primary(a, b) || byNewest(a, b) || byName(a, b),
   );
+}
+
+/**
+ * Price bands for the home page's "Shop by price" tiles and the shop's
+ * ?price= filter. Bounds are inclusive and compare the price a shopper
+ * pays (after any running discount). "Ask for price" pairs (price 0) match
+ * no band.
+ */
+export const PRICE_BANDS = [
+  { id: "under-100k", min: 1, max: 99_999 },
+  { id: "100k-150k", min: 100_000, max: 150_000 },
+  { id: "over-150k", min: 150_001, max: Infinity },
+] as const;
+
+export type PriceBandId = (typeof PRICE_BANDS)[number]["id"];
+
+/** Label for each price band, on the home tiles and the shop's filter chip. */
+const PRICE_BAND_LABEL: Record<PriceBandId, MessageKey> = {
+  "under-100k": "shop.priceUnder100k",
+  "100k-150k": "shop.price100kTo150k",
+  "over-150k": "shop.priceOver150k",
+};
+
+export function priceBandLabel(id: PriceBandId, t: Translator, price: (amount: number) => string) {
+  return t(PRICE_BAND_LABEL[id], { low: price(100_000), high: price(150_000) });
+}
+
+export function priceBand(id: string | null) {
+  return PRICE_BANDS.find((b) => b.id === id);
+}
+
+/** EU sizes the "Shop by size" row offers, matching the 36–48 range in stock. */
+export const SHOP_SIZES = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48] as const;
+
+/** A size counts as available when the product lists it and it isn't sold out. */
+export function hasSizeInStock(product: Product, size: number) {
+  return product.sizes.includes(size) && !(product.soldOutSizes ?? []).includes(size);
 }

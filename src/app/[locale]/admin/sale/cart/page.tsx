@@ -27,13 +27,14 @@ import { ComboboxField, type ComboOption } from "@/components/admin/combobox";
 import { CouponCodeInput } from "@/components/admin/discount-parts";
 import { QuickCustomerDialog } from "@/components/admin/quick-create";
 import { SaleReceiptSheet } from "@/components/admin/sale-history";
-import { Field, LabelAddButton, LoadingRows, NoAccess, NumberInput, PageHeader } from "@/components/admin/ui";
+import { ConfirmDialog, Field, LabelAddButton, LoadingRows, NoAccess, PageHeader } from "@/components/admin/ui";
+import { MoneyControl, MoneyInput } from "@/components/admin/money-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -62,7 +63,7 @@ const onlyDigits = (input: string) => toLatinDigits(input).replace(/\D/g, "");
 
 export default function SaleCartPage() {
   const router = useRouter();
-  const { a, href, locale, price, size: fmtSize } = useAdminI18n();
+  const { a, href, locale, price, currency, size: fmtSize } = useAdminI18n();
   const { can, me } = useSession();
   const { products, hydrated: productsHydrated } = useSeller();
   const { items: customers } = useCustomers();
@@ -77,6 +78,7 @@ export default function SaleCartPage() {
   const [bankPopoverOpen, setBankPopoverOpen] = useState(false);
   const bankCardRef = useRef<HTMLDivElement>(null);
   const [discount, setDiscount] = useState(0);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [note, setNote] = useState("");
   const [receipt, setReceipt] = useState<Sale | null>(null);
 
@@ -108,7 +110,6 @@ export default function SaleCartPage() {
 
   const lines = cart.lines;
   const saleHref = href("/admin/sale/");
-  const currency = locale === "en" ? "IQD" : "د.ع";
   const selectedCustomer = customerId ? customers.find((c) => c.id === customerId) : undefined;
 
   /**
@@ -162,18 +163,23 @@ export default function SaleCartPage() {
 
   const completeSale = () => {
     if (lines.length === 0) return void toast.error(a.sale.emptyCartError);
+    // An emptied price field reads as 0: never sell a pair for nothing by accident.
+    const unpriced = lines.find((l) => l.unitPrice <= 0);
+    if (unpriced) return void toast.error(`${a.sale.zeroPriceError} ${unpriced.name} (EU ${fmtSize(unpriced.size)})`);
+    if (discount > subtotal) return void toast.error(a.sale.discountTooHigh);
     if (paymentMethod === "bank" && !bankProvider) {
       setBankPopoverOpen(true);
       return void toast.error(a.sale.needBank);
     }
     for (const line of lines) {
       const product = productBySlug.get(line.slug);
-      // Every pair needs one of its product's own colors.
-      if (!line.color || (product && !colorsOf(product).some((c) => c.id === line.color!.id))) {
-        return void toast.error(`${a.colors.needColor}: ${line.name} (EU ${fmtSize(line.size)})`);
-      }
       if (!product || line.qty > stockOf(line)) {
         return void toast.error(`${a.sale.outOfStockError}: ${line.name} (${variantText(line.size, line.color)})`);
+      }
+      const productColors = colorsOf(product);
+      if ((line.color && !productColors.some((color) => color.id === line.color?.id)) ||
+        (!line.color && productColors.length > 0)) {
+        return void toast.error(`${a.colors.needColor}: ${line.name} (EU ${fmtSize(line.size)})`);
       }
     }
 
@@ -269,7 +275,7 @@ export default function SaleCartPage() {
                 type="button"
                 size="xs"
                 variant="ghost"
-                onClick={cart.clear}
+                onClick={() => setConfirmClear(true)}
                 className="text-muted-foreground hover:text-foreground"
               >
                 {a.sale.clearCart}
@@ -309,7 +315,7 @@ export default function SaleCartPage() {
                           alt=""
                           fill
                           sizes="56px"
-                          className="object-contain p-1"
+                          className="object-cover"
                         />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -473,16 +479,10 @@ export default function SaleCartPage() {
                         </div>
                         <div className="flex items-center gap-1.5">
                           <InputGroup className="h-9 flex-1 bg-background">
-                            <InputGroupInput
-                              type="text"
-                              inputMode="numeric"
-                              dir="ltr"
+                            <MoneyControl
                               aria-label={a.sale.unitPrice}
-                              value={String(line.unitPrice)}
-                              onChange={(e) => {
-                                const d = onlyDigits(e.target.value);
-                                cart.setPrice(line.key, d ? parseInt(d, 10) : 0);
-                              }}
+                              value={line.unitPrice}
+                              onChange={(value) => cart.setPrice(line.key, value)}
                               className={cn(
                                 "text-start text-sm font-semibold tabular-nums",
                                 isCustom && "text-amber-700 dark:text-amber-400",
@@ -689,7 +689,11 @@ export default function SaleCartPage() {
 
               <CouponCodeInput channel="pos" value={coupon} onChange={setCoupon} />
 
-              <NumberInput label={a.sale.discount} value={discount} onChange={setDiscount} suffix={currency} />
+              <MoneyInput
+                label={a.sale.discount}
+                value={discount}
+                onChange={(v) => setDiscount(Math.max(0, Math.min(v, subtotal)))}
+              />
 
               <Input
                 value={note}
@@ -745,6 +749,14 @@ export default function SaleCartPage() {
           onCreated={(customer: Customer) => setCustomerId(customer.id)}
         />
       )}
+
+      <ConfirmDialog
+        open={confirmClear}
+        onOpenChange={setConfirmClear}
+        title={a.sale.clearCartConfirm}
+        confirmLabel={a.sale.clearCart}
+        onConfirm={cart.clear}
+      />
 
       <SaleReceiptSheet
         sale={receipt}

@@ -49,5 +49,5 @@ export default function ViewProductPage() {
     );
   }
 
-  return <ProductDetailView key={product.slug} product={product} />;
+  return <ProductDetailView key={product.slug} product={product} initialColor={searchParams.get("color")} />;
 }

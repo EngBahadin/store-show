@@ -24,6 +24,8 @@ import {
   TextInput,
 } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
+import { MoneyInput } from "@/components/admin/money-input";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -44,6 +46,7 @@ import {
   useStaff,
 } from "@/lib/admin/stores";
 import type { Locale } from "@/lib/i18n/config";
+import { catalogueCopy } from "@/lib/store/catalogue-copy";
 import { resetBrands } from "@/lib/store/brands";
 import { resetCategories } from "@/lib/store/categories";
 import { useDiscounts } from "@/lib/store/discounts";
@@ -86,8 +89,12 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title={a.nav.settings} subtitle={a.settings.subtitle} />
-      <center>
-        <div className="max-w-3xl  space-y-5">
+      <div className="mx-auto max-w-3xl space-y-5">
+        {!isOwner && (
+          <p className="rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+            {a.settings.ownerOnly}
+          </p>
+        )}
           {hydrated ? (
             // Keyed on the saved values, so a restore or a save in another tab
             // starts the form over from them.
@@ -128,6 +135,18 @@ export default function SettingsPage() {
           open={confirmReset}
           onOpenChange={setConfirmReset}
           title={a.common.resetDemo}
+          body={`${a.settings.resetDemoHint} ${[
+            a.nav.sale,
+            a.nav.orders,
+            a.nav.customers,
+            a.nav.returns,
+            a.nav.staff,
+            a.nav.permissions,
+            a.nav.stock,
+            a.nav.brands,
+            a.nav.categories,
+            a.nav.discounts,
+          ].join(", ")}. ${a.common.confirmBody}`}
           icon={<RotateCcw />}
           confirmLabel={a.common.resetDemo}
           onConfirm={() => {
@@ -138,7 +157,6 @@ export default function SettingsPage() {
             toast.success(a.common.resetDone);
           }}
         />
-      </center>
     </>
   );
 }
@@ -174,10 +192,16 @@ function StoreSettingsForm({
   canEdit: boolean;
 }) {
   const { a, locale } = useAdminI18n();
+  const copy = catalogueCopy[locale];
   const [draft, setDraft] = useState<StoreSettings>(saved);
   const [confirmRestore, setConfirmRestore] = useState(false);
 
-  const currency = locale === "en" ? "IQD" : "د.ع";
+  const colorLabels = {
+    product: copy.perProduct,
+    photos: a.colors.pickerPhotos,
+    swatches: a.colors.pickerSwatches,
+    off: copy.colorOff,
+  };
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const isDefault =
     JSON.stringify(saved) === JSON.stringify(DEFAULT_STORE_SETTINGS);
@@ -197,6 +221,7 @@ function StoreSettingsForm({
   ].sort((x, y) => Number(y.l === locale) - Number(x.l === locale));
 
   const save = () => {
+    if (!canEdit) return;
     const trimText = (t: LocalizedText): LocalizedText => ({
       en: t.en.trim(),
       ku: t.ku.trim(),
@@ -214,6 +239,8 @@ function StoreSettingsForm({
     if (!next.name || !next.phone) return void toast.error(a.common.required);
     if (next.email && !EMAIL.test(next.email))
       return void toast.error(a.settings.invalidEmail);
+    if (next.currency === "USD" && (!Number.isSafeInteger(next.iqdPerUsd) || next.iqdPerUsd <= 0))
+      return void toast.error(copy.exchangeRateRequired);
     saveStoreSettings(next);
     toast.success(a.common.saved);
   };
@@ -288,7 +315,7 @@ function StoreSettingsForm({
               dir="ltr"
               value={draft.instagram}
               onChange={set("instagram")}
-              placeholder="raven_shoess"
+              placeholder="lodestar.team"
               disabled={!canEdit}
             />
           </Section>
@@ -325,22 +352,76 @@ function StoreSettingsForm({
         </div>
       </Panel>
 
+      <Panel className="border" title={copy.salesSettings} description={copy.salesCurrencyHint}>
+        <Section>
+          <Field label={copy.salesCurrency} htmlFor="store-currency">
+            <Select value={draft.currency} disabled={!canEdit} onValueChange={(value) => {
+              if (value === "IQD" || value === "USD") set("currency")(value);
+            }}>
+              <SelectTrigger id="store-currency" className="w-full">
+                <SelectValue>{draft.currency === "USD" ? copy.usd : copy.iqd}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="IQD">{copy.iqd}</SelectItem>
+                <SelectItem value="USD">{copy.usd}</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          {draft.currency === "USD" && (
+            <NumberInput label={copy.exchangeRate} hint={copy.exchangeRateHint}
+              value={draft.iqdPerUsd} onChange={set("iqdPerUsd")} disabled={!canEdit} required />
+          )}
+        </Section>
+      </Panel>
+
+      <Panel className="border" title={copy.catalogueSettings}>
+        <Section>
+          <Field label={copy.colorDisplay} htmlFor="store-color-display" hint={copy.colorDisplayHint}>
+            <Select value={draft.colorDisplay} disabled={!canEdit} onValueChange={(value) => {
+              if (value === "product" || value === "photos" || value === "swatches" || value === "off") set("colorDisplay")(value);
+            }}>
+              <SelectTrigger id="store-color-display" className="w-full">
+                <SelectValue>{colorLabels[draft.colorDisplay]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="product">{copy.perProduct}</SelectItem>
+                <SelectItem value="photos">{a.colors.pickerPhotos}</SelectItem>
+                <SelectItem value="swatches">{a.colors.pickerSwatches}</SelectItem>
+                <SelectItem value="off">{copy.colorOff}</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label={copy.showColorways} htmlFor="store-colorway-names" hint={copy.showColorwaysHint}>
+            <Switch id="store-colorway-names" checked={draft.showColorways} onCheckedChange={set("showColorways")} disabled={!canEdit} />
+          </Field>
+          <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+            <Field label={copy.sellUsed} htmlFor="store-sell-used">
+              <Switch id="store-sell-used" checked={draft.sellUsed} onCheckedChange={set("sellUsed")} disabled={!canEdit} />
+            </Field>
+            <Field label={copy.sellOutlet} htmlFor="store-sell-outlet">
+              <Switch id="store-sell-outlet" checked={draft.sellOutlet} onCheckedChange={set("sellOutlet")} disabled={!canEdit} />
+            </Field>
+          </div>
+          <p className="text-xs text-muted-foreground">{copy.conditionsHint}</p>
+        </Section>
+      </Panel>
+
       <Panel className="border" title={a.settings.delivery} description={a.settings.deliveryHint}>
         <Section>
           <div className="grid gap-4 sm:grid-cols-2">
-            <NumberInput
+            <MoneyInput
               label={a.settings.deliveryFee}
               value={draft.deliveryFee}
               onChange={set("deliveryFee")}
-              suffix={currency}
+              settings={draft}
               disabled={!canEdit}
             />
-            <NumberInput
+            <MoneyInput
               label={a.settings.freeDeliveryFrom}
               hint={a.settings.freeDeliveryHint}
               value={draft.freeDeliveryFrom}
               onChange={set("freeDeliveryFrom")}
-              suffix={currency}
+              settings={draft}
               disabled={!canEdit}
             />
           </div>
@@ -385,7 +466,7 @@ function StoreSettingsForm({
 
 /**
  * The store logo: click the box or drop an image on it. Empty shows the
- * built-in RAVEN logo, which is what the store uses then too.
+ * built-in Lodestar logo, which is what the store uses then too.
  */
 function LogoInput({
   value,
@@ -452,17 +533,17 @@ function LogoInput({
           ) : (
             <>
               <Image
-                src="/brand/raven-wordmark-black.png"
+                src="/brand/lodestar-wordmark-black.svg"
                 alt=""
-                width={870}
-                height={331}
+                width={297}
+                height={48}
                 className="h-10 w-auto object-contain dark:hidden"
               />
               <Image
-                src="/brand/raven-wordmark-white.png"
+                src="/brand/lodestar-wordmark-white.svg"
                 alt=""
-                width={870}
-                height={331}
+                width={297}
+                height={48}
                 className="hidden h-10 w-auto object-contain dark:block"
               />
               {!disabled && (

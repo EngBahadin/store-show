@@ -18,6 +18,7 @@ import { toast } from "sonner";
 
 import { BackLink } from "@/components/admin/back-link";
 import { BrandForm } from "@/components/admin/brand-form";
+import { MoneyControl } from "@/components/admin/money-input";
 import {
   ConfirmDialog,
   LabelAddButton,
@@ -25,7 +26,7 @@ import {
 } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -63,13 +64,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   GENDERS,
+  productCondition,
   productImage,
   resolveProductImageSrc,
   type BrandId,
   type CategoryId,
+  type ColorPickerMode,
   type Gender,
   type Product,
   type ProductColor,
+  type ProductCondition,
 } from "@/data/products";
 import { useGoBack } from "@/lib/admin/use-go-back";
 import { useDirty } from "@/lib/admin/use-dirty";
@@ -84,10 +88,12 @@ import {
 } from "@/lib/admin/product-actions";
 import { logActivity, useSession } from "@/lib/admin/stores";
 import { colorName, colorsOf } from "@/lib/colors";
-import { discountPercent, toLatinDigits } from "@/lib/format";
+import { discountPercent } from "@/lib/format";
 import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
+import { catalogueCopy } from "@/lib/store/catalogue-copy";
 import { useSeller } from "@/lib/store/seller-store";
+import { useStoreSettings } from "@/lib/store/store-settings";
 import { sameShoe, variantsOf, type Variant } from "@/lib/store/variants";
 import { cn } from "@/lib/utils";
 
@@ -95,10 +101,6 @@ const DEFAULT_SIZES = [38, 39, 40, 41, 42, 43, 44];
 const OPTIONAL_SLOTS = [0, 1, 2, 3] as const;
 const PHOTO_SLOTS = [0, 1, 2, 3, 4] as const;
 const DRAG_SLOT_MIME = "application/x-product-photo-slot";
-
-function onlyDigits(input: string) {
-  return toLatinDigits(input).replace(/\D/g, "");
-}
 
 export function ProductForm({
   productToEdit,
@@ -109,7 +111,9 @@ export function ProductForm({
   initialColor?: string | null;
 }) {
   const router = useRouter();
-  const { a, locale, href } = useAdminI18n();
+  const { a, locale, href, currency } = useAdminI18n();
+  const { settings } = useStoreSettings();
+  const copy = catalogueCopy[locale];
   const goBack = useGoBack(href("/admin/products/"));
   const { can } = useSession();
   const { products, deleteProduct } = useSeller();
@@ -122,18 +126,28 @@ export function ProductForm({
   const canDelete = can("products", "delete");
 
   const [name, setName] = useState(productToEdit?.name ?? "");
-  const [price, setPrice] = useState(
-    productToEdit && productToEdit.price > 0 ? String(productToEdit.price) : "",
+  const [price, setPrice] = useState(productToEdit?.price ?? 0);
+  const [compareAt, setCompareAt] = useState(productToEdit?.compareAt ?? 0);
+  const [condition, setCondition] = useState<ProductCondition>(
+    productToEdit ? productCondition(productToEdit) : "new",
   );
-  const [compareAt, setCompareAt] = useState(
-    productToEdit?.compareAt ? String(productToEdit.compareAt) : "",
+  const [colorway, setColorway] = useState(productToEdit?.colorway[locale] ?? "");
+  const showColorPicker = settings.colorDisplay !== "off";
+  const conditions = (["new", "used", "outlet"] as const).filter((value) =>
+    value === "new" || (value === "used" ? settings.sellUsed : settings.sellOutlet) || value === condition,
   );
   // The color the product comes in (one per product); the pairs stay with it if it changes.
   const [colors, setColors] = useState<ProductColor[]>(
     productToEdit?.colors ?? [],
   );
-  const changeColor = (next: ProductColor | null) =>
+  const [colorPicker, setColorPicker] = useState<ColorPickerMode>(
+    productToEdit?.colorPicker ?? "photos",
+  );
+  const [uploadingColorPhoto, setUploadingColorPhoto] = useState(false);
+  const changeColor = (next: ProductColor | null) => {
+    if (colorway === productToEdit?.colorway[locale] && next?.id !== colors[0]?.id) setColorway("");
     setColors(next ? [next] : []);
+  };
   // Products saved before one-color-per-product carry several colors: their
   // stock is edited one color at a time, picked in "Colors of this shoe".
   const multiColor = colors.length > 1;
@@ -141,7 +155,7 @@ export function ProductForm({
   const [sizeRows, setSizeRows] = useState<SizeRow[]>(() =>
     productToEdit
       ? rowsOf(productToEdit).map(({ size, pairs }) => ({ size, pairs }))
-      : DEFAULT_SIZES.map((size) => ({ size, pairs: 1 })),
+      : DEFAULT_SIZES.map((size) => ({ size, pairs: 0 })),
   );
   // Several colors: each color's own sizes and pairs.
   const [colorSizes, setColorSizes] = useState<Record<string, SizeRow[]>>(
@@ -198,19 +212,26 @@ export function ProductForm({
   const copyFrom = (source: Product) => {
     setCopiedFrom(source);
     setName(source.name);
-    setPrice(source.price > 0 ? String(source.price) : "");
-    setCompareAt(source.compareAt ? String(source.compareAt) : "");
+    setPrice(source.price);
+    setCompareAt(source.compareAt ?? 0);
+    const sourceCondition = productCondition(source);
+    setCondition(
+      (sourceCondition === "used" && !settings.sellUsed) || (sourceCondition === "outlet" && !settings.sellOutlet)
+        ? "new"
+        : sourceCondition,
+    );
     setBrand(source.brand);
     setCategory(source.category);
     setGender(source.gender);
     setDescription(source.description[locale] ?? "");
     setVideoUrl(source.videoUrl ?? "");
     setFeatured(Boolean(source.featured));
+    setColorPicker(source.colorPicker ?? "photos");
   };
 
   // The storefront shows products of the same shoe as its colors (lib/store/variants).
   const sameName = (p: Product) =>
-    sameShoe(p, { name }) && p.slug !== productToEdit?.slug;
+    sameShoe(p, { name, condition }) && p.slug !== productToEdit?.slug;
   // Colors this shoe already exists in, as other products with the same name.
   const takenColors = name.trim()
     ? products
@@ -264,7 +285,10 @@ export function ProductForm({
     name,
     price,
     compareAt,
+    condition,
+    colorway,
     colors,
+    colorPicker,
     sizeRows,
     colorSizes,
     gender,
@@ -283,8 +307,10 @@ export function ProductForm({
   const photosRef = useRef<string[]>(allPhotos);
   const photoCount = allPhotos.filter(Boolean).length;
 
-  const numericPrice = parseInt(price, 10) || 0;
-  const numericCompareAt = compareAt ? parseInt(compareAt, 10) : undefined;
+  const numericPrice = price;
+  const numericCompareAt = compareAt || undefined;
+  const photoMode = settings.colorDisplay === "product" ? colorPicker : settings.colorDisplay;
+  const fallbackPhoto = copiedFrom && photoMode !== "photos" ? copiedFrom.image ?? copiedFrom.slug : "";
   const liveDiscount =
     numericCompareAt && numericPrice > 0 && numericCompareAt > numericPrice
       ? discountPercent(numericPrice, numericCompareAt)
@@ -382,6 +408,21 @@ export function ProductForm({
     applySlots(next);
   };
 
+  const setColorPhoto = (colorId: string, image: string | undefined) => {
+    setColors((current) => current.map((color) => color.id === colorId ? { ...color, image } : color));
+  };
+
+  const uploadColorPhoto = async (colorId: string, file: File) => {
+    setUploadingColorPhoto(true);
+    try {
+      setColorPhoto(colorId, await compressImageFile(file, 480));
+    } catch {
+      toast.error(a.products.imageTooLarge);
+    } finally {
+      setUploadingColorPhoto(false);
+    }
+  };
+
   /** Reorders a photo from `fromIndex` to `toIndex`; slot 0 is always the main image. */
   const moveImage = (fromIndex: number, toIndex: number) => {
     const filled = photosRef.current.filter(Boolean);
@@ -404,11 +445,12 @@ export function ProductForm({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploadingColorPhoto) return;
     if (!name.trim()) {
       toast.error(a.common.required);
       return;
     }
-    if (!mainImage.trim()) {
+    if (!mainImage.trim() && !fallbackPhoto) {
       toast.error(`${a.products.mainImage}: ${a.common.required}`);
       return;
     }
@@ -434,18 +476,21 @@ export function ProductForm({
       // Codes are assigned automatically; editing keeps the existing one.
       code: productToEdit?.code ?? "",
       price: numericPrice,
-      compareAt: numericCompareAt,
+      // Only an original price above the selling price is a sale; anything else is dropped.
+      compareAt:
+        numericPrice > 0 && numericCompareAt && numericCompareAt > numericPrice ? numericCompareAt : undefined,
       brand,
       category,
       gender,
-      // The colorway is named after the product's color when it is saved.
-      colorway: "",
+      colorway: settings.showColorways ? colorway : undefined,
+      condition,
       description,
       videoUrl,
       featured,
-      image: mainImage,
+      image: mainImage || fallbackPhoto,
       images: optionalImages,
       colors,
+      colorPicker,
     };
 
     if (isEditing && productToEdit) {
@@ -519,7 +564,7 @@ export function ProductForm({
                     {a.common.delete}
                   </Button>
                 )}
-                <Button type="submit" disabled={isEditing && !dirty}>
+                <Button type="submit" disabled={uploadingColorPhoto || (isEditing && !dirty)}>
                   {isEditing
                     ? a.products.saveProduct
                     : a.products.createProduct}
@@ -588,20 +633,16 @@ export function ProductForm({
                           )}
                         </div>
                         <InputGroup className="h-9">
-                          <InputGroupInput
+                          <MoneyControl
                             id={`${id}-compare`}
-                            inputMode="numeric"
-                            dir="ltr"
                             value={compareAt}
-                            onChange={(e) =>
-                              setCompareAt(onlyDigits(e.target.value))
-                            }
-                            placeholder="85000"
+                            onChange={setCompareAt}
+                            emptyZero
                             className="text-start tabular-nums"
                           />
                           <InputGroupAddon align="inline-end">
                             <InputGroupText>
-                              {locale === "en" ? "IQD" : "د.ع"}
+                              {currency}
                             </InputGroupText>
                           </InputGroupAddon>
                         </InputGroup>
@@ -617,20 +658,16 @@ export function ProductForm({
                           </span>
                         </div>
                         <InputGroup className="h-9">
-                          <InputGroupInput
+                          <MoneyControl
                             id={`${id}-price`}
-                            inputMode="numeric"
-                            dir="ltr"
                             value={price}
-                            onChange={(e) =>
-                              setPrice(onlyDigits(e.target.value))
-                            }
-                            placeholder="65000"
+                            onChange={setPrice}
+                            emptyZero
                             className="text-start tabular-nums"
                           />
                           <InputGroupAddon align="inline-end">
                             <InputGroupText>
-                              {locale === "en" ? "IQD" : "د.ع"}
+                              {currency}
                             </InputGroupText>
                           </InputGroupAddon>
                         </InputGroup>
@@ -671,9 +708,7 @@ export function ProductForm({
                       <div className="flex items-center justify-between gap-1.5">
                         <span className="truncate text-xs font-medium leading-5 text-foreground">
                           {a.products.imagesTitle}
-                          <span className="ms-0.5 text-muted-foreground">
-                            *
-                          </span>
+                          {!fallbackPhoto && <span className="ms-0.5 text-muted-foreground">*</span>}
                         </span>
                         <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold leading-none text-muted-foreground tabular-nums">
                           {photoCount}/{PHOTO_SLOTS.length}
@@ -817,8 +852,7 @@ export function ProductForm({
                                       draggable={false}
                                       sizes={isMain ? "240px" : "64px"}
                                       className={cn(
-                                        "pointer-events-none select-none object-contain",
-                                        isMain ? "p-2" : "p-0.5",
+                                        "pointer-events-none select-none object-cover",
                                       )}
                                     />
                                   ) : isMain ? (
@@ -996,6 +1030,27 @@ export function ProductForm({
                     </Field>
                   </div>
 
+                  {(settings.sellUsed || settings.sellOutlet) && (
+                    <Field className="gap-1.5">
+                      <FieldLabel htmlFor={`${id}-condition`}>{copy.condition}</FieldLabel>
+                      <Select value={condition} onValueChange={(value) => {
+                        if (value === "new" || value === "used" || value === "outlet") setCondition(value);
+                      }}>
+                        <SelectTrigger id={`${id}-condition`} className="w-full">
+                          <SelectValue>{copy.conditions[condition]}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {conditions.map((value) => <SelectItem key={value} value={value}>{copy.conditions[value]}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  )}
+                  {settings.showColorways && (
+                    <Field className="gap-1.5">
+                      <FieldLabel htmlFor={`${id}-colorway`}>{a.products.colorway} ({a.common.optional})</FieldLabel>
+                      <Input id={`${id}-colorway`} value={colorway} onChange={(event) => setColorway(event.target.value)} />
+                    </Field>
+                  )}
                   <Field className="gap-1.5">
                     <FieldLabel htmlFor={`${id}-desc`}>
                       {a.products.description}{" "}
@@ -1021,7 +1076,7 @@ export function ProductForm({
             {/* Colors, then sizes with their pair count (per color, when there are colors) */}
             <Card>
               <CardContent className="space-y-4">
-                {productToEdit && (multiColor || shoeColors.length > 1) && (
+                {productToEdit && (multiColor || (showColorPicker && shoeColors.length > 1)) && (
                   <ShoeColorPicker
                     variants={shoeColors}
                     isActive={(v) =>
@@ -1031,7 +1086,7 @@ export function ProductForm({
                     onPick={pickShoeColor}
                   />
                 )}
-                {multiColor ? (
+                {showColorPicker && (multiColor ? (
                   // Changes the picked color; a fresh select per color keeps its custom colors right.
                   <ProductColorSelect
                     key={activeColorId}
@@ -1048,6 +1103,67 @@ export function ProductForm({
                     onChange={changeColor}
                     taken={takenColors}
                   />
+                ))}
+                {settings.colorDisplay === "product" && <Field>
+                  <FieldLabel htmlFor={`${id}-color-picker`}>{a.colors.pickerStyle}</FieldLabel>
+                  <Select
+                    value={colorPicker}
+                    onValueChange={(value) => {
+                      if (value === "swatches" || value === "photos") setColorPicker(value);
+                    }}
+                  >
+                    <SelectTrigger
+                      id={`${id}-color-picker`}
+                      aria-describedby={colorPicker === "photos" ? `${id}-color-picker-hint` : undefined}
+                      className="w-full"
+                    >
+                      <SelectValue>{colorPicker === "photos" ? a.colors.pickerPhotos : a.colors.pickerSwatches}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="swatches">{a.colors.pickerSwatches}</SelectItem>
+                      <SelectItem value="photos">{a.colors.pickerPhotos}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {colorPicker === "photos" && (
+                    <FieldDescription id={`${id}-color-picker-hint`}>{a.colors.pickerPhotoHint}</FieldDescription>
+                  )}
+                </Field>}
+                {photoMode === "photos" && multiColor && activeColor && (
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-color-photo`}>
+                      {a.colors.colorPhoto} · {colorName(activeColor, locale)}
+                    </FieldLabel>
+                    <div className="flex items-center gap-2">
+                      {activeColor.image && (
+                        <div className="relative size-10 shrink-0 overflow-hidden rounded border bg-muted">
+                          <Image src={resolveProductImageSrc(activeColor.image)} alt="" fill sizes="40px" className="object-cover" />
+                        </div>
+                      )}
+                      <Input
+                        id={`${id}-color-photo`}
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingColorPhoto}
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0];
+                          event.currentTarget.value = "";
+                          if (file) void uploadColorPhoto(activeColor.id, file);
+                        }}
+                      />
+                      {activeColor.image && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          disabled={uploadingColorPhoto}
+                          aria-label={a.products.removeImage}
+                          onClick={() => setColorPhoto(activeColor.id, undefined)}
+                        >
+                          <X />
+                        </Button>
+                      )}
+                    </div>
+                  </Field>
                 )}
                 <div className="space-y-2  pt-4">
                   <div className="flex items-center justify-between gap-2 text-sm font-medium">
@@ -1155,11 +1271,11 @@ function ShoeColorPicker({
             >
               <span className="relative size-8 shrink-0 overflow-hidden rounded-full border bg-background">
                 <Image
-                  src={productImage(variant.product)}
+                  src={productImage(variant.product, color)}
                   alt=""
                   fill
                   sizes="32px"
-                  className="object-contain p-0.5"
+                  className="object-cover"
                 />
               </span>
               {color ? (

@@ -19,7 +19,6 @@ import {
   Panel,
   RowActions,
   SearchInput,
-  StatusBadge,
   TextInput,
 } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
@@ -43,11 +42,13 @@ export default function CategoriesPage() {
   const router = useRouter();
   const { a, locale, href } = useAdminI18n();
   const { can } = useSession();
-  const { categories, hydrated, isBuiltin, removeCategory } = useCategories();
-  const { products, bulkDelete, hydrated: productsHydrated } = useSeller();
+  const { categories, hydrated, removeCategory } = useCategories();
+  const { products, updateProduct, hydrated: productsHydrated } = useSeller();
 
   const [editing, setEditing] = useState<CategoryItem | "new" | null>(null);
   const [confirm, setConfirm] = useState<CategoryItem | null>(null);
+  /** Where a deleted category's products move. */
+  const [moveTo, setMoveTo] = useState<string>("");
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -85,7 +86,10 @@ export default function CategoriesPage() {
 
   // Always ask first. A category that still has products takes them with it,
   // so the dialog says how many will go.
-  const requestDelete = (c: CategoryItem) => setConfirm(c);
+  const requestDelete = (c: CategoryItem) => {
+    setMoveTo(categories.find((x) => x.id !== c.id)?.id ?? "");
+    setConfirm(c);
+  };
   const confirmCount = confirm ? countOf(confirm.id) : 0;
   const confirmName = confirm?.label[locale] ?? "";
 
@@ -104,17 +108,6 @@ export default function CategoriesPage() {
           </div>
         );
       },
-    },
-    {
-      key: "origin",
-      header: a.common.status,
-      label: a.common.status,
-      hideBelow: "sm",
-      cell: (c) => (
-        <StatusBadge tone={isBuiltin(c.id) ? "neutral" : "info"}>
-          {isBuiltin(c.id) ? a.categories.builtin : a.categories.custom}
-        </StatusBadge>
-      ),
     },
     {
       key: "products",
@@ -225,19 +218,36 @@ export default function CategoriesPage() {
         onOpenChange={(open) => !open && setConfirm(null)}
         title={a.categories.deleteTitle.replace("{name}", confirmName)}
         body={
-          confirmCount > 0
-            ? a.categories.deleteWithProducts.replace("{count}", String(confirmCount))
-            : a.categories.deleteBody
+          confirmCount > 0 ? (
+            <>
+              {a.categories.deleteWithProducts.replace("{count}", String(confirmCount))}
+              <select
+                value={moveTo}
+                onChange={(e) => setMoveTo(e.target.value)}
+                aria-label={a.categories.moveProductsTo}
+                className="mt-2 block h-9 w-full border bg-background px-2 text-sm text-foreground"
+              >
+                {categories
+                  .filter((c) => c.id !== confirm?.id)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label[locale]}
+                    </option>
+                  ))}
+              </select>
+            </>
+          ) : (
+            a.categories.deleteBody
+          )
         }
         icon={confirmCount > 0 ? <PackageX /> : undefined}
         onConfirm={() => {
           if (!confirm) return;
+          // Products are kept: they move to the chosen category instead of being deleted.
           const doomed = products.filter((p) => p.category === confirm.id);
           if (doomed.length > 0) {
-            for (const p of doomed) {
-              logActivity({ module: "products", action: "delete", target: p.name, targetId: p.slug });
-            }
-            bulkDelete(doomed.map((p) => p.slug));
+            if (!moveTo || moveTo === confirm.id) return;
+            for (const p of doomed) updateProduct(p.slug, { category: moveTo });
           }
           removeCategory(confirm.id);
           logActivity({

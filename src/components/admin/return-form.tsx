@@ -26,11 +26,11 @@ import {
   ChoicePills,
   ConfirmDialog,
   Field,
-  NumberInput,
   PageHeader,
   QuantityStepper,
   StatusBadge,
 } from "@/components/admin/ui";
+import { MoneyInput } from "@/components/admin/money-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -76,6 +76,30 @@ import { colorName, colorsOf } from "@/lib/colors";
 import { useSeller } from "@/lib/store/seller-store";
 import { cn } from "@/lib/utils";
 
+/**
+ * Takes a completed return's pairs back off the shelf, for when the return is
+ * deleted: only a completed return ever put them there.
+ */
+export function useUndoReturnStock() {
+  const { products } = useSeller();
+  const { applyStock } = useStock();
+  return (request: ReturnRequest, note: string) => {
+    if (request.status !== "completed") return;
+    const product = products.find((p) => p.slug === request.slug);
+    if (!product || !product.sizes.includes(request.size)) return;
+    applyStock([
+      {
+        product,
+        size: request.size,
+        color: request.color?.id,
+        delta: -(request.qty ?? 1),
+        reason: "correction",
+        note,
+      },
+    ]);
+  };
+}
+
 export const RETURN_STATUSES: ReturnStatus[] = [
   "requested",
   "approved",
@@ -119,7 +143,7 @@ function Thumb({ src }: { src: string }) {
         alt=""
         fill
         sizes="28px"
-        className="object-contain p-0.5"
+        className="object-cover"
       />
     </span>
   );
@@ -143,6 +167,7 @@ export function ReturnForm({
   const goBack = useGoBack(href("/admin/returns/"));
   const { can, me } = useSession();
   const returns = useReturns();
+  const undoReturnStock = useUndoReturnStock();
   const { items: orders, hydrated: ordersReady } = useOrders();
   const salesStore = useSales();
   const sales = salesStore.items;
@@ -152,7 +177,6 @@ export function ReturnForm({
   const { applyStock } = useStock();
 
   const isEditing = Boolean(request);
-  const currency = locale === "en" ? "IQD" : "د.ع";
 
   const customerById = useMemo(
     () => new Map(customers.map((c) => [c.id, c])),
@@ -476,8 +500,23 @@ export function ReturnForm({
     }
   }
 
-  // At most the pairs on the order line; the refund follows while it's the full price.
-  const maxQty = productMode ? 99 : Math.max(1, item?.qty ?? 1);
+  // An order line keeps its pairs after a return, so subtract the ones already
+  // returned from it (a sale's line already shrank, and an order edit's returns left it).
+  const returnedFromLine =
+    order && !productMode
+      ? (otherRequestsByLine.get(effectiveKey) ?? [])
+          .filter((r) => r.status !== "rejected" && !r.offOrder)
+          .reduce((sum, r) => sum + (r.qty ?? 1), 0)
+      : 0;
+  const leftOnLine = Math.max(0, (item?.qty ?? 1) - returnedFromLine);
+  // At most the pairs still on the line; the refund follows while it's the full price.
+  const maxQty = productMode ? 99 : Math.max(1, leftOnLine);
+  // Picking a line pre-fills its full quantity; trim it to what's left to return.
+  if (order && !request && leftOnLine > 0 && qty > leftOnLine) {
+    const unit = item?.price;
+    setQty(leftOnLine);
+    if (unit !== undefined && refund === unit * qty) setRefund(unit * leftOnLine);
+  }
   const changeQty = (next: number) => {
     const q = Math.min(maxQty, Math.max(1, Math.round(next) || 1));
     const unit = item?.price ?? pickedProduct?.price;
@@ -495,6 +534,14 @@ export function ReturnForm({
           : isSale
             ? a.returns.needSale
             : a.returns.needOrder,
+      );
+      return;
+    }
+    if (order && qty > leftOnLine) {
+      toast.error(
+        leftOnLine === 0
+          ? a.returns.allReturned
+          : a.returns.onlyLeftToReturn.replace("{n}", String(leftOnLine)),
       );
       return;
     }
@@ -887,7 +934,7 @@ export function ReturnForm({
                                           alt=""
                                           fill
                                           sizes="40px"
-                                          className="object-contain p-1"
+                                          className="object-cover"
                                         />
                                       ) : (
                                         <ShoppingBag className="m-auto size-4 text-muted-foreground" />
@@ -967,7 +1014,7 @@ export function ReturnForm({
                                     alt=""
                                     fill
                                     sizes="52px"
-                                    className="object-contain p-1"
+                                    className="object-cover"
                                   />
                                 </span>
                                 <span className="min-w-0 flex-1 space-y-1.5">
@@ -1094,11 +1141,10 @@ export function ReturnForm({
                       max={maxQty}
                       disabled={!item || saleLocked}
                     />
-                    <NumberInput
+                    <MoneyInput
                       label={a.returns.refund}
                       value={refund}
                       onChange={setRefund}
-                      suffix={currency}
                       disabled={!item}
                     />
                   </div>
@@ -1513,7 +1559,9 @@ export function ReturnForm({
         <ConfirmDialog
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
+          body={request.status === "completed" ? a.returns.deleteUndoBody : undefined}
           onConfirm={() => {
+            undoReturnStock(request, `${a.common.delete}: ${docLabel || request.slug}`);
             returns.remove(request.id);
             logActivity({
               module: "returns",

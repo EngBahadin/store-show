@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   CircleX,
   MapPin,
@@ -12,13 +13,15 @@ import {
   Truck,
   User,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
+import { HEADING, LABEL, PAGE, PRIMARY, TEXT_LINK } from "@/components/commerce/storefront-styles";
+import { EmptyState } from "@/components/commerce/empty-state";
+import { ProductThumbnail } from "@/components/commerce/product-thumbnail";
 import { CancelOrderButton } from "@/components/commerce/cancel-order-button";
-import { getProduct, isLifestylePhoto, productImage } from "@/data/products";
+import { getProduct } from "@/data/products";
 import { useCustomers, useReturns } from "@/lib/admin/stores";
 import { orderPairs, orderSubtotal, orderTotal, type Order } from "@/lib/admin/types";
 import { useAuth, type AuthUser } from "@/lib/auth/google";
@@ -26,31 +29,19 @@ import { colorName } from "@/lib/colors";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatIraqiPhone, useAccountOrders } from "@/lib/store/checkout";
 import {
-  ORDER_STATUS_CLASS,
-  ORDER_STATUS_LABEL,
   ORDER_STEPS,
-  RETURN_KIND_LABEL,
-  RETURN_STATUS_LABEL,
   orderDateLocale,
 } from "@/lib/store/order-status";
 import { useCatalogue } from "@/lib/store/seller-store";
 import { productPath } from "@/lib/store/variants";
 
-type Tr = (ku: string, ar: string, en: string) => string;
-
 /** The signed-in shopper's view of one of their orders: /profile/order/?id=… */
 export default function OrderDetailPage() {
-  const { t, href, locale } = useI18n();
+  const { t, href } = useI18n();
   const { user, hydrated } = useAuth();
 
-  const tr: Tr = (ku, ar, en) => (locale === "ku" ? ku : locale === "ar" ? ar : en);
-
   if (!hydrated) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-muted-foreground">
-        {t("common.loading")}…
-      </div>
-    );
+    return <div className={PAGE}><EmptyState type="loading" /></div>;
   }
 
   if (!user) {
@@ -58,13 +49,9 @@ export default function OrderDetailPage() {
     const back = typeof window === "undefined" ? href("/profile/") : window.location.pathname + window.location.search;
     return (
       <Notice
-        title={tr("داواکارییەکەم", "طلبي", "My order")}
-        text={tr(
-          "بۆ بینینی وردەکاریی داواکارییەکەت بچۆ ژوورەوە.",
-          "سجّل الدخول لعرض تفاصيل طلبك.",
-          "Sign in to see your order details.",
-        )}
-        cta={tr("چوونەژوورەوە", "تسجيل الدخول", "Sign in")}
+        title={t("order.title")}
+        text={t("order.signInLead")}
+        cta={t("account.signIn")}
         ctaHref={`${href("/login")}?next=${encodeURIComponent(back)}`}
       />
     );
@@ -73,13 +60,13 @@ export default function OrderDetailPage() {
   // useSearchParams needs a Suspense boundary in a static export.
   return (
     <Suspense fallback={null}>
-      <OrderDetail user={user} tr={tr} />
+      <OrderDetail user={user} />
     </Suspense>
   );
 }
 
-function OrderDetail({ user, tr }: { user: AuthUser; tr: Tr }) {
-  const { href, locale, price, size } = useI18n();
+function OrderDetail({ user }: { user: AuthUser }) {
+  const { href, locale, price, size, t } = useI18n();
   // From the router, not window.location: on a client-side navigation the
   // page renders before the browser URL changes, so window still shows the
   // previous page's query and the order would read as not found.
@@ -96,13 +83,9 @@ function OrderDetail({ user, tr }: { user: AuthUser; tr: Tr }) {
   if (!order) {
     return (
       <Notice
-        title={tr("داواکاری نەدۆزرایەوە", "الطلب غير موجود", "Order not found")}
-        text={tr(
-          "ئەم داواکارییە لە هەژمارەکەتدا نییە.",
-          "هذا الطلب غير موجود في حسابك.",
-          "This order isn't in your account.",
-        )}
-        cta={tr("مێژووی داواکاری", "سجل الطلبات", "Order history")}
+        title={t("order.notFound")}
+        text={t("order.notFoundLead")}
+        cta={t("account.orders")}
         ctaHref={`${href("/profile/")}?tab=orders`}
       />
     );
@@ -132,46 +115,46 @@ function OrderDetail({ user, tr }: { user: AuthUser; tr: Tr }) {
   const mapUrl = loc ? `https://www.google.com/maps?q=${loc.lat},${loc.lng}` : null;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 text-foreground space-y-5">
+    <div className={`${PAGE} space-y-8`}>
       <Link
         href={`${href("/profile/")}?tab=orders`}
-        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        className={TEXT_LINK}
       >
         <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" />
-        {tr("مێژووی داواکاری", "سجل الطلبات", "Order history")}
+        {t("account.orders")}
       </Link>
 
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-extrabold">
-            {tr("داواکاری", "الطلب", "Order")} <span dir="ltr">#{order.number}</span>
+          <h1 className={HEADING}>
+            {t("order.number")} <span dir="ltr">#{order.number}</span>
           </h1>
           <p className="text-xs text-muted-foreground">
-            {tr("کاتی داواکردن", "تاريخ الطلب", "Placed on")} {placed}
+            {t("order.placedOn")} {placed}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`text-xs font-bold px-3 py-1.5 rounded-lg ${ORDER_STATUS_CLASS[order.status]}`}>
-            {ORDER_STATUS_LABEL[order.status][locale]}
+          <span className={`${LABEL} ${order.status === "cancelled" ? "text-destructive" : ""}`}>
+            {t(`orderStatus.${order.status}`)}
           </span>
           <CancelOrderButton order={order} email={user.email} />
         </div>
       </div>
 
-      <StatusTracker order={order} tr={tr} />
+      <StatusTracker order={order} />
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_320px] items-start">
+      <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-16">
         {/* Items */}
-        <section className="rounded-lg border border-border bg-card shadow-xs overflow-hidden">
-          <h2 className="px-5 py-3 border-b border-border bg-secondary/50 text-sm font-bold inline-flex w-full items-center gap-2">
+        <section className="border-t border-border">
+          <h2 className={`${LABEL} flex flex-wrap items-center gap-2 py-4`}>
             <Package className="w-4 h-4" />
-            {tr("بەرهەمەکان", "المنتجات", "Items")}
-            <span className="text-[10px] bg-secondary text-muted-foreground px-2 py-0.5 rounded-lg font-bold">
-              {tr(`${pairs} جووت`, `${pairs} زوج`, `${pairs} pair${pairs === 1 ? "" : "s"}`)}
+            {t("order.items")}
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {t(pairs === 1 ? "account.pairCount" : "account.pairCountPlural", { count: pairs })}
             </span>
           </h2>
-          <ul className="divide-y divide-border">
+          <ul className="divide-y divide-border border-t border-border">
             {order.items.map((item) => {
               const p = catalogue.find((x) => x.slug === item.slug) ?? getProduct(item.slug);
               const discounted = item.listPrice !== undefined && item.listPrice > item.price;
@@ -179,43 +162,37 @@ function OrderDetail({ user, tr }: { user: AuthUser; tr: Tr }) {
               return (
                 <li
                   key={`${item.slug}-${item.size}-${item.color?.id ?? ""}`}
-                  className="px-5 py-4 flex items-start gap-4"
+                  className="flex items-start gap-3 py-4 sm:gap-4"
                 >
                   <Link
                     href={href(path)}
-                    className="relative w-20 h-20 rounded-lg overflow-hidden border border-border bg-white dark:bg-card shrink-0"
+                    className="shrink-0"
                   >
-                    {p && (
-                      <Image
-                        src={productImage(p)}
-                        alt={item.name}
-                        fill
-                        sizes="80px"
-                        className={isLifestylePhoto(p) ? "object-cover" : "object-contain p-1.5"}
-                      />
+                    {p ? <ProductThumbnail product={p} alt={item.name} /> : (
+                      <span className="block aspect-square w-20 bg-secondary dark:bg-card sm:w-24" />
                     )}
                   </Link>
                   <div className="flex-1 min-w-0 space-y-1">
                     <Link href={href(path)} className="text-sm font-bold hover:underline line-clamp-2">
                       {item.name}
                     </Link>
-                    <p className="text-[11px] text-muted-foreground">
-                      {tr("قەبارە", "المقاس", "Size")} {size(item.size)}
+                    <p className="text-sm text-muted-foreground">
+                      {t("product.size")} {size(item.size)}
                       {item.color && ` · ${colorName(item.color, locale)}`}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                       {price(item.price)} × {item.qty}
                       {discounted && (
                         <span className="ms-2 line-through opacity-70">{price(item.listPrice!)}</span>
                       )}
                     </p>
                     {discounted && item.discountName && (
-                      <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-lg bg-red-500/10 text-red-600 dark:text-red-400">
+                      <span className="inline-block text-xs font-bold text-destructive">
                         {item.discountName}
                       </span>
                     )}
                   </div>
-                  <span className="text-sm font-bold shrink-0">{price(item.price * item.qty)}</span>
+                  <span className="text-end text-sm font-bold tabular-nums">{price(item.price * item.qty)}</span>
                 </li>
               );
             })}
@@ -224,41 +201,41 @@ function OrderDetail({ user, tr }: { user: AuthUser; tr: Tr }) {
 
         <div className="space-y-5">
           {/* Summary */}
-          <section className="rounded-lg border border-border bg-card shadow-xs p-5 space-y-2.5 text-xs">
-            <h2 className="text-sm font-bold mb-1">{tr("پوختە", "الملخص", "Summary")}</h2>
-            <Row label={tr("کۆی بەرهەمەکان", "المجموع الفرعي", "Subtotal")} value={price(subtotal)} />
+          <section className="border-t border-border pt-5 space-y-2.5 text-sm">
+            <h2 className={LABEL}>{t("checkout.summary")}</h2>
+            <Row label={t("cart.subtotal")} value={price(subtotal)} />
             {saved > 0 && (
               <Row
-                label={tr("داشکاندن لە نرخ", "توفير الخصومات", "Sale savings")}
+                label={t("order.saleSavings")}
                 value={`− ${price(saved)}`}
-                className="text-green-700 dark:text-green-400"
+                className="text-destructive"
               />
             )}
             <Row
-              label={tr("گەیاندن", "التوصيل", "Delivery")}
-              value={order.deliveryFee === 0 ? tr("بەخۆڕایی", "مجاني", "Free") : price(order.deliveryFee)}
+              label={t("cart.delivery")}
+              value={order.deliveryFee === 0 ? t("cart.deliveryFree") : price(order.deliveryFee)}
             />
             {order.discount > 0 && (
               <Row
-                label={tr("داشکاندن", "خصم", "Discount")}
+                label={t("order.discount")}
                 value={`− ${price(order.discount)}`}
-                className="text-green-700 dark:text-green-400"
+                className="text-destructive"
               />
             )}
-            <div className="border-t border-border pt-2.5 flex items-center justify-between text-sm font-extrabold">
-              <span>{tr("کۆی گشتی", "الإجمالي", "Total")}</span>
+            <div className="border-t border-border pt-3 flex items-center justify-between gap-3 text-lg font-black tabular-nums">
+              <span>{t("cart.total")}</span>
               <span>{price(orderTotal(order))}</span>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              {tr("پارەدان لە کاتی گەیاندن", "الدفع عند الاستلام", "Cash on delivery")}
+            <p className="text-sm text-muted-foreground">
+              {t("order.cash")}
             </p>
           </section>
 
           {/* Delivery */}
-          <section className="rounded-lg border border-border bg-card shadow-xs p-5 space-y-3 text-xs">
-            <h2 className="text-sm font-bold inline-flex items-center gap-2">
+          <section className="border-t border-border pt-5 space-y-3 text-sm">
+            <h2 className={`${LABEL} inline-flex items-center gap-2`}>
               <Truck className="w-4 h-4" />
-              {tr("گەیاندن", "التوصيل", "Delivery")}
+              {t("cart.delivery")}
             </h2>
             {customer && (
               <>
@@ -284,9 +261,9 @@ function OrderDetail({ user, tr }: { user: AuthUser; tr: Tr }) {
                       href={mapUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-block pt-1 font-semibold underline underline-offset-2 hover:opacity-80"
+                      className={TEXT_LINK}
                     >
-                      {tr("بینین لەسەر نەخشە", "عرض على الخريطة", "View on map")}
+                      {t("order.viewMap")} <ArrowRight className="size-3.5 rtl:rotate-180" />
                     </a>
                   )}
                 </div>
@@ -295,10 +272,10 @@ function OrderDetail({ user, tr }: { user: AuthUser; tr: Tr }) {
           </section>
 
           {order.note && (
-            <section className="rounded-lg border border-border bg-card shadow-xs p-5 space-y-2 text-xs">
-              <h2 className="text-sm font-bold inline-flex items-center gap-2">
+            <section className="border-t border-border pt-5 space-y-2 text-sm">
+              <h2 className={`${LABEL} inline-flex items-center gap-2`}>
                 <MessageSquareText className="w-4 h-4" />
-                {tr("تێبینی", "ملاحظة", "Note")}
+                {t("order.note")}
               </h2>
               <p className="text-muted-foreground whitespace-pre-wrap wrap-break-word">{order.note}</p>
             </section>
@@ -307,29 +284,29 @@ function OrderDetail({ user, tr }: { user: AuthUser; tr: Tr }) {
       </div>
 
       {orderReturns.length > 0 && (
-        <section className="rounded-lg border border-border bg-card shadow-xs overflow-hidden">
-          <h2 className="px-5 py-3 border-b border-border bg-secondary/50 text-sm font-bold inline-flex w-full items-center gap-2">
+        <section className="border-t border-border">
+          <h2 className={`${LABEL} flex flex-wrap items-center gap-2 py-4`}>
             <RotateCcw className="w-4 h-4" />
-            {tr("گەڕاندنەوە و گۆڕینەوە", "الإرجاع والاستبدال", "Returns & exchanges")}
+            {t("order.returns")}
           </h2>
           <ul className="divide-y divide-border">
             {orderReturns.map((r) => {
               const name = order.items.find((i) => i.slug === r.slug)?.name ?? getProduct(r.slug)?.name ?? r.slug;
               return (
-                <li key={r.id} className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <li key={r.id} className="py-4 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div className="min-w-0">
                     <p className="font-bold truncate">
-                      {RETURN_KIND_LABEL[r.type][locale]} · {name}
+                      {t(`returnKind.${r.type}`)} · {name}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                       {size(r.size)}
                       {r.color && ` · ${colorName(r.color, locale)}`}
-                      {r.type === "return" && r.refund > 0 && ` · ${tr("گەڕاندنەوەی پارە", "استرداد", "Refund")} ${price(r.refund)}`}
+                      {r.type === "return" && r.refund > 0 && ` · ${t("order.refund")} ${price(r.refund)}`}
                     </p>
                     {r.type === "exchange" && r.newSize !== undefined && (
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-sm text-muted-foreground">
                         <span className="font-semibold text-foreground">
-                          {tr("گۆڕدرا بە", "استُبدل بـ", "Exchanged for")}:
+                          {t("order.exchangedFor")}:
                         </span>{" "}
                         {r.newSlug && r.newSlug !== r.slug
                           ? `${r.newName ?? getProduct(r.newSlug)?.name ?? r.newSlug} · `
@@ -339,14 +316,14 @@ function OrderDetail({ user, tr }: { user: AuthUser; tr: Tr }) {
                         {!!r.priceDiff &&
                           ` · ${
                             r.priceDiff > 0
-                              ? tr("پارەی زیاتر", "مبلغ إضافي", "To pay")
-                              : tr("گەڕاندنەوەی پارە", "استرداد", "Refund")
+                              ? t("order.toPay")
+                              : t("order.refund")
                           } ${price(Math.abs(r.priceDiff))}`}
                       </p>
                     )}
                   </div>
-                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-secondary">
-                    {RETURN_STATUS_LABEL[r.status][locale]}
+                  <span className={LABEL}>
+                    {t(`returnStatus.${r.status}`)}
                   </span>
                 </li>
               );
@@ -359,19 +336,15 @@ function OrderDetail({ user, tr }: { user: AuthUser; tr: Tr }) {
 }
 
 /** Pending → confirmed → shipped → delivered, or a cancelled banner. */
-function StatusTracker({ order, tr }: { order: Order; tr: Tr }) {
-  const { locale } = useI18n();
+function StatusTracker({ order }: { order: Order }) {
+  const { t } = useI18n();
 
   if (order.status === "cancelled") {
     return (
-      <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 flex items-center gap-3 text-red-700 dark:text-red-400">
+      <div className="flex items-center gap-3 border-t border-border pt-5 text-destructive">
         <CircleX className="w-5 h-5 shrink-0" />
         <p className="text-xs font-semibold">
-          {tr(
-            "ئەم داواکارییە هەڵوەشێنرایەوە. بۆ هەر پرسیارێک پەیوەندیمان پێوە بکە.",
-            "تم إلغاء هذا الطلب. تواصل معنا لأي استفسار.",
-            "This order was cancelled. Contact us if you have any questions.",
-          )}
+          {t("order.cancelledLead")}
         </p>
       </div>
     );
@@ -379,7 +352,7 @@ function StatusTracker({ order, tr }: { order: Order; tr: Tr }) {
 
   const current = ORDER_STEPS.indexOf(order.status);
   return (
-    <ol className="rounded-lg border border-border bg-card shadow-xs p-5 grid grid-cols-4">
+    <ol className="grid grid-cols-4 border-y border-border py-5">
       {ORDER_STEPS.map((step, i) => {
         const done = i <= current;
         return (
@@ -391,19 +364,19 @@ function StatusTracker({ order, tr }: { order: Order; tr: Tr }) {
               />
             )}
             <span
-              className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold border-2 ${
+              className={`relative z-10 size-7 flex items-center justify-center text-[11px] font-bold border-2 ${
                 done
                   ? "bg-foreground border-foreground text-background"
-                  : "bg-card border-border text-muted-foreground"
+                  : "bg-background border-border text-muted-foreground"
               }`}
             >
               {done ? <Check className="w-3.5 h-3.5" /> : i + 1}
             </span>
             <span
-              className={`text-[11px] ${i === current ? "font-bold text-foreground" : done ? "text-foreground" : "text-muted-foreground"}`}
+              className={`${LABEL} break-words ${i === current ? "font-bold text-foreground" : done ? "text-foreground" : "text-muted-foreground"}`}
               aria-current={i === current ? "step" : undefined}
             >
-              {ORDER_STATUS_LABEL[step][locale]}
+              {t(`orderStatus.${step}`)}
             </span>
           </li>
         );
@@ -416,24 +389,17 @@ function Row({ label, value, className = "" }: { label: string; value: string; c
   return (
     <div className={`flex items-center justify-between gap-3 ${className}`}>
       <span className="text-muted-foreground">{label}</span>
-      <span className="font-semibold">{value}</span>
+      <span className="text-end font-bold tabular-nums">{value}</span>
     </div>
   );
 }
 
 function Notice({ title, text, cta, ctaHref }: { title: string; text: string; cta: string; ctaHref: string }) {
   return (
-    <div className="max-w-4xl mx-auto px-4 py-16 pb-24">
-      <div className="text-center space-y-4 bg-card border border-border rounded-lg p-8 max-w-lg mx-auto shadow-xs">
-        <h1 className="text-lg font-bold text-foreground">{title}</h1>
-        <p className="text-xs text-muted-foreground">{text}</p>
-        <Link
-          href={ctaHref}
-          className="inline-block bg-primary text-primary-foreground font-bold text-xs px-6 py-3 rounded-lg hover:opacity-90 transition-opacity"
-        >
-          {cta}
-        </Link>
-      </div>
+    <div className={PAGE}>
+      <EmptyState as="h1" title={title} subtitle={text}>
+        <Link href={ctaHref} className={`${PRIMARY} sm:max-w-xs`}>{cta}</Link>
+      </EmptyState>
     </div>
   );
 }

@@ -37,6 +37,8 @@ export type Discount = {
   kind: DiscountKind;
   /** Percent (1–99) for "percent", IQD per pair for "amount" and "fixed". */
   value: number;
+  /** Rounding step in stored IQD. Legacy and dinar offers use 250. */
+  priceStep?: number;
   scope: DiscountScope;
   /** scope "filters": each list narrows the match; an empty list matches everything. */
   brands: string[];
@@ -67,7 +69,6 @@ export type Discount = {
 
 /** Sale prices land on whole 250 IQD steps, the smallest note in use. */
 const STEP = 250;
-const roundPrice = (value: number) => Math.max(0, Math.round(value / STEP) * STEP);
 
 /* ---------------------------------------------------------------- rules */
 
@@ -122,13 +123,14 @@ export function coveredSizes(d: Discount, p: Product): number[] {
  * `base`, and never free: a price of 0 means "ask for the price" in the shop,
  * so a cut that would take the whole price leaves the pair alone.
  */
-export function applyDiscount(d: Pick<Discount, "kind" | "value">, base: number): number {
+export function applyDiscount(d: Pick<Discount, "kind" | "value" | "priceStep">, base: number): number {
   if (base <= 0) return base;
   let price: number;
   if (d.kind === "percent") price = base * (1 - Math.min(100, Math.max(0, d.value)) / 100);
   else if (d.kind === "amount") price = base - d.value;
   else price = d.value;
-  const rounded = roundPrice(price);
+  const step = d.priceStep ?? STEP;
+  const rounded = Math.round(price / step) * step;
   return rounded <= 0 ? base : Math.min(base, rounded);
 }
 

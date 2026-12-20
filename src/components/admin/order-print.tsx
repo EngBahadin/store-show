@@ -41,7 +41,7 @@ export function OrderPrintPortal({
         <div className="flex flex-col items-center border-b-2 border-[#0a0a0a] pb-4 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element -- native img ensures immediate render in print dialog */}
           <img
-            src={settings.logo || "/brand/raven-wordmark-black.png"}
+            src={settings.logo || "/brand/lodestar-wordmark-black.png"}
             alt={settings.name}
             className="h-8 w-auto max-w-[180px] object-contain"
           />

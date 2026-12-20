@@ -565,7 +565,7 @@ export function ProductPicker({
                 >
                   <Checkbox checked={checked} onCheckedChange={(on) => toggle(p.slug, on)} />
                   <span className="relative size-9 shrink-0 overflow-hidden rounded-md border bg-white dark:bg-card">
-                    <Image src={productImage(p)} alt="" fill sizes="36px" className="object-contain p-0.5" />
+                    <Image src={productImage(p)} alt="" fill sizes="36px" className="object-cover" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-semibold">{p.name}</span>

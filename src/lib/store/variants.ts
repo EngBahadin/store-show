@@ -2,7 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-import { getProduct, type Product, type ProductColor } from "@/data/products";
+import { getProduct, productCondition, productImage, type Product, type ProductColor } from "@/data/products";
 import { colorsOf } from "@/lib/colors";
 import { toLatinDigits } from "@/lib/format";
 
@@ -24,11 +24,13 @@ export type Variant = {
 };
 
 /** What makes two products the same shoe: their name, ignoring case, spacing and digit script. */
-export function shoeKey(product: Pick<Product, "name">): string {
-  return toLatinDigits(product.name).toLocaleLowerCase().replace(/\s+/g, " ").trim();
+export function shoeKey(product: Pick<Product, "name" | "condition">): string {
+  const name = toLatinDigits(product.name).toLocaleLowerCase().replace(/\s+/g, " ").trim();
+  const condition = productCondition(product);
+  return name ? `${name.replace(/\s*\((?:used|outlet)\)$/, "")}|${condition}` : "";
 }
 
-export function sameShoe(a: Pick<Product, "name">, b: Pick<Product, "name">): boolean {
+export function sameShoe(a: Pick<Product, "name" | "condition">, b: Pick<Product, "name" | "condition">): boolean {
   const key = shoeKey(a);
   return key !== "" && key === shoeKey(b);
 }
@@ -48,6 +50,22 @@ export function variantsOf(product: Product, catalogue: readonly Product[]): Var
       ? [{ id: p.slug, product: p, color: null }]
       : colors.map((color) => ({ id: `${p.slug}~${color.id}`, product: p, color }));
   });
+}
+
+/** The photo belonging to this variant, if it can be distinguished from the other colors. */
+export function variantPhoto({ product, color }: Variant): string | null {
+  if (color?.image?.trim()) return productImage(product, color);
+
+  const seed = getProduct(product.slug);
+  if (!product.image?.trim() && !seed) return null;
+  if (colorsOf(product).length <= 1) return productImage(product);
+
+  // Seed listings carry one cover for their original colorway and placeholder
+  // stock colors. Only the primary seed color can use that cover as its tile.
+  if (color && seed?.colorway.en === product.colorway.en && seed.colors?.[0]?.id === color.id) {
+    return productImage(product);
+  }
+  return null;
 }
 
 /**
@@ -75,20 +93,23 @@ export function findVariant(variants: readonly Variant[], param: string | null):
  * The storefront page showing `product` (in `color`, when given), relative to
  * the locale. The site is statically exported, so only catalogue products have
  * a page of their own: a color the seller added later opens on the page of a
- * catalogue color of the same shoe, selected through `?color=`. Null when the
- * shoe has no page at all.
+ * catalogue color of the same shoe, or on the shared seller-created listing route.
  */
 export function productPath(
   product: Product,
   catalogue: readonly Product[],
   color?: string | null,
-): string | null {
+): string {
   const variants = variantsOf(product, catalogue);
   const variant =
     variants.find((v) => v.product.slug === product.slug && (!color || v.color?.id === color)) ??
     variants.find((v) => v.product.slug === product.slug);
   const host = getProduct(product.slug) ? product : variants.map((v) => v.product).find((p) => getProduct(p.slug));
-  if (!host) return null;
+  if (!host) {
+    const query = new URLSearchParams({ slug: product.slug });
+    if (color && variant) query.set("color", variantParam(variant, variants));
+    return `/product/listing/?${query}`;
+  }
   const query = variant && (host.slug !== product.slug || color) ? `?color=${encodeURIComponent(variantParam(variant, variants))}` : "";
   return `/product/${host.slug}/${query}`;
 }

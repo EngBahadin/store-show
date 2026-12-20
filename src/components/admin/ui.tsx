@@ -1233,6 +1233,8 @@ export function ConfirmDialog({
           <AlertDialogCancel>{a.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="default"
+            // Red, so "Delete" never looks like "Save" (the theme's destructive token is near-black).
+            className={destructive ? "bg-[#E01B24] text-white hover:bg-[#E01B24]/90" : undefined}
             onClick={() => {
               onConfirm();
               onOpenChange(false);

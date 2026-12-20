@@ -2,11 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "RAVEN — Authentic Sneakers Sulaymaniyah",
+  title: "Lodestar — Authentic Sneakers Sulaymaniyah",
   description: "Authentic sneakers in Sulaymaniyah, Kurdistan Region, Iraq.",
-  icons: {
-    icon: "/icon.png",
-  },
 };
 
 export default function RootLayout({
@@ -52,24 +49,24 @@ export default function RootLayout({
         {/* Preload header brand wordmarks so they render on Frame 0 */}
         <link
           rel="preload"
-          href="/brand/raven-wordmark-white.png"
+          href="/brand/lodestar-wordmark-white.svg"
           as="image"
-          type="image/png"
+          type="image/svg+xml"
         />
         <link
           rel="preload"
-          href="/brand/raven-wordmark-black.png"
+          href="/brand/lodestar-wordmark-black.svg"
           as="image"
-          type="image/png"
+          type="image/svg+xml"
         />
 
         {/* Streamlined, high-performance Google Fonts stylesheet (focused weights for 0 lag) */}
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Cairo:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Inter:wght@400;500;600;700&family=Vazirmatn:wght@500;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,700..900&family=Cairo:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Inter:wght@400;500;600;700&family=Vazirmatn:wght@500;700&display=swap"
         />
       </head>
-      <body className="min-h-screen bg-background text-foreground antialiased flex flex-col selection:bg-[#E01B24] selection:text-white">
+      <body className="min-h-screen bg-background text-foreground antialiased flex flex-col selection:bg-foreground selection:text-background">
         {children}
       </body>
     </html>

@@ -106,6 +106,8 @@ const reasons: StockReason[] = [
   "damage",
   "correction",
 ];
+/** Adding pairs is a delivery or a customer return, never a sale or damage. */
+const RECEIVE_REASONS: StockReason[] = ["restock", "return"];
 
 export default function StockPage() {
   const { a, locale, size: fmtSize } = useAdminI18n();
@@ -478,7 +480,7 @@ function StockAccordion({
                         alt=""
                         fill
                         sizes="40px"
-                        className="object-contain p-1"
+                        className="object-cover"
                       />
                     </span>
                     <span className="min-w-0">
@@ -807,7 +809,7 @@ function ReceiveForm({
                     alt=""
                     fill
                     sizes="28px"
-                    className="object-contain p-0.5"
+                    className="object-cover"
                   />
                 </span>
               ),
@@ -825,7 +827,7 @@ function ReceiveForm({
                 alt=""
                 fill
                 sizes="48px"
-                className="object-contain p-1"
+                className="object-cover"
               />
             </div>
             <div className="min-w-0 flex-1">
@@ -925,7 +927,7 @@ function ReceiveForm({
         label={a.stock.reason}
         value={reason}
         onChange={setReason}
-        options={reasons.map((r) => ({ value: r, label: a.stock.reasons[r] }))}
+        options={RECEIVE_REASONS.map((r) => ({ value: r, label: a.stock.reasons[r] }))}
       />
       <TextInput
         label={`${a.common.notes} (${a.common.optional})`}
@@ -1109,7 +1111,7 @@ function StockForm({
             alt=""
             fill
             sizes="48px"
-            className="object-contain p-1"
+            className="object-cover"
           />
         </div>
         <div className="min-w-0 flex-1">
@@ -1249,7 +1251,7 @@ function StockForm({
         label={a.stock.reason}
         value={reason}
         onChange={setReason}
-        options={reasons.map((r) => ({ value: r, label: a.stock.reasons[r] }))}
+        options={(receiving ? RECEIVE_REASONS : reasons).map((r) => ({ value: r, label: a.stock.reasons[r] }))}
       />
       <TextInput
         label={`${a.common.notes} (${a.common.optional})`}

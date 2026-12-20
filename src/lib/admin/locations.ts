@@ -11,10 +11,10 @@ export type CityPreset = {
   lng: number;
 };
 
-/** Sulaymaniyah center — default map focus for RAVEN. */
+/** Sulaymaniyah center — default map focus for Lodestar. */
 export const DEFAULT_MAP_CENTER = { lat: 35.5613, lng: 45.4309 } as const;
 
-/** Approximate coordinates of the RAVEN store in Sulaymaniyah. */
+/** Approximate coordinates of the Lodestar store in Sulaymaniyah. */
 export const STORE_LOCATION = { lat: 35.5656, lng: 45.4329, city: "Sulaymaniyah" } as const;
 
 export const CITY_PRESETS: readonly CityPreset[] = [

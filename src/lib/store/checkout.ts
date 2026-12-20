@@ -201,11 +201,16 @@ export function placeOrder({
   // Same prices the cart showed: the seller's live price, less any discount running online.
   const catalogue = getCatalogue();
   const live = liveDiscounts("website");
+  const shortages: Shortage[] = [];
   const lines = cart.flatMap((line) => {
-    const product = catalogue.find((x) => x.slug === line.slug) ?? getProduct(line.slug);
-    if (!product || line.qty <= 0) return [];
-    // A color the product no longer has is not a pair anyone can send.
-    const color = line.color ? (colorsOf(product).find((c) => c.id === line.color) ?? null) : null;
+    const product = catalogue.find((x) => x.slug === line.slug);
+    if (!product || product.price <= 0 || !Number.isSafeInteger(line.qty) || line.qty <= 0) {
+      shortages.push({ name: product?.name ?? getProduct(line.slug)?.name ?? line.slug, size: line.size, color: null, available: 0 });
+      return [];
+    }
+    const colors = colorsOf(product);
+    // Older cart lines may omit the color. A single color is unambiguous.
+    const color = line.color ? colors.find((c) => c.id === line.color) ?? null : colors.length === 1 ? colors[0] : null;
     return [{ line, product, color }];
   });
 
@@ -217,10 +222,9 @@ export function placeOrder({
     const seen = wanted.get(key);
     wanted.set(key, { qty: (seen?.qty ?? 0) + entry.line.qty, entry: seen?.entry ?? entry });
   }
-  const shortages: Shortage[] = [];
   for (const { qty, entry } of wanted.values()) {
     const { product, line, color } = entry;
-    const missingColor = Boolean(line.color) && !color;
+    const missingColor = !color && (Boolean(line.color) || colorsOf(product).length > 0);
     const available = missingColor ? 0 : stockQty(product, line.size, color?.id);
     if (qty > available) {
       shortages.push({ name: product.name, size: line.size, color, available });

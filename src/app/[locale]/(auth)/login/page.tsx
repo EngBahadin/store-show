@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 
+import { HEADING, PRIMARY, SECONDARY } from "@/components/commerce/storefront-styles";
 import { Logo } from "@/components/brand/logo";
 import { GoogleSignInButton, useAuth } from "@/lib/auth/google";
 import { useI18n } from "@/lib/i18n/provider";
@@ -17,22 +18,17 @@ function safeNext(raw: string | null, fallback: string) {
 }
 
 export default function LoginPage() {
-  const { href, locale } = useI18n();
+  const { href, locale, t } = useI18n();
   const { user, hydrated, signOut } = useAuth();
   const router = useRouter();
 
-  const tr = (ku: string, ar: string, en: string) =>
-    locale === "ku" ? ku : locale === "ar" ? ar : en;
-
   const onSignedIn = useCallback(() => {
-    toast.success(
-      locale === "ku" ? "بەخێربێیت!" : locale === "ar" ? "مرحباً بك!" : "Welcome!",
-    );
+    toast.success(t("account.welcome"));
     // Read ?next= at click time rather than with useSearchParams, which would
     // need a Suspense boundary in a static export.
     const next = new URLSearchParams(window.location.search).get("next");
     router.replace(safeNext(next, href("/profile/")));
-  }, [router, href, locale]);
+  }, [router, href, t]);
 
   // Already signed in (e.g. the account icon was clicked): go to the profile
   // instead of showing the sign-in page. Skipped right after a fresh sign-in,
@@ -43,9 +39,9 @@ export default function LoginPage() {
   }, [hydrated, user, router, href]);
 
   return (
-    <div className="max-w-md mx-auto px-4 py-12">
-      <div className="rounded-lg border border-border bg-card p-8 text-center space-y-6 shadow-xs">
-        <div className="flex justify-center">
+    <div className="mx-auto w-full max-w-md px-5 py-12">
+      <div className="space-y-8 text-start">
+        <div className="flex">
           <Logo variant="wordmark" className="h-10 w-36" />
         </div>
 
@@ -60,50 +56,46 @@ export default function LoginPage() {
                 width={64}
                 height={64}
                 referrerPolicy="no-referrer"
-                className="w-16 h-16 rounded-full mx-auto"
+                className="size-16 object-cover grayscale"
               />
             )}
             <div>
               <p className="text-base font-bold text-foreground">{user.name}</p>
-              <p className="text-xs text-muted-foreground" dir="ltr">
-                {user.email}
+              <p className="text-sm text-muted-foreground wrap-anywhere">
+                <bdi>{user.email}</bdi>
               </p>
             </div>
-            <div className="flex flex-wrap justify-center gap-2">
+            <div className="space-y-3">
             <Link
               href={href("/profile")}
-              className="h-11 px-6 rounded-lg bg-primary text-primary-foreground text-sm font-semibold inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
+              className={PRIMARY}
             >
               <User className="w-4 h-4" />
-              {tr("پرۆفایلەکەم", "ملفي الشخصي", "My profile")}
+              {t("account.profile")}
             </Link>
             <button
               onClick={() => {
                 signOut();
-                toast.success(tr("چوویتە دەرەوە", "تم تسجيل الخروج", "Signed out"));
+                toast.success(t("account.signedOut"));
               }}
-              className="h-11 px-6 rounded-lg border border-border text-sm font-semibold inline-flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer"
+              className={`${SECONDARY} w-full cursor-pointer`}
             >
               <LogOut className="w-4 h-4 rtl:rotate-180" />
-              {tr("چوونەدەرەوە", "تسجيل الخروج", "Sign out")}
+              {t("account.signOut")}
             </button>
             </div>
           </div>
         ) : (
           <div className="space-y-5">
-            <div className="space-y-1.5">
-              <h1 className="text-xl font-extrabold text-foreground">
-                {tr("چوونەژوورەوە", "تسجيل الدخول", "Sign in")}
+            <div className="space-y-3">
+              <h1 className={HEADING}>
+                {t("account.signIn")}
               </h1>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                {tr(
-                  "بە هەژماری جیمەیڵەکەت بچۆ ژوورەوە بۆ زیادکردنی پێڵاو بۆ سەبەتە.",
-                  "سجّل الدخول بحساب Gmail لإضافة الأحذية إلى سلتك.",
-                  "Sign in with your Gmail account to add pairs to your cart.",
-                )}
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                {t("account.loginLead")}
               </p>
             </div>
-            <div className="flex justify-center">
+            <div className="flex">
               <GoogleSignInButton
                 locale={locale}
                 onSignedIn={() => {

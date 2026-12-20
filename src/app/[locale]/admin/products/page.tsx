@@ -46,6 +46,7 @@ import { useServerTable } from "@/lib/admin/use-server-table";
 import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
 import { useMountTime } from "@/lib/store/persisted";
+import { colorsOf } from "@/lib/colors";
 import { useSeller } from "@/lib/store/seller-store";
 
 /**
@@ -56,7 +57,7 @@ type Filter = "all" | "in-stock" | "sold-out" | "sale" | "featured" | "unpriced"
 
 const isSoldOut = (p: Product) =>
   p.stock === 0 || (p.soldOutSizes?.length ?? 0) >= p.sizes.length;
-const isOnSale = (p: Product) => Boolean(p.compareAt && p.compareAt > p.price);
+const isOnSale = (p: Product) => Boolean(p.compareAt && p.price > 0 && p.compareAt > p.price);
 const discountPercent = (p: Product) =>
   isOnSale(p) ? Math.round(((p.compareAt! - p.price) / p.compareAt!) * 100) : 0;
 
@@ -64,15 +65,16 @@ export default function ProductsPage() {
   const router = useRouter();
   const { a, locale, href, price } = useAdminI18n();
   const { can } = useSession();
-  const { products, deleteProduct, bulkDelete, bulkMarkSoldOut } = useSeller();
+  const { products, deleteProduct, bulkDelete } = useSeller();
   const { categories, labelOf } = useCategories();
   const { brands, nameOf: brandName } = useBrands();
-  const { totalOf } = useStock();
+  const { totalOf, applyStock } = useStock();
   const { items: orders } = useOrders();
   const { items: sales } = useSales();
 
   const [selected, setSelected] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string[] | null>(null);
+  const [confirmSoldOut, setConfirmSoldOut] = useState<string[] | null>(null);
 
   // Same rule as the overview's "not updated" count, so its link lands on the same rows.
   const now = useMountTime(new Date(catalogueDate).getTime());
@@ -168,7 +170,7 @@ export default function ProductsPage() {
         return (
           <div className="flex items-center gap-3 min-w-[180px]">
             <div className="relative size-11 rounded-lg overflow-hidden border bg-card shrink-0">
-              <Image src={productImage(p)} alt="" fill sizes="44px" className="object-contain p-1" />
+              <Image src={productImage(p)} alt="" fill sizes="44px" className="object-cover" />
             </div>
             <div className="min-w-0">
               <div className="font-bold truncate">{p.name}</div>
@@ -415,15 +417,7 @@ export default function ProductsPage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
-                bulkMarkSoldOut(selected);
-                for (const slug of selected) {
-                  const p = products.find((x) => x.slug === slug);
-                  if (p) logActivity({ module: "products", action: "update", target: p.name, targetId: slug, note: a.products.markSoldOut });
-                }
-                toast.success(a.common.saved);
-                setSelected([]);
-              }}
+              onClick={() => setConfirmSoldOut(selected)}
             >
               {a.products.markSoldOut}
             </Button>
@@ -443,6 +437,41 @@ export default function ProductsPage() {
           onRowClick={openViewPage}
         />
       </Panel>
+
+      <ConfirmDialog
+        open={confirmSoldOut !== null}
+        onOpenChange={(open) => !open && setConfirmSoldOut(null)}
+        title={a.products.markSoldOut}
+        body={a.products.markSoldOutBody.replace(
+          "{pairs}",
+          String(
+            products
+              .filter((p) => confirmSoldOut?.includes(p.slug))
+              .reduce((sum, p) => sum + totalOf(p), 0),
+          ),
+        )}
+        confirmLabel={a.products.markSoldOut}
+        onConfirm={() => {
+          if (!confirmSoldOut) return;
+          const chosen = products.filter((p) => confirmSoldOut.includes(p.slug));
+          // Through the stock log, so Stock shows 0 pairs and the change can be traced.
+          applyStock(
+            chosen.flatMap((p) => {
+              const colors = colorsOf(p);
+              return p.sizes.flatMap((size) =>
+                colors.length > 0
+                  ? colors.map((c) => ({ product: p, size, color: c.id, qty: 0, reason: "correction" as const, note: a.products.markSoldOut }))
+                  : [{ product: p, size, qty: 0, reason: "correction" as const, note: a.products.markSoldOut }],
+              );
+            }),
+          );
+          for (const p of chosen) {
+            logActivity({ module: "products", action: "update", target: p.name, targetId: p.slug, note: a.products.markSoldOut });
+          }
+          toast.success(a.common.saved);
+          setSelected([]);
+        }}
+      />
 
       <ConfirmDialog
         open={confirm !== null}

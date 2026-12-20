@@ -1,4 +1,4 @@
-import { products, type Product } from "@/data/products";
+import { ADDITIONAL_LISTINGS, products, type Product } from "@/data/products";
 import { colorsOf } from "@/lib/colors";
 import {
   discountStatus,
@@ -70,7 +70,9 @@ export const seedCustomers: Customer[] = [
   createdAt: new Date(SEED_END - (120 - i * 6) * DAY).toISOString(),
 }));
 
-const sellable = products.filter((p) => p.price > 0);
+// Keep the historical demo receipts stable when adding listings to today's catalogue.
+const additionalSlugs = new Set(ADDITIONAL_LISTINGS.map((product) => product.slug));
+const sellable = products.filter((p) => p.price > 0 && !additionalSlugs.has(p.slug));
 
 /** Takes the product's colors in turn, without touching the random sequence, so every seeded pair has one. */
 let colorTurn = 0;
@@ -242,10 +244,10 @@ export const seedRoles: Role[] = [
 ];
 
 export const seedStaff: Staff[] = [
-  ["Raven Owner", "0750 000 0000", "owner@raven.iq", "role-owner"],
-  ["Hemin Sardar", "0770 111 2222", "hemin@raven.iq", "role-manager"],
-  ["Shadan Karim", "0751 333 4444", "shadan@raven.iq", "role-sales"],
-  ["Rebaz Othman", "0772 555 6666", "rebaz@raven.iq", "role-sales"],
+  ["Lodestar Owner", "0750 000 0000", "owner@lodestar.iq", "role-owner"],
+  ["Hemin Sardar", "0770 111 2222", "hemin@lodestar.iq", "role-manager"],
+  ["Shadan Karim", "0751 333 4444", "shadan@lodestar.iq", "role-sales"],
+  ["Rebaz Othman", "0772 555 6666", "rebaz@lodestar.iq", "role-sales"],
 ].map(([name, phone, email, roleId], i) => ({
   id: `stf-${String(i + 1).padStart(3, "0")}`,
   name,

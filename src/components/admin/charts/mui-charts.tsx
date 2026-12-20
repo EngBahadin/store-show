@@ -63,7 +63,8 @@ function chartTheme(mode: Mode, dir: "ltr" | "rtl"): Theme {
       background: { paper: "var(--popover)", default: "var(--card)" },
     },
     typography: { fontFamily: "inherit" },
-    shape: { borderRadius: 8 },
+    // The admin's corners stop at 6px (--radius there).
+    shape: { borderRadius: 6 },
     components: {
       MuiChartsAxis: {
         styleOverrides: {
@@ -89,7 +90,9 @@ function chartTheme(mode: Mode, dir: "ltr" | "rtl"): Theme {
         styleOverrides: {
           paper: {
             fontFamily: "inherit",
-            boxShadow: "0 10px 30px -12px rgb(0 0 0 / 0.25)",
+            // The admin is flat: a border instead of a shadow.
+            boxShadow: "none",
+            border: "1px solid var(--border)",
             // The heading (the day, the product): a caption, not body text.
             "& caption": { fontSize: 12, fontWeight: 600, fontFamily: "inherit" },
             [`& .${chartsTooltipClasses.cell}`]: { fontSize: 12 },
@@ -176,6 +179,7 @@ export type TrendChartProps = {
   format: (value: number) => string;
   /** Counts rather than amounts: whole-number ticks. */
   integer?: boolean;
+  formatTick?: (value: number) => string;
 };
 
 /**
@@ -192,6 +196,7 @@ export function TrendChart({
   previousLabel,
   format,
   integer,
+  formatTick,
 }: TrendChartProps) {
   const { colors: c, rtl, theme } = useChartLook();
   const [ref, width] = useWidth<HTMLDivElement>();
@@ -238,7 +243,7 @@ export function TrendChart({
               tickNumber: 4,
               tickInterval: integer ? wholeTicks : "auto",
               valueFormatter: (value: number, context: AxisValueFormatterContext) =>
-                context.location === "tick" ? compactNumber(value) : format(value),
+                context.location === "tick" ? formatTick?.(value) ?? compactNumber(value) : format(value),
             },
           ]}
           series={[
