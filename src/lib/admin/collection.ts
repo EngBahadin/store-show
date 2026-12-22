@@ -21,6 +21,8 @@ export function createCollection<T extends { id: string }>(
   options: {
     /** Keep at most this many records (newest first); older ones are dropped. */
     limit?: number;
+    /** Brings a record saved by an older version of the site up to date. */
+    migrate?: (item: T) => T;
   } = {},
 ) {
   const store = createPersistedStore<{ items: T[] }>({
@@ -28,7 +30,13 @@ export function createCollection<T extends { id: string }>(
     version: 1,
     initial: { items: seed },
     parse: (payload) =>
-      Array.isArray(payload.items) ? { items: payload.items as T[] } : null,
+      Array.isArray(payload.items)
+        ? {
+            items: options.migrate
+              ? (payload.items as T[]).map(options.migrate)
+              : (payload.items as T[]),
+          }
+        : null,
   });
 
   const cap = (items: T[]) =>

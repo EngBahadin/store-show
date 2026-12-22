@@ -586,7 +586,10 @@ export function ProductDetailView({ product, initialColor }: { product: Product;
                 </Button>
               )}
               {canDelete && (
-                <Button size="lg" variant="outline" onClick={() => setConfirmDelete(true)}>
+                <Button
+                  variant="destructive"
+                  onClick={() => setConfirmDelete(true)}
+                >
                   <Trash2 data-icon="inline-start" />
                   {a.common.delete}
                 </Button>

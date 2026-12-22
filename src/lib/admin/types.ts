@@ -239,7 +239,7 @@ export const BANK_PROVIDER_LABELS: Record<BankProvider, string> = {
   fastpay: "FastPay",
 };
 
-export type PaymentMethod = "cash" | "bank" | "card" | "transfer";
+export type PaymentMethod = "cash" | "bank" | "card";
 export type SaleStatus = "completed" | "voided";
 
 export function formatSalePayment(

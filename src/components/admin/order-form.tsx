@@ -738,7 +738,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
                 {order && can("orders", "delete") && (
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="destructive"
                     onClick={() => setConfirmDelete(true)}
                   >
                     <Trash2 data-icon="inline-start" />
@@ -1097,7 +1097,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
                                   )
                                 }
                                 aria-label={a.common.delete}
-                                className="text-muted-foreground hover:bg-muted hover:text-foreground"
+                                className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
                               >
                                 <Trash2 />
                               </Button>

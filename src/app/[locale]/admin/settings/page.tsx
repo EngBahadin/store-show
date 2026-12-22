@@ -561,7 +561,7 @@ function LogoInput({
             onClick={() => onChange("")}
             aria-label={a.settings.removeLogo}
             title={a.settings.removeLogo}
-            className="absolute -inset-e-2 -top-2 flex size-6 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-primary hover:text-primary-foreground"
+            className="absolute -inset-e-2 -top-2 flex size-6 items-center justify-center rounded-full border bg-background text-destructive shadow-sm transition-colors hover:bg-destructive hover:text-white"
           >
             <X className="size-3.5" />
           </button>

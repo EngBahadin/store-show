@@ -168,9 +168,9 @@ function ProfileContent({
           cta={t("cart.emptyCta")}
         />
       ) : (
-        <div className="border-t border-border divide-y divide-border">
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {orders.map((order) => (
-            <OrderRow key={order.id} order={order} email={user.email} />
+            <OrderCard key={order.id} order={order} email={user.email} tr={tr} />
           ))}
         </div>
       )}
@@ -178,8 +178,8 @@ function ProfileContent({
   );
 }
 
-/** One order on one line: number, date, status, pairs and total, with its actions. */
-function OrderRow({
+/** One order as a card: number, date and status, then pairs and total, then its actions. */
+function OrderCard({
   order,
   email,
 }: {
@@ -199,38 +199,39 @@ function OrderRow({
   const detailHref = `${href("/profile/order/")}?id=${encodeURIComponent(order.id)}`;
 
   return (
-    <div className="flex flex-wrap items-center gap-4 py-5">
-      {product && <Link href={detailHref} aria-label={t("account.viewDetails")}><ProductThumbnail product={product} /></Link>}
-      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+    <article className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4 shadow-xs">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-bold tabular-nums"><bdi>#{order.number}</bdi>
+          <p className="text-sm font-extrabold">
+            <span dir="ltr">#{order.number}</span>
           </p>
           <p className="text-[11px] text-muted-foreground">{date}</p>
         </div>
         <span
-          className={`${LABEL} justify-self-end text-end sm:justify-self-center ${order.status === "cancelled" ? "text-destructive" : ""}`}
+          className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-lg ${ORDER_STATUS_CLASS[order.status]}`}
         >
           {t(`orderStatus.${order.status}`)}
         </span>
-        <div className="col-span-2 sm:col-span-1 sm:text-end">
-          <p className="text-sm font-bold tabular-nums">{price(orderTotal(order))}</p>
-          <p className="text-[11px] text-muted-foreground">
-            {t(pairs === 1 ? "account.pairCount" : "account.pairCountPlural", { count: pairs })}
-          </p>
-        </div>
       </div>
 
-      <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto sm:shrink-0">
-        <CancelOrderButton order={order} email={email} />
+      <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+        <p className="text-xs text-muted-foreground">
+          {tr(`${pairs} جووت`, `${pairs} زوج`, `${pairs} pair${pairs === 1 ? "" : "s"}`)}
+        </p>
+        <p className="text-base font-extrabold">{price(orderTotal(order))}</p>
+      </div>
+
+      <div className="mt-auto flex items-center gap-2">
+        <CancelOrderButton order={order} email={email} className="flex-1" />
         <Link
           href={detailHref}
-          className={TEXT_LINK}
+          className="flex-1 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity"
         >
           {t("account.viewDetails")}
           <ArrowRight className="size-3.5 rtl:rotate-180" />
         </Link>
       </div>
-    </div>
+    </article>
   );
 }
 

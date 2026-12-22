@@ -423,7 +423,7 @@ export default function ProductsPage() {
             </Button>
           )}
           {canDelete && (
-            <Button size="sm" variant="outline" onClick={() => setConfirm(selected)}>
+            <Button size="sm" variant="destructive" onClick={() => setConfirm(selected)}>
               {a.common.deleteSelected}
             </Button>
           )}

@@ -254,8 +254,9 @@ export function IconAction({
             aria-label={label}
             onClick={onClick}
             className={cn(
-              "text-muted-foreground",
-              destructive && "hover:bg-muted hover:text-foreground",
+              destructive
+                ? "text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
+                : "text-muted-foreground",
             )}
           />
         }
@@ -1168,7 +1169,7 @@ export function FormDialog({
           <DialogFooter className="mx-0 mb-0 rounded-none">
             {onDelete && (
               <Button
-                variant="outline"
+                variant="destructive"
                 onClick={onDelete}
                 className="sm:me-auto"
               >
@@ -1218,7 +1219,7 @@ export function ConfirmDialog({
           <AlertDialogMedia
             className={
               destructive
-                ? "border bg-card text-foreground"
+                ? "bg-destructive/10 text-destructive dark:bg-destructive/20"
                 : "border border-amber-500/40 bg-card text-amber-600 dark:text-amber-400"
             }
           >
@@ -1232,9 +1233,12 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>{a.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
-            variant="default"
-            // Red, so "Delete" never looks like "Save" (the theme's destructive token is near-black).
-            className={destructive ? "bg-[#E01B24] text-white hover:bg-[#E01B24]/90" : undefined}
+            variant={destructive ? "destructive" : "default"}
+            className={
+              destructive
+                ? "bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
+                : undefined
+            }
             onClick={() => {
               onConfirm();
               onOpenChange(false);

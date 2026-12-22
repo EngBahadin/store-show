@@ -32,11 +32,21 @@ import {
   type StockReason,
 } from "./types";
 
+/** "transfer" is no longer a payment method; records saved with it count as bank. */
+function transferToBank<T extends Pick<Order, "paymentMethod">>(item: T): T {
+  return (item.paymentMethod as string | undefined) === "transfer"
+    ? { ...item, paymentMethod: "bank" }
+    : item;
+}
+
 export const useOrders = createCollection<Order>(
   "raven.admin.orders",
   seedOrders,
+  { migrate: transferToBank },
 );
-export const useSales = createCollection<Sale>("raven.admin.sales", seedSales);
+export const useSales = createCollection<Sale>("raven.admin.sales", seedSales, {
+  migrate: transferToBank,
+});
 export const useCustomers = createCollection<Customer>(
   "raven.admin.customers",
   seedCustomers,

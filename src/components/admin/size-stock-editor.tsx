@@ -152,7 +152,7 @@ export function SizeStockEditor({
                       onClick={() => removeSize(row.size)}
                       aria-label={`${a.stock.removeSize} ${label}`}
                       title={a.stock.removeSize}
-                      className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      className="flex size-5 cursor-pointer items-center justify-center rounded text-destructive transition-colors hover:bg-destructive/10"
                     >
                       <X className="size-3.5" />
                     </button>
@@ -221,7 +221,7 @@ export function SizeStockEditor({
                   onClick={() => removeSize(size)}
                   aria-label={`${a.stock.removeSize} ${label}`}
                   title={a.stock.removeSize}
-                  className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="flex size-5 cursor-pointer items-center justify-center rounded text-destructive transition-colors hover:bg-destructive/10"
                 >
                   <X className="size-3.5" />
                 </button>

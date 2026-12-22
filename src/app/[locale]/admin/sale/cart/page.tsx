@@ -275,8 +275,8 @@ export default function SaleCartPage() {
                 type="button"
                 size="xs"
                 variant="ghost"
-                onClick={() => setConfirmClear(true)}
-                className="text-muted-foreground hover:text-foreground"
+                onClick={cart.clear}
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
               >
                 {a.sale.clearCart}
               </Button>
@@ -355,7 +355,7 @@ export default function SaleCartPage() {
                         size="icon-sm"
                         onClick={() => cart.remove(line.key)}
                         aria-label={a.common.delete}
-                        className="-me-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="-me-1 text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
                       >
                         <Trash2 className="size-4" />
                       </Button>

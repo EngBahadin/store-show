@@ -351,7 +351,7 @@ export default function StockPage() {
             action={
               can("stock", "delete") &&
               stock.movements.length > 0 && (
-                <Button size="sm" variant="ghost" onClick={() => setClearing(true)}>
+                <Button size="sm" variant="destructive" onClick={() => setClearing(true)}>
                   {a.stock.clearLog}
                 </Button>
               )

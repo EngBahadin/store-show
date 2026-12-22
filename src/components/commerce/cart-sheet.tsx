@@ -55,8 +55,16 @@ export function CartSheet() {
               <span className="text-sm text-muted-foreground">
                 {t(count === 1 ? "cart.itemCount" : "cart.itemCountPlural", { count })}
               </span>
-              <button type="button" onClick={clear} className={`${TEXT_LINK} cursor-pointer`}>
-                {t("cart.clear")} <ArrowRight className="size-3.5 rtl:rotate-180" />
+            )}
+          </SheetTitle>
+
+          <div className="flex items-center gap-2">
+            {items.length > 0 && (
+              <button
+                onClick={clear}
+                className="text-xs text-destructive hover:text-destructive/80 transition-colors font-medium px-2 py-1 rounded hover:bg-secondary cursor-pointer"
+              >
+                {t("cart.clear") || "بەتاڵکردن"}
               </button>
             </div>
           )}
@@ -109,6 +117,13 @@ export function CartSheet() {
                           {t("cart.remove")} <ArrowRight className="size-3.5 rtl:rotate-180" />
                         </button>
                       </div>
+
+                      <button
+                        onClick={() => remove(item)}
+                        className="text-destructive hover:text-destructive/80 p-1 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </li>
                 );
