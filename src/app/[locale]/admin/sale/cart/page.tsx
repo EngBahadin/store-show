@@ -275,7 +275,7 @@ export default function SaleCartPage() {
                 type="button"
                 size="xs"
                 variant="ghost"
-                onClick={cart.clear}
+                onClick={() => setConfirmClear(true)}
                 className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
               >
                 {a.sale.clearCart}

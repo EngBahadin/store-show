@@ -59,39 +59,14 @@ export default function CartPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 text-foreground">
-      <div className="flex items-center justify-between pb-4 border-b border-border mb-6">
-        <h1 className="text-xl sm:text-2xl font-extrabold text-foreground flex items-center gap-2">
-          <ShoppingBag className="w-5 h-5 text-foreground" />
-          <span>{t("cart.title")}</span>
-          {count > 0 && (
-            <span className="text-xs bg-secondary text-muted-foreground px-2.5 py-0.5 rounded-lg font-bold">
-              {count === 1
-                ? t("cart.itemCount", { count })
-                : t("cart.itemCountPlural", { count })}
-            </span>
-          )}
-        </h1>
-        {items.length > 0 && (
-          <button
-            onClick={clear}
-            className="text-xs text-destructive hover:text-destructive/80 transition-colors cursor-pointer"
-          >
-            {t("cart.clear")}
-          </button>
-        )}
-      </div>
-
-      {items.length === 0 ? (
-        <div className="text-center py-20 space-y-4 bg-card border border-border rounded-lg p-8 max-w-lg mx-auto shadow-xs">
-          <div className="w-16 h-16 rounded-full bg-secondary flex items-center justify-center mx-auto">
-            <ShoppingBag className="w-8 h-8 text-muted-foreground" />
-          </div>
-          <h2 className="text-lg font-bold text-foreground">{t("cart.empty")}</h2>
-          <p className="text-xs text-muted-foreground leading-relaxed max-w-xs mx-auto">
-            {t("cart.emptyLead")}
+    <div className={PAGE}>
+      <header className="mb-8 space-y-3 sm:mb-12">
+        <h1 className={HEADING}>{t("cart.title")}</h1>
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-sm text-muted-foreground">
+            {t(count === 1 ? "cart.itemCount" : "cart.itemCountPlural", { count })}
           </p>
-          <button type="button" onClick={clear} className={`${TEXT_LINK} cursor-pointer`}>
+          <button type="button" onClick={clear} className={`${TEXT_LINK} cursor-pointer text-destructive hover:text-destructive/80`}>
             {t("cart.clear")} <ArrowRight className="size-3.5 rtl:rotate-180" />
           </button>
         </div>
@@ -118,36 +93,6 @@ export default function CartPage() {
                       {unit?.discount && (
                         <span className="block text-xs text-muted-foreground line-through">{price(unit.base * item.qty)}</span>
                       )}
-
-                      <div className="flex items-center gap-4 mt-3">
-                        <div className="flex items-center border border-border rounded-lg bg-secondary">
-                          <button
-                            onClick={() => setQty(item, item.qty - 1)}
-                            aria-label={t("cart.decrease")}
-                            className="w-8 h-8 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="w-8 text-center text-xs font-bold text-foreground">
-                            {item.qty}
-                          </span>
-                          <button
-                            onClick={() => setQty(item, Math.min(maxQty, item.qty + 1))}
-                            disabled={item.qty >= maxQty}
-                            aria-label={t("cart.increase")}
-                            className="w-8 h-8 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <button
-                          onClick={() => remove(item)}
-                          aria-label={t("cart.remove")}
-                          className="text-destructive hover:text-destructive/80 p-1.5 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
                     </div>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">
@@ -157,7 +102,7 @@ export default function CartPage() {
                   {unit?.discount && <p className={`${LABEL} mt-1 text-destructive`}>{unit.discount.name}</p>}
                   <div className="mt-4 flex flex-wrap items-center gap-3">
                     <QuantityStepper quantity={item.qty} max={maxQty} onChange={(qty) => setQty(item, qty)} />
-                    <button type="button" onClick={() => remove(item)} aria-label={t("cart.remove")} className={`${TEXT_LINK} cursor-pointer`}>
+                    <button type="button" onClick={() => remove(item)} aria-label={t("cart.remove")} className={`${TEXT_LINK} cursor-pointer text-destructive hover:text-destructive/80`}>
                       {t("cart.remove")} <ArrowRight className="size-3.5 rtl:rotate-180" />
                     </button>
                   </div>

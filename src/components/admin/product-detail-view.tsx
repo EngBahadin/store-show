@@ -587,6 +587,7 @@ export function ProductDetailView({ product, initialColor }: { product: Product;
               )}
               {canDelete && (
                 <Button
+                  size="lg"
                   variant="destructive"
                   onClick={() => setConfirmDelete(true)}
                 >

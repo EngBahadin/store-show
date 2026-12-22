@@ -10,15 +10,13 @@ import { toast } from "sonner";
 import { CancelOrderButton } from "@/components/commerce/cancel-order-button";
 import { EmptyState } from "@/components/commerce/empty-state";
 import { ProductGrid } from "@/components/commerce/product-grid";
-import { ProductThumbnail } from "@/components/commerce/product-thumbnail";
-import { HEADING, LABEL, PAGE, PRIMARY, SECONDARY, TEXT_LINK } from "@/components/commerce/storefront-styles";
-import { allProducts, getProduct } from "@/data/products";
+import { HEADING, LABEL, PAGE, PRIMARY, SECONDARY } from "@/components/commerce/storefront-styles";
+import { allProducts } from "@/data/products";
 import { orderPairs, orderTotal, type Order } from "@/lib/admin/types";
 import { useAuth, type AuthUser } from "@/lib/auth/google";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatIraqiPhone, useAccountOrders, useSavedDelivery } from "@/lib/store/checkout";
-import { orderDateLocale } from "@/lib/store/order-status";
-import { useCatalogue } from "@/lib/store/seller-store";
+import { ORDER_STATUS_CLASS, orderDateLocale } from "@/lib/store/order-status";
 import { useWishlist } from "@/lib/store/wishlist";
 
 type Tab = "favorites" | "orders";
@@ -170,7 +168,7 @@ function ProfileContent({
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {orders.map((order) => (
-            <OrderCard key={order.id} order={order} email={user.email} tr={tr} />
+            <OrderCard key={order.id} order={order} email={user.email} />
           ))}
         </div>
       )}
@@ -187,10 +185,7 @@ function OrderCard({
   email: string;
 }) {
   const { locale, price, href, t } = useI18n();
-  const { products } = useCatalogue();
   const pairs = orderPairs(order);
-  const first = order.items[0];
-  const product = first && (products.find((p) => p.slug === first.slug) ?? getProduct(first.slug));
   const date = new Date(order.createdAt).toLocaleDateString(orderDateLocale(locale), {
     year: "numeric",
     month: "short",
@@ -216,7 +211,7 @@ function OrderCard({
 
       <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
         <p className="text-xs text-muted-foreground">
-          {tr(`${pairs} جووت`, `${pairs} زوج`, `${pairs} pair${pairs === 1 ? "" : "s"}`)}
+          {t(pairs === 1 ? "account.pairCount" : "account.pairCountPlural", { count: pairs })}
         </p>
         <p className="text-base font-extrabold">{price(orderTotal(order))}</p>
       </div>

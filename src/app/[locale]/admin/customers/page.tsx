@@ -337,7 +337,7 @@ export default function CustomersPage() {
             <Button
               size="sm"
               variant="destructive"
-              onClick={() => setConfirm(selected)}
+              onClick={() => askDelete(selected)}
             >
               {a.common.deleteSelected}
             </Button>
