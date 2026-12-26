@@ -27,8 +27,8 @@ export default function RootPage() {
     <div className="min-h-screen bg-[#050505] text-white flex flex-col items-center justify-center p-6 text-center select-none">
       <div className="relative w-28 h-28 mb-4 animate-rvpulse">
         <Image
-          src="/brand/raven-mark-white.png"
-          alt="RAVEN"
+          src="/brand/lodestar-mark-white.svg"
+          alt="Lodestar"
           fill
           priority
           className="object-contain"
@@ -36,7 +36,7 @@ export default function RootPage() {
       </div>
 
       <h1 className="text-xl font-extrabold tracking-widest uppercase font-mono">
-        RAVEN
+        LODESTAR
       </h1>
       <p className="text-xs text-[#8A8A8A] mt-1">Sulaymaniyah · Kurdistan Region</p>
 

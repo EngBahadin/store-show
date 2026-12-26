@@ -30,7 +30,7 @@ export async function generateMetadata({
   const product = getProduct(slug);
   if (!product) return {};
 
-  const title = `${product.name} — RAVEN Sulaymaniyah`;
+  const title = `${product.name} — Lodestar Sulaymaniyah`;
   const description = product.description[locale];
 
   return {

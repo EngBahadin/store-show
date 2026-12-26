@@ -25,7 +25,7 @@ export async function generateMetadata({
   const { locale } = await params;
   if (!isLocale(locale)) return {};
 
-  const title = `RAVEN — ${site.tagline[locale]}`;
+  const title = `${site.name} — ${site.tagline[locale]}`;
   const description =
     locale === "ku"
       ? "پێڵاوی ڕەسەن، هۆکا، جۆردان، نایکی، ئەدیداس و سکێچەرز لە سلێمانی."
@@ -49,13 +49,13 @@ export async function generateMetadata({
       title,
       description,
       url: `${site.url}/${locale}/`,
-      siteName: "RAVEN",
+      siteName: site.name,
       images: [
         {
-          url: "/brand/raven-wordmark-white.png",
-          width: 947,
-          height: 678,
-          alt: "RAVEN Sneakers",
+          url: "/brand/lodestar-og.png",
+          width: 1200,
+          height: 630,
+          alt: site.name,
         },
       ],
       locale: locale === "ku" ? "ckb" : locale,

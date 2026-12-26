@@ -20,9 +20,14 @@ import { FALLBACK_BRAND, useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
 import { useDiscountPricing } from "@/lib/store/discounts";
 import { useSeller } from "@/lib/store/seller-store";
+import { useStoreSettings } from "@/lib/store/store-settings";
+import { formatSize } from "@/lib/format";
 import {
   createQueryMatcher,
+  hasSizeInStock,
   isSortOption,
+  priceBandLabel,
+  priceBand,
   sortProducts,
   type SortOption,
 } from "@/lib/store/shop-filter";
@@ -34,12 +39,13 @@ const SHOP_SEARCH_ID = "shop-search";
 const QUERY_URL_DELAY = 300;
 
 function ShopContent() {
-  const { locale } = useI18n();
+  const { locale, t, price } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
   const { products: rawProducts } = useSeller();
+  const { settings } = useStoreSettings();
   // Sale filter and price sort go by what shoppers pay; the cards apply the discount themselves.
   const { priced } = useDiscountPricing();
   const { categories } = useCategories();
@@ -59,12 +65,13 @@ function ShopContent() {
   );
   // Every colour something is stocked in, once each, in catalogue order.
   const stockedColors = useMemo(() => {
+    if (settings.colorDisplay === "off") return [];
     const seen = new Map<string, ProductColor>();
     for (const p of rawProducts) {
       for (const c of colorsOf(p)) if (!seen.has(c.id)) seen.set(c.id, c);
     }
     return [...seen.values()];
-  }, [rawProducts]);
+  }, [rawProducts, settings.colorDisplay]);
 
   // ── Filters live in the URL ────────────────────────────────────────────
   // So header/footer links (/shop?category=running, ?sale=true…) apply even
@@ -85,6 +92,17 @@ function ShopContent() {
     };
   }, [searchParams, categories, allBrands, stockedColors]);
   const onlySale = searchParams.get("sale") === "true";
+  // From the home page's "Find your pair" row: ?size=42 (several allowed,
+  // comma-separated) and one ?price= band.
+  const selectedSize = useMemo(
+    () =>
+      (searchParams.get("size") ?? "")
+        .split(",")
+        .map(Number)
+        .filter((n) => Number.isFinite(n) && n >= 30 && n <= 50),
+    [searchParams],
+  );
+  const selectedPrice = priceBand(searchParams.get("price"));
   const sortParam = searchParams.get("sort");
   const sortOption: SortOption = isSortOption(sortParam) ? sortParam : "newest";
   const urlQuery = searchParams.get("q") ?? "";
@@ -159,6 +177,13 @@ function ShopContent() {
         const shown = priced(p);
         if (!(shown.compareAt && shown.compareAt > shown.price)) return false;
       }
+      if (selectedSize.length > 0 && !selectedSize.some((s) => hasSizeInStock(p, s))) {
+        return false;
+      }
+      if (selectedPrice) {
+        const pays = priced(p).price;
+        if (!(pays >= selectedPrice.min && pays <= selectedPrice.max)) return false;
+      }
       return matchesQuery(p);
     });
     return sortProducts(result, sortOption, (p) => priced(p).price);
@@ -173,6 +198,8 @@ function ShopContent() {
     selectedBrand,
     selectedColor,
     onlySale,
+    selectedSize,
+    selectedPrice,
     sortOption,
   ]);
 
@@ -182,6 +209,8 @@ function ShopContent() {
     selectedGender.length +
     selectedBrand.length +
     selectedColor.length +
+    selectedSize.length +
+    (selectedPrice ? 1 : 0) +
     (onlySale ? 1 : 0);
   const hasActiveFilters = query.trim() !== "" || activeFilterCount > 0;
 
@@ -194,7 +223,16 @@ function ShopContent() {
     setQuery("");
     setWrittenQuery("");
     // Keep the chosen sort: it orders the list, it doesn't narrow it.
-    setParams({ q: null, category: null, gender: null, brand: null, color: null, sale: null });
+    setParams({
+      q: null,
+      category: null,
+      gender: null,
+      brand: null,
+      color: null,
+      sale: null,
+      size: null,
+      price: null,
+    });
   };
 
   const tr = (ku: string, ar: string, en: string) =>
@@ -313,6 +351,39 @@ function ShopContent() {
           {filterPanel}
         </aside>
         <div className="flex-1 min-w-0 space-y-4">
+          {/* Size and price have no panel of their own (they come from the
+              home page), so they show here as chips that can be removed. */}
+          {(selectedSize.length > 0 || selectedPrice) && (
+            <div className="flex flex-wrap gap-2">
+              {selectedSize.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => {
+                    const rest = selectedSize.filter((x) => x !== s);
+                    setParams({ size: rest.length ? rest.join(",") : null });
+                  }}
+                  aria-label={`${t("shop.removeFilter")}: EU ${formatSize(s)}`}
+                  className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span dir="ltr">EU {formatSize(s)}</span>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ))}
+              {selectedPrice && (
+                <button
+                  type="button"
+                  onClick={() => setParams({ price: null })}
+                  aria-label={`${t("shop.removeFilter")}: ${priceBandLabel(selectedPrice.id, t, price)}`}
+                  className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {priceBandLabel(selectedPrice.id, t, price)}
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Results count */}
           <div className="text-xs text-muted-foreground" aria-live="polite">
             {filteredProducts.length}{" "}

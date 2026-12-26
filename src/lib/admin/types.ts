@@ -112,6 +112,11 @@ export type ReturnRequest = {
   priceDiff?: number;
   reason: ReturnReason;
   status: ReturnStatus;
+  /**
+   * Set when editing the order took these pairs off its line, so the line no
+   * longer counts them and they mustn't be subtracted from it again.
+   */
+  offOrder?: boolean;
   /** Returns only: amount refunded in IQD. */
   refund: number;
   note: string;

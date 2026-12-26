@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { site } from "@/lib/site";
 import { useStoreSettings } from "@/lib/store/store-settings";
 
 interface LogoProps {
@@ -36,18 +37,18 @@ export function Logo({
       ) : isWordmark ? (
         <div className="relative flex items-center transition-opacity hover:opacity-90">
           <Image
-            src="/brand/raven-wordmark-black.png"
-            alt="RAVEN"
-            width={870}
-            height={331}
+            src="/brand/lodestar-wordmark-black.svg"
+            alt={site.name}
+            width={297}
+            height={48}
             priority={priority}
             className="h-6 sm:h-7 w-auto object-contain block dark:hidden shrink-0"
           />
           <Image
-            src="/brand/raven-wordmark-white.png"
-            alt="RAVEN"
-            width={870}
-            height={331}
+            src="/brand/lodestar-wordmark-white.svg"
+            alt={site.name}
+            width={297}
+            height={48}
             priority={priority}
             className="h-6 sm:h-7 w-auto object-contain hidden dark:block shrink-0"
           />
@@ -55,18 +56,18 @@ export function Logo({
       ) : (
         <div className="relative flex items-center transition-opacity hover:opacity-90">
           <Image
-            src="/brand/raven-mark-black.png"
-            alt="RAVEN"
-            width={237}
-            height={353}
+            src="/brand/lodestar-mark-black.svg"
+            alt={site.name}
+            width={44}
+            height={56}
             priority={priority}
             className="h-6 sm:h-7 w-auto object-contain block dark:hidden shrink-0"
           />
           <Image
-            src="/brand/raven-mark-white.png"
-            alt="RAVEN"
-            width={237}
-            height={353}
+            src="/brand/lodestar-mark-white.svg"
+            alt={site.name}
+            width={44}
+            height={56}
             priority={priority}
             className="h-6 sm:h-7 w-auto object-contain hidden dark:block shrink-0"
           />

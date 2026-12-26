@@ -10,10 +10,10 @@ import {
   ChoicePills,
   Field,
   FormDialog,
-  NumberInput,
   SelectInput,
   TextInput,
 } from "@/components/admin/ui";
+import { MoneyInput } from "@/components/admin/money-input";
 import { GENDERS, type BrandId, type CategoryId, type Gender, type Product, type ProductColor } from "@/data/products";
 import { useAdminI18n } from "@/lib/admin/i18n";
 import { nextProductCode, rowsForColors, useProductActions, type SizeRow } from "@/lib/admin/product-actions";
@@ -64,7 +64,7 @@ export function QuickCustomerDialog({
       createdAt: new Date().toISOString(),
     };
     customers.create(customer);
-    logActivity({ module: "orders", action: "create", target: customer.name, targetId: customer.id });
+    logActivity({ module: "customers", action: "create", target: customer.name, targetId: customer.id });
     toast.success(a.common.created);
     onCreated(customer);
     onClose();
@@ -175,11 +175,10 @@ export function QuickProductDialog({
         <TextInput label={a.products.code} value={code} onChange={setCode} dir="ltr" />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <NumberInput
+        <MoneyInput
           label={a.products.price}
           value={price}
           onChange={setPrice}
-          suffix={locale === "en" ? "IQD" : "د.ع"}
           hint={a.products.zeroPriceHint}
         />
         <SelectInput

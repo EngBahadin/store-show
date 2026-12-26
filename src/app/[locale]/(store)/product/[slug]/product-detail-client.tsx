@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  ArrowRight,
   ChevronLeft,
   ChevronRight,
   Heart,
@@ -20,6 +21,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ProductCard } from "@/components/commerce/product-card";
 import { SizeGuideDialog } from "@/components/commerce/size-guide-dialog";
 import { SizePicker } from "@/components/commerce/size-picker";
 import {
@@ -30,23 +32,24 @@ import {
 import {
   getBlur,
   isLifestylePhoto,
+  isOfficialProductPhoto,
   productGallerySlots,
-  productImage,
+  productCondition,
   relatedTo,
   type Product,
 } from "@/data/products";
 import { useStock } from "@/lib/admin/stores";
-import { colorName } from "@/lib/colors";
+import { colorName, colorsOf, colorSwatch } from "@/lib/colors";
 import { useAuth } from "@/lib/auth/google";
 import {
   discountPercent,
   formatNumber,
-  formatPrice,
   formatSize,
 } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
-import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { useI18n } from "@/lib/i18n/provider";
+import { catalogueCopy } from "@/lib/store/catalogue-copy";
+import { useStoreSettings } from "@/lib/store/store-settings";
 import { useBrands } from "@/lib/store/brands";
 import { sameLine, useCart } from "@/lib/store/cart";
 import { useDiscountPricing } from "@/lib/store/discounts";
@@ -57,6 +60,8 @@ import {
   sameShoe,
   useColorParam,
   variantParam,
+  productPath,
+  variantPhoto,
   variantsOf,
   type Variant,
 } from "@/lib/store/variants";
@@ -68,31 +73,11 @@ interface ProductDetailClientProps {
   locale: Locale;
 }
 
-/**
- * Distinct non-mirrored detail framings used when a product's 4 child image
- * slots do not yet have dedicated uploaded files (`product.images`). As soon as
- * a real child photo is provided in Admin or `src/data/products.ts`, it renders
- * unmodified at full scale.
- */
-const DEFAULT_CHILD_VIEWS: readonly {
-  frameClass: string;
-  labelKey: MessageKey;
-}[] = [
-  { frameClass: "scale-[1.28] origin-[50%_54%]", labelKey: "product.viewProfile" },
-  { frameClass: "scale-[1.58] origin-[16%_55%]", labelKey: "product.viewSideLeft" },
-  { frameClass: "scale-[1.58] origin-[84%_55%]", labelKey: "product.viewSideRight" },
-  { frameClass: "scale-[1.5] origin-[50%_72%]", labelKey: "product.viewSole" },
-];
-
 type GalleryItem = {
   index: number;
-  childNumber: number | null;
   isMain: boolean;
-  isCustom: boolean;
   src: string;
   label: string;
-  viewHint: string | null;
-  frameClass: string;
 };
 
 export function ProductDetailClient({
@@ -100,7 +85,9 @@ export function ProductDetailClient({
   locale,
 }: ProductDetailClientProps) {
   const router = useRouter();
-  const { href, dir, t } = useI18n();
+  const { href, dir, t, price } = useI18n();
+  const { settings } = useStoreSettings();
+  const copy = catalogueCopy[locale];
   const { add, items: cartItems } = useCart();
   const { qtyOf, totalOf } = useStock();
   const { user } = useAuth();
@@ -115,6 +102,14 @@ export function ProductDetailClient({
     () => variantsOf(entry, sellerProducts),
     [entry, sellerProducts],
   );
+  const showColorPhotos = settings.colorDisplay === "photos" ||
+    (settings.colorDisplay === "product" && entry.colorPicker !== "swatches");
+  const photos = showColorPhotos ? variants.map(variantPhoto) : [];
+  const colorChoices = variants.map((variant, index) => {
+    const candidate = photos[index];
+    const unique = candidate && !photos.some((photo, otherIndex) => otherIndex !== index && photo === candidate);
+    return { variant, photo: unique ? candidate : null };
+  });
   /** Pairs of one size of a variant: only its own color, never the colors added up. */
   const variantStock = (v: Variant, size: number) =>
     qtyOf(v.product, size, v.color?.id);
@@ -131,45 +126,28 @@ export function ProductDetailClient({
     variants[0];
   /** The selected variant's product: its photos, price, sizes and stock fill the page. */
   const product = variant.product;
+  const condition = productCondition(product);
+  const showCondition = condition === "used" ? settings.sellUsed :
+    condition === "outlet" ? settings.sellOutlet : settings.sellUsed || settings.sellOutlet;
   const selectedColor = variant.color;
   const { priced, saleOf } = useDiscountPricing();
   const { has, toggle } = useWishlist();
   const { addView } = useRecentlyViewed();
 
   const isLifestyle = isLifestylePhoto(product);
-  const mainBlur = getBlur(product.image ?? product.slug);
+  const colorImage = selectedColor?.image?.trim();
+  const mainBlur = getBlur(colorImage || (product.image ?? product.slug));
 
-  // Always 5 images: slot 0 is the main image, slots 1–4 are the 4 child images.
-  const gallery = useMemo<GalleryItem[]>(() => {
-    const mainSrc = productImage(product);
-    return productGallerySlots(product).map((slot) => {
-      if (slot.isMain) {
-        return {
-          index: 0,
-          childNumber: null,
-          isMain: true,
-          isCustom: true,
-          src: mainSrc,
-          label: t("product.mainImage"),
-          viewHint: null,
-          frameClass: "",
-        };
-      }
-      const childNum = slot.childNumber!;
-      const hasCustom = slot.src !== null;
-      const preset = DEFAULT_CHILD_VIEWS[childNum - 1] ?? DEFAULT_CHILD_VIEWS[0];
-      return {
-        index: slot.index,
-        childNumber: childNum,
-        isMain: false,
-        isCustom: hasCustom,
-        src: slot.src ?? mainSrc,
-        label: t("product.childImage", { index: childNum }),
-        viewHint: hasCustom ? null : t(preset.labelKey),
-        frameClass: hasCustom ? "" : preset.frameClass,
-      };
-    });
-  }, [product, t]);
+  // A color-specific upload shows that photo on its own until a gallery is set up for that SKU.
+  const gallerySource = colorImage ? { slug: product.slug, image: colorImage } : product;
+  const gallery = productGallerySlots(gallerySource).flatMap<GalleryItem>((slot) =>
+    slot.src ? [{
+      index: slot.index,
+      isMain: slot.isMain,
+      src: slot.src,
+      label: slot.isMain ? t("product.mainImage") : t("product.childImage", { index: slot.index }),
+    }] : [],
+  );
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -189,7 +167,6 @@ export function ProductDetailClient({
     addView(entry.slug);
   }, [addView, entry.slug]);
 
-  const currency = locale === "en" ? "IQD" : "د.ع";
   const isFavorited = has(entry.slug);
 
   // Pairs on hand per EU size of the selected color, read live from the stock
@@ -217,9 +194,18 @@ export function ProductDetailClient({
   const canAddMore =
     selectedSize !== null && remainingForSize > 0 && safeQty > 0;
 
-  const variantLabel = (v: Variant) =>
-    v.color ? colorName(v.color, locale) : v.product.colorway[locale];
-  const showColors = variants.length > 1 || selectedColor !== null;
+  // Like Adidas/Nike: name the exact colorway ("Black / University Red"), not
+  // the plain filter color. Only extra stock colors added on a listing have no
+  // colorway of their own, so they fall back to the color's name.
+  const variantLabel = (v: Variant) => {
+    if (!v.color) return v.product.colorway[locale];
+    if (!settings.showColorways) return colorName(v.color, locale);
+    const colors = colorsOf(v.product);
+    return colors.length === 1 || colors[0]?.id === v.color.id
+      ? v.product.colorway[locale] || colorName(v.color, locale)
+      : colorName(v.color, locale);
+  };
+  const showColors = settings.colorDisplay !== "off" && (colorChoices.length > 1 || selectedColor !== null);
 
   const handleSelectSize = (size: number) => {
     setPickedSize(size);
@@ -239,6 +225,7 @@ export function ProductDetailClient({
     setActiveImageIdx((idx + gallery.length) % gallery.length);
 
   const handleGalleryKeyDown = (e: React.KeyboardEvent) => {
+    if (gallery.length < 2) return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
       showImage(dir === "rtl" ? safeIdx - 1 : safeIdx + 1);
@@ -266,29 +253,30 @@ export function ProductDetailClient({
   };
 
   const stageImageClass = (item: GalleryItem, interactiveHover: boolean) => {
-    const useLifestyleCover = isLifestyle && (item.isMain || !item.isCustom);
+    if (isOfficialProductPhoto(item.src)) {
+      return interactiveHover
+        ? "object-cover motion-safe:transition-transform motion-safe:group-hover:scale-105"
+        : "object-contain";
+    }
+    const useLifestyleCover = isLifestyle && item.isMain;
     if (useLifestyleCover) {
       return cn(
         "object-cover object-center transition-transform duration-500",
-        item.isCustom
-          ? interactiveHover && "group-hover:scale-105"
-          : item.frameClass,
+        interactiveHover && "group-hover:scale-105",
       );
     }
     return cn(
-      "object-contain p-5 sm:p-8 drop-shadow-sm transition-transform duration-500",
-      item.isCustom
-        ? interactiveHover && "group-hover:scale-105"
-        : item.frameClass,
+      "object-contain p-5 sm:p-8 mix-blend-multiply dark:mix-blend-normal transition-transform duration-500",
+      interactiveHover && "group-hover:scale-105",
     );
   };
 
   const thumbImageClass = (item: GalleryItem) => {
-    const useLifestyleCover = isLifestyle && (item.isMain || !item.isCustom);
-    return cn(
-      useLifestyleCover ? "object-cover object-center" : "object-contain p-1.5",
-      !item.isCustom && item.frameClass,
-    );
+    if (isOfficialProductPhoto(item.src)) return "object-cover";
+    const useLifestyleCover = isLifestyle && item.isMain;
+    return useLifestyleCover
+        ? "object-cover object-center"
+        : "object-contain p-1.5 mix-blend-multiply dark:mix-blend-normal";
   };
 
   // Other shoes, not other colors of this one: those are the color thumbnails.
@@ -325,11 +313,7 @@ export function ProductDetailClient({
             ? "يرجى تسجيل الدخول بحساب Gmail أولاً"
             : "Please sign in with Gmail first",
       );
-      const next = encodeURIComponent(
-        `${href(`/product/${initialProduct.slug}/`)}?color=${encodeURIComponent(
-          variantParam(variant, variants),
-        )}`,
-      );
+      const next = encodeURIComponent(href(productPath(product, sellerProducts, selectedColor?.id)));
       router.push(`${href("/login")}?next=${next}`);
       return;
     }
@@ -352,7 +336,7 @@ export function ProductDetailClient({
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `${product.name} — RAVEN`,
+          title: `${product.name} — Lodestar`,
           text: product.description[locale],
           url: window.location.href,
         });
@@ -365,9 +349,7 @@ export function ProductDetailClient({
     }
   };
 
-  const activeCaption = activeItem.viewHint
-    ? `${activeItem.label} · ${activeItem.viewHint}`
-    : activeItem.label;
+  const activeCaption = activeItem.label;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 text-foreground transition-colors">
@@ -400,7 +382,7 @@ export function ProductDetailClient({
         <button
           type="button"
           onClick={handleShare}
-          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-lg border border-border hover:bg-secondary cursor-pointer"
+          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 border border-border hover:bg-secondary cursor-pointer"
         >
           <Share2 className="w-3.5 h-3.5" />
           <span>{t("product.share")}</span>
@@ -417,7 +399,7 @@ export function ProductDetailClient({
           <div
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="group relative w-full aspect-square bg-white dark:bg-secondary/25 rounded-lg overflow-hidden border border-border shadow-sm"
+            className="group relative w-full aspect-square bg-secondary dark:bg-card overflow-hidden"
           >
             <button
               type="button"
@@ -431,12 +413,12 @@ export function ProductDetailClient({
                 fill
                 priority={activeItem.isMain}
                 placeholder={
-                  (activeItem.isMain || !activeItem.isCustom) && mainBlur
+                  activeItem.isMain && mainBlur
                     ? "blur"
                     : "empty"
                 }
                 blurDataURL={
-                  activeItem.isMain || !activeItem.isCustom ? mainBlur : undefined
+                  activeItem.isMain ? mainBlur : undefined
                 }
                 sizes="(max-width: 1024px) 448px, 40vw"
                 className={stageImageClass(activeItem, true)}
@@ -459,15 +441,16 @@ export function ProductDetailClient({
                   className={cn(
                     "w-4 h-4",
                     isFavorited
-                      ? "fill-[#E01B24] text-[#E01B24]"
+                      ? "fill-foreground text-foreground"
                       : "text-foreground",
                   )}
                 />
               </button>
             </div>
 
-            {/* Prev / Next arrows across all 5 photos */}
+            {/* Navigation for listings with several photos. */}
             <button
+              hidden={gallery.length < 2}
               type="button"
               onClick={() => showImage(safeIdx - 1)}
               aria-label={t("product.prevPhoto")}
@@ -476,6 +459,7 @@ export function ProductDetailClient({
               <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
             </button>
             <button
+              hidden={gallery.length < 2}
               type="button"
               onClick={() => showImage(safeIdx + 1)}
               aria-label={t("product.nextPhoto")}
@@ -490,7 +474,7 @@ export function ProductDetailClient({
                 href={product.videoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="absolute bottom-3.5 start-3.5 inline-flex items-center gap-2 bg-background/90 backdrop-blur-md border border-border rounded-lg px-3.5 py-1.5 text-xs font-semibold hover:bg-background text-foreground transition-colors shadow-sm"
+                className="absolute bottom-3.5 start-3.5 inline-flex items-center gap-2 bg-background/90 backdrop-blur-md border border-border px-3.5 py-1.5 text-xs font-semibold hover:bg-background text-foreground transition-colors shadow-sm"
               >
                 <Play className="w-3.5 h-3.5 fill-foreground text-foreground" />
                 <span>
@@ -504,17 +488,15 @@ export function ProductDetailClient({
             )}
           </div>
 
-          {/* 5-Image Thumbnail Strip: Slot 1 = Main Image, Slots 2–5 = 4 Child Images */}
           <div
+            hidden={gallery.length < 2}
             role="group"
             aria-label={t("product.gallerySummary")}
             className="grid grid-cols-5 gap-2 sm:gap-2.5"
           >
             {gallery.map((item) => {
               const isActive = safeIdx === item.index;
-              const ariaText = item.viewHint
-                ? `${product.name} — ${item.label} (${item.viewHint})`
-                : `${product.name} — ${item.label}`;
+              const ariaText = `${product.name} — ${item.label}`;
               return (
                 <button
                   key={item.index}
@@ -522,12 +504,12 @@ export function ProductDetailClient({
                   onClick={() => setActiveImageIdx(item.index)}
                   aria-label={ariaText}
                   aria-current={isActive ? "true" : undefined}
-                  title={item.viewHint ? `${item.label} · ${item.viewHint}` : item.label}
+                  title={item.label}
                   className={cn(
-                    "relative aspect-square overflow-hidden rounded-lg border-2 bg-white dark:bg-secondary/30 transition-all cursor-pointer",
+                    "relative aspect-square overflow-hidden border-2 bg-secondary dark:bg-card transition-all cursor-pointer",
                     isActive
-                      ? "border-foreground/25 bg-muted opacity-100"
-                      : "border-border opacity-75 hover:opacity-100 hover:border-foreground/40",
+                      ? "border-foreground opacity-100"
+                      : "border-transparent opacity-70 hover:opacity-100",
                   )}
                 >
                   <Image
@@ -547,7 +529,7 @@ export function ProductDetailClient({
         <div className="lg:col-span-7 space-y-5">
           {/* Brand & Item Code */}
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="uppercase tracking-wider font-bold text-foreground bg-secondary px-2.5 py-1 rounded-md">
+            <span className="uppercase tracking-[0.2em] text-[11px] font-bold text-foreground">
               {brandName(product.brand)}
             </span>
             <span>
@@ -564,7 +546,7 @@ export function ProductDetailClient({
           </div>
 
           {/* Product Name */}
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground leading-snug tracking-tight">
+          <h1 className="font-heading text-3xl sm:text-5xl font-black leading-[0.95] font-stretch-condensed [word-spacing:0.15em] text-foreground">
             {product.name}
           </h1>
 
@@ -580,15 +562,15 @@ export function ProductDetailClient({
           ) : (
             <div className="flex items-center gap-3 flex-wrap">
               <span className="text-3xl font-extrabold tracking-tight text-foreground tabular-nums">
-                {formatPrice(shown.price, currency)}
+                {price(shown.price)}
               </span>
               {shown.compareAt && shown.compareAt > shown.price && (
                 <>
                   <span className="text-base text-muted-foreground line-through tabular-nums">
-                    {formatPrice(shown.compareAt, "").trim()}
+                    {price(shown.compareAt, false)}
                   </span>
                   {discount !== null && (
-                    <span className="bg-[#E01B24] text-white text-xs font-bold px-2.5 py-0.5 rounded-lg tabular-nums">
+                    <span className="bg-[#E01B24] text-white text-xs font-bold px-2.5 py-0.5 tabular-nums">
                       {`-${discount}%`}
                     </span>
                   )}
@@ -600,7 +582,7 @@ export function ProductDetailClient({
           {/* The running sale, and which sizes it covers when it isn't all of them */}
           {sale && (
             <div className="-mt-2 flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 rounded-lg bg-[#E01B24]/10 px-2 py-0.5 font-bold text-[#E01B24]">
+              <span className="inline-flex items-center gap-1 bg-[#E01B24]/10 px-2 py-0.5 font-bold text-[#E01B24]">
                 <Tag className="size-3" />
                 {sale.discount.name}
               </span>
@@ -620,8 +602,11 @@ export function ProductDetailClient({
           )}
 
           {/* Colorway & Short Details */}
-          <div className="p-3.5 rounded-lg bg-secondary/50 border border-border text-xs leading-relaxed space-y-1">
-            {!selectedColor && (
+          <div className="text-sm leading-relaxed space-y-1 max-w-prose">
+            {showCondition && (
+              <p className="text-xs font-medium">{copy.condition}: {copy.conditions[condition]}</p>
+            )}
+            {!showColors && settings.showColorways && (
               <p className="font-bold text-foreground">
                 {product.colorway[locale]}
               </p>
@@ -629,7 +614,6 @@ export function ProductDetailClient({
             <p className="text-muted-foreground">{product.description[locale]}</p>
           </div>
 
-          {/* Colors of this shoe as photo thumbnails: picking one swaps the photos, sizes, stock and price */}
           {showColors && (
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -643,17 +627,13 @@ export function ProductDetailClient({
                   )}
                 </p>
               </div>
-              <div
-                role="radiogroup"
-                aria-label={t("product.color")}
-                className="flex flex-wrap gap-2"
-              >
-                {variants.map((v) => {
+              <div role="radiogroup" aria-label={t("product.color")} className="flex flex-wrap gap-2">
+                {colorChoices.map(({ variant: v, photo }) => {
                   const pairs = variantTotal(v);
                   const isActive = v.id === variant.id;
                   const label = variantLabel(v);
-                  const name =
-                    pairs > 0 ? label : `${label} — ${t("product.outOfStock")}`;
+                  const name = pairs > 0 ? label : `${label} — ${t("product.outOfStock")}`;
+
                   return (
                     <button
                       key={v.id}
@@ -664,24 +644,31 @@ export function ProductDetailClient({
                       title={name}
                       onClick={() => selectVariant(v)}
                       className={cn(
-                        "relative size-16 sm:size-[72px] shrink-0 overflow-hidden rounded-lg border-2 bg-white dark:bg-secondary/30 transition-all cursor-pointer",
-                        isActive
-                          ? "border-foreground/25 bg-muted"
-                          : "border-border hover:border-foreground/40",
+                        "group/color relative grid size-14 cursor-pointer place-items-center overflow-hidden border bg-secondary dark:bg-card sm:size-16",
+                        isActive && "border-foreground",
                         pairs === 0 && "slash-soldout",
                         pairs === 0 && !isActive && "opacity-55",
                       )}
                     >
-                      <Image
-                        src={productImage(v.product)}
-                        alt=""
-                        fill
-                        sizes="72px"
-                        className={
-                          isLifestylePhoto(v.product)
-                            ? "object-cover object-center"
-                            : "object-contain p-1.5"
-                        }
+                      {photo ? (
+                        <Image src={photo} alt="" fill sizes="64px" className="object-cover" />
+                      ) : v.color ? (
+                        <span
+                          aria-hidden="true"
+                          className="size-6 rounded-full border border-black/15"
+                          style={{ background: colorSwatch(v.color) }}
+                        />
+                      ) : (
+                        <span className="line-clamp-2 px-1 text-center text-xs">{label}</span>
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute inset-x-0 bottom-0 h-1 bg-foreground transition-opacity",
+                          isActive
+                            ? "opacity-100"
+                            : "opacity-0 group-hover/color:opacity-40",
+                        )}
                       />
                     </button>
                   );
@@ -724,7 +711,7 @@ export function ProductDetailClient({
 
             {/* Quantity selector for the selected EU size */}
             {selectedSize !== null ? (
-              <div className="rounded-lg border border-border bg-card p-3.5 space-y-2 shadow-2xs">
+              <div className="border border-border bg-card p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 space-y-0.5">
                     <div className="text-xs font-bold text-foreground">
@@ -741,7 +728,7 @@ export function ProductDetailClient({
                     )}
                   </div>
 
-                  <div className="inline-flex h-9 items-center rounded-lg border border-border bg-secondary shrink-0">
+                  <div className="inline-flex h-9 items-center border border-border bg-secondary shrink-0">
                     <button
                       type="button"
                       onClick={() => setSelectedQty((q) => Math.max(1, q - 1))}
@@ -803,10 +790,10 @@ export function ProductDetailClient({
               disabled={!canAddMore}
               aria-disabled={!canAddMore}
               className={cn(
-                "w-full h-13 rounded-lg font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all shadow-lg px-5",
+                "w-full h-13 font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all px-5",
                 canAddMore
-                  ? "bg-primary text-primary-foreground hover:opacity-90 active:scale-[0.98] hover:shadow-xl cursor-pointer"
-                  : "bg-secondary text-muted-foreground shadow-none cursor-not-allowed",
+                  ? "bg-primary text-primary-foreground hover:opacity-90 active:scale-[0.98] cursor-pointer"
+                  : "bg-secondary text-muted-foreground cursor-not-allowed",
               )}
             >
               <ShoppingBag className="w-5 h-5 shrink-0" />
@@ -815,9 +802,9 @@ export function ProductDetailClient({
           </div>
 
           {/* Store Guarantees Card */}
-          <div className="grid grid-cols-2 gap-3 pt-3 border-t border-border text-xs">
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-secondary/40 border border-border">
-              <ShieldCheck className="w-4 h-4 text-[#E01B24] shrink-0" />
+          <div className="grid grid-cols-2 gap-6 pt-5 border-t border-border text-xs">
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck className="w-5 h-5 text-foreground shrink-0" />
               <div>
                 <p className="font-bold text-foreground">
                   {locale === "ku"
@@ -836,8 +823,8 @@ export function ProductDetailClient({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-secondary/40 border border-border">
-              <Truck className="w-4 h-4 text-[#E01B24] shrink-0" />
+            <div className="flex items-start gap-2.5">
+              <Truck className="w-5 h-5 text-foreground shrink-0" />
               <div>
                 <p className="font-bold text-foreground">
                   {locale === "ku"
@@ -861,9 +848,9 @@ export function ProductDetailClient({
 
       {/* Similar Items Section */}
       {similarItems.length > 0 && (
-        <div className="mt-14 border-t border-border pt-8 space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-foreground">
+        <div className="mt-16 sm:mt-24 space-y-5">
+          <div className="flex items-end justify-between gap-4">
+            <h2 className="font-heading text-3xl sm:text-5xl font-black leading-[0.95] font-stretch-condensed [word-spacing:0.15em] text-foreground">
               {locale === "ku"
                 ? "کاڵای هاوشێوە"
                 : locale === "ar"
@@ -872,50 +859,16 @@ export function ProductDetailClient({
             </h2>
             <Link
               href={href("/shop")}
-              className="text-xs text-muted-foreground hover:text-foreground font-semibold"
+              className="shrink-0 text-xs font-bold text-foreground inline-flex items-center gap-1 hover:underline"
             >
               {t("home.viewAll")}
+              <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
             </Link>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
             {similarItems.map((item) => (
-              <Link
-                key={item.slug}
-                href={href(`/product/${item.slug}`)}
-                className="group flex flex-col space-y-2 p-2.5 rounded-lg border border-border/80 bg-white dark:bg-card hover:border-foreground/30 transition-all shadow-2xs"
-              >
-                <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-white dark:bg-secondary/20">
-                  <Image
-                    src={productImage(item)}
-                    alt={item.name}
-                    fill
-                    sizes="(max-width: 640px) 50vw, 25vw"
-                    placeholder={getBlur(item.slug) ? "blur" : "empty"}
-                    blurDataURL={getBlur(item.slug)}
-                    className={cn(
-                      isLifestylePhoto(item)
-                        ? "object-cover object-center"
-                        : "object-contain p-2.5 sm:p-3",
-                      "transition-transform duration-300 group-hover:scale-105",
-                    )}
-                  />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-foreground line-clamp-1 group-hover:underline">
-                    {item.name}
-                  </div>
-                  <div className="text-xs font-extrabold text-foreground mt-1 tabular-nums">
-                    {item.price > 0
-                      ? formatPrice(item.price, currency)
-                      : locale === "ku"
-                        ? "داوای نرخ"
-                        : locale === "ar"
-                          ? "طلب السعر"
-                          : "Ask price"}
-                  </div>
-                </div>
-              </Link>
+              <ProductCard key={item.slug} product={item} />
             ))}
           </div>
         </div>
@@ -933,7 +886,7 @@ export function ProductDetailClient({
           <div
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="relative aspect-square max-h-[68vh] w-full overflow-hidden bg-white dark:bg-secondary/25"
+            className="relative aspect-square max-h-[68vh] w-full overflow-hidden bg-secondary dark:bg-card"
           >
             <Image
               src={activeItem.src}
@@ -943,6 +896,7 @@ export function ProductDetailClient({
               className={stageImageClass(activeItem, false)}
             />
             <button
+              hidden={gallery.length < 2}
               type="button"
               onClick={() => showImage(safeIdx - 1)}
               aria-label={t("product.prevPhoto")}
@@ -951,6 +905,7 @@ export function ProductDetailClient({
               <ChevronLeft className="w-5 h-5 rtl:rotate-180" />
             </button>
             <button
+              hidden={gallery.length < 2}
               type="button"
               onClick={() => showImage(safeIdx + 1)}
               aria-label={t("product.nextPhoto")}

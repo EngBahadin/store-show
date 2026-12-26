@@ -31,11 +31,11 @@ import {
   ConfirmDialog,
   FormDialog,
   LabelAddButton,
-  NumberInput,
   PageHeader,
   StatusBadge,
   TextArea,
 } from "@/components/admin/ui";
+import { MoneyControl, MoneyInput } from "@/components/admin/money-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -163,6 +163,23 @@ function reducedItems(before: OrderItem[], after: OrderItem[]): ReturnRow[] {
     .filter((r) => r.qty > 0);
 }
 
+/** Pairs the edited items hold more of than the saved order (or all of them, for a new order). */
+function addedItems(before: OrderItem[], after: OrderItem[]): ReturnRow[] {
+  const had = new Map<string, number>();
+  for (const i of before) had.set(variantKey(i), (had.get(variantKey(i)) ?? 0) + i.qty);
+  const rows = new Map<string, ReturnRow>();
+  for (const i of after) {
+    const key = variantKey(i);
+    const row = rows.get(key);
+    if (row) row.qty += i.qty;
+    else
+      rows.set(key, { key, slug: i.slug, name: i.name, size: i.size, color: i.color, qty: i.qty, price: i.price, reason: "size" });
+  }
+  return [...rows.values()]
+    .map((r) => ({ ...r, qty: r.qty - (had.get(r.key) ?? 0) }))
+    .filter((r) => r.qty > 0);
+}
+
 const blankLine = (): Line => ({
   key: newId("ln"),
   slug: "",
@@ -180,7 +197,7 @@ function Thumb({ src }: { src: string }) {
         alt=""
         fill
         sizes="28px"
-        className="object-contain p-0.5"
+        className="object-cover"
       />
     </span>
   );
@@ -437,6 +454,17 @@ export function OrderForm({ order }: { order?: Order | null }) {
       toast.error(a.colors.needColor);
       return;
     }
+    // Pairs this save takes off the shelf: all of a new order, or only what an edit adds.
+    // A cancelled order holds no stock, so editing it takes none.
+    if (order?.status !== "cancelled") {
+      for (const row of addedItems(order?.items ?? [], items)) {
+        const product = productBySlug.get(row.slug);
+        if (product && product.sizes.includes(row.size) && row.qty > qtyOf(product, row.size, row.color?.id)) {
+          toast.error(`${a.sale.outOfStockError}: ${row.name} (EU ${row.size})`);
+          return;
+        }
+      }
+    }
     // Fewer pairs than before: ask why each one comes back before payment.
     const rows = order ? reducedItems(order.items, items) : [];
     if (rows.length > 0) {
@@ -450,6 +478,8 @@ export function OrderForm({ order }: { order?: Order | null }) {
   /** Logs the pairs taken off an edited order as completed returns and puts them back in stock. */
   const saveReturns = (target: Order, returnRows: ReturnRow[]) => {
     if (returnRows.length === 0) return;
+    // A cancelled order's pairs are already back on the shelf.
+    const restock = target.status !== "cancelled";
     for (const row of returnRows) {
       for (let n = 0; n < row.qty; n++) {
         const id = newId("ret");
@@ -463,6 +493,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
           color: row.color,
           reason: row.reason,
           status: "completed",
+          offOrder: true,
           refund: row.price,
           note: "",
         });
@@ -474,6 +505,7 @@ export function OrderForm({ order }: { order?: Order | null }) {
         });
       }
     }
+    if (!restock) return;
     applyStock(
       returnRows.flatMap((row) => {
         const product = productBySlug.get(row.slug);
@@ -519,6 +551,25 @@ export function OrderForm({ order }: { order?: Order | null }) {
     if (order) {
       orders.update(order.id, data);
       saveReturns(order, returnRows);
+      if (order.status !== "cancelled") {
+        applyStock(
+          addedItems(order.items, items).flatMap((row) => {
+            const product = productBySlug.get(row.slug);
+            return product && product.sizes.includes(row.size)
+              ? [
+                  {
+                    product,
+                    size: row.size,
+                    color: row.color?.id,
+                    delta: -row.qty,
+                    reason: "sale" as const,
+                    note: `#${order.number}`,
+                  },
+                ]
+              : [];
+          }),
+        );
+      }
       logActivity({
         module: "orders",
         action: "update",
@@ -627,12 +678,12 @@ export function OrderForm({ order }: { order?: Order | null }) {
         )}
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <NumberInput
+        <MoneyInput
           label={a.orders.deliveryFee}
           value={deliveryFee}
           onChange={setDeliveryFee}
         />
-        <NumberInput
+        <MoneyInput
           label={a.orders.discount}
           value={discount}
           onChange={setDiscount}
@@ -853,7 +904,12 @@ export function OrderForm({ order }: { order?: Order | null }) {
                             : productOptions;
                         const available =
                           product && line.size != null
-                            ? qtyOf(product, line.size, line.color?.id)
+                            ? qtyOf(product, line.size, line.color?.id) +
+                              (order && order.status !== "cancelled"
+                                ? order.items
+                                    .filter((i) => variantKey(i) === variantKey({ slug: line.slug, size: line.size!, color: line.color }))
+                                    .reduce((sum, i) => sum + i.qty, 0)
+                                : 0)
                             : null;
                         // Every pair needs one of the product's own colors, each with its own pairs.
                         const colors = product ? colorsOf(product) : [];
@@ -1011,19 +1067,21 @@ export function OrderForm({ order }: { order?: Order | null }) {
                               />
                             </TableCell>
                             <TableCell className="px-2 py-2">
-                              <CellNumber
-                                label={a.orders.unitPrice}
-                                value={line.price}
-                                disabled={!line.slug}
-                                onChange={(p) =>
-                                  patchLine(line.key, {
-                                    price: p,
-                                    discountId: undefined,
-                                    discountName: undefined,
-                                    listPrice: undefined,
-                                  })
-                                }
-                              />
+                              <InputGroup className="h-9">
+                                <MoneyControl
+                                  aria-label={a.orders.unitPrice}
+                                  value={line.price}
+                                  disabled={!line.slug}
+                                  onChange={(p) =>
+                                    patchLine(line.key, {
+                                      price: p,
+                                      discountId: undefined,
+                                      discountName: undefined,
+                                      listPrice: undefined,
+                                    })
+                                  }
+                                />
+                              </InputGroup>
                             </TableCell>
                             <TableCell className="px-2 pt-4 text-end font-extrabold tabular-nums whitespace-nowrap">
                               {line.slug ? price(line.price * line.qty) : "—"}

@@ -73,13 +73,17 @@ export function saleLineFor(product: Product, size: number, qty: number, color?:
 export const isLineFor = (line: CartLine, slug: string, size: number, colorId?: string) =>
   line.slug === slug && line.size === size && line.color?.id === colorId;
 
-/** Adds one pair of `product` in `size` (and `color`), or bumps the existing line. Caps at `max`. */
-function add(product: Product, size: number, max: number, color?: ProductColor) {
+/**
+ * Adds `qty` pairs (one by default) of `product` in `size` (and `color`), or
+ * bumps the existing line. The line never holds more than `max` pairs.
+ */
+function add(product: Product, size: number, max: number, color?: ProductColor, qty = 1) {
   setLines((prev) => {
     const existing = prev.find((l) => isLineFor(l, product.slug, size, color?.id));
     if (existing) {
       if (existing.qty >= max) return prev;
-      return prev.map((l) => (l.key === existing.key ? { ...l, qty: l.qty + 1 } : l));
+      const next = Math.min(max, existing.qty + Math.max(1, qty));
+      return prev.map((l) => (l.key === existing.key ? { ...l, qty: next } : l));
     }
     if (max <= 0) return prev;
     return [
@@ -92,7 +96,7 @@ function add(product: Product, size: number, max: number, color?: ProductColor) 
         image: product.image,
         size,
         ...(color ? { color } : {}),
-        qty: 1,
+        qty: Math.min(max, Math.max(1, qty)),
         ...withPrice(registerPrice(product, size)),
       },
     ];

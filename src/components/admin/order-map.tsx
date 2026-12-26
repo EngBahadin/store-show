@@ -174,13 +174,12 @@ function buildOrderPinHtml(
 ) {
   const color = STATUS_HEX[status];
   const bg = "#0A0A0A";
-  const ring = selected
-    ? "0 0 0 3px rgba(10,10,10,0.22), 0 6px 18px rgba(0,0,0,0.35)"
-    : "0 3px 10px rgba(0,0,0,0.28)";
+  // Flat like the rest of the admin: only the selected pin gets a ring, no drop shadow.
+  const ring = selected ? "0 0 0 3px rgba(10,10,10,0.22)" : "none";
   const scale = selected ? " scale(1.12)" : "";
   return `
     <div style="position:absolute;left:0;top:0;transform:translate(-50%,-100%)${scale};transform-origin:50% 100%;display:flex;flex-direction:column;align-items:center;transition:transform 140ms ease;pointer-events:auto;">
-      <div style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:8px;background:${bg};color:#ffffff;font-size:11px;font-weight:800;line-height:1;white-space:nowrap;border:2px solid #ffffff;box-shadow:${ring};">
+      <div style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:6px;background:${bg};color:#ffffff;font-size:11px;font-weight:800;line-height:1;white-space:nowrap;border:2px solid #ffffff;box-shadow:${ring};">
         <span style="width:7px;height:7px;border-radius:9999px;background:${color};flex-shrink:0;"></span>
         <span class="raven-pin-mono" dir="ltr">#${orderNumber}</span>
       </div>
@@ -191,7 +190,7 @@ function buildOrderPinHtml(
 
 function buildDraggablePinHtml() {
   return `
-    <div style="position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;cursor:grab;filter:drop-shadow(0 4px 10px rgba(0,0,0,0.35));">
+    <div style="position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;cursor:grab;filter:drop-shadow(0 4px 10px rgba(0,0,0,0.35));" data-pin-shadow>
       <svg width="32" height="42" viewBox="0 0 32 42" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <path d="M16 1.5C7.99187 1.5 1.5 7.99187 1.5 16C1.5 26.6 14.3 39.2 15.18 40.04C15.64 40.48 16.36 40.48 16.82 40.04C17.7 39.2 30.5 26.6 30.5 16C30.5 7.99187 24.0081 1.5 16 1.5Z" fill="#0A0A0A" stroke="#FFFFFF" stroke-width="2.5"/>
         <circle cx="16" cy="16" r="5" fill="#FFFFFF"/>

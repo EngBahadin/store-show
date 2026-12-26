@@ -48,7 +48,7 @@ export interface VideoShot {
 
 /**
  * Eight cinematic keyframes mapped across every homepage section:
- * Hero → Featured → Categories → New Arrivals → Sale → Why RAVEN → Brands → Visit.
+ * Hero → Featured → Categories → New Arrivals → Sale → Why Lodestar → Brands → Visit.
  */
 export const VIDEO_SHOTS: readonly VideoShot[] = [
   // 0. Hero — signature 3/4 showcase parked on the reading-opposite side
@@ -131,7 +131,7 @@ export const VIDEO_SHOTS: readonly VideoShot[] = [
     rimIntensity: 5.0,
     floorStrength: 0.42,
   },
-  // 5. Why RAVEN — close macro-craft sweep through the centre
+  // 5. Why Lodestar — close macro-craft sweep through the centre
   {
     at: 0.76,
     screenX: -0.1,

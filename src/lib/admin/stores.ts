@@ -489,6 +489,11 @@ function actingStaff() {
   return useStaff.getItems().find((s) => s.id === staffId) ?? useStaff.getItems()[0];
 }
 
+/** Name of the staff member using the panel, to sign changes made outside React. */
+export function actingStaffName(): string | undefined {
+  return actingStaff()?.name;
+}
+
 export function logActivity(
   entry: Omit<ActivityEntry, "id" | "createdAt" | "staffId" | "staffName">,
 ) {
@@ -526,7 +531,7 @@ export function useSession() {
     [role],
   );
 
-  return { me, role, can, staff };
+  return { me, role, can, staff, roles };
 }
 
 /** Forgets every stock count and movement, falling back to the defaults. */

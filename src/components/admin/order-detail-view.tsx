@@ -229,7 +229,7 @@ export function OrderDetailView({ order }: { order: Order }) {
                               alt=""
                               fill
                               sizes="44px"
-                              className="object-contain p-1"
+                              className="object-cover"
                             />
                           </div>
                           <div className="min-w-0">

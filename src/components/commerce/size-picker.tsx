@@ -50,7 +50,7 @@ export function SizePicker({
                 title={t("product.soldOutSize")}
                 aria-label={`EU ${formatted} — ${t("product.soldOutSize")}`}
                 className={cn(
-                  "slash-soldout flex-none rounded-lg border border-border flex items-center justify-center font-medium text-muted-foreground/40 cursor-not-allowed select-none bg-secondary/30 tabular-nums",
+                  "slash-soldout flex-none border border-border flex items-center justify-center font-medium text-muted-foreground/40 cursor-not-allowed select-none bg-secondary/30 tabular-nums",
                   sizeClassName,
                 )}
               >
@@ -67,7 +67,7 @@ export function SizePicker({
               aria-pressed={isSelected}
               aria-label={`EU ${formatted}`}
               className={cn(
-                "relative flex-none rounded-lg border transition-all select-none flex items-center justify-center font-semibold cursor-pointer tabular-nums",
+                "relative flex-none border transition-all select-none flex items-center justify-center font-semibold cursor-pointer tabular-nums",
                 isSelected
                   ? "bg-primary text-primary-foreground border-primary font-bold shadow-sm scale-[1.03]"
                   : "border-border text-foreground hover:border-foreground/50 hover:bg-secondary",
@@ -101,7 +101,7 @@ export function SizePicker({
               disabled
               title={`EU ${formatted} · ${t("product.soldOutSize")}`}
               aria-label={`EU ${formatted} — ${t("product.soldOutSize")}`}
-              className="relative flex h-10 flex-col items-center justify-center rounded-lg border border-border/70 bg-secondary/35 px-1 text-muted-foreground/45 cursor-not-allowed select-none"
+              className="relative flex h-10 flex-col items-center justify-center border border-border/70 bg-secondary/35 px-1 text-muted-foreground/45 cursor-not-allowed select-none"
             >
               <span className="inline-flex items-baseline gap-0.5 leading-none" dir="ltr">
                 <span className="text-[9px] font-semibold uppercase tracking-wide opacity-70">
@@ -127,11 +127,11 @@ export function SizePicker({
             title={`EU ${formatted}${cartSummary}`}
             aria-label={`EU ${formatted}${cartSummary}`}
             className={cn(
-              "relative flex h-10 flex-col items-center justify-center rounded-lg border px-1 transition-all select-none cursor-pointer",
+              "relative flex h-10 flex-col items-center justify-center border px-1 transition-all select-none cursor-pointer",
               isSelected
-                ? "bg-muted text-foreground border-foreground/25"
+                ? "bg-foreground text-background border-foreground"
                 : isLow
-                  ? "bg-card border-destructive/35 text-foreground hover:border-destructive hover:bg-destructive/5"
+                  ? "bg-card border-dashed border-foreground/50 text-foreground hover:border-solid hover:border-foreground"
                   : "bg-card border-border text-foreground hover:border-foreground/50 hover:bg-secondary/70",
             )}
           >
@@ -139,7 +139,7 @@ export function SizePicker({
               <span
                 className={cn(
                   "text-[9px] font-semibold uppercase tracking-wide",
-                  "text-muted-foreground",
+                  isSelected ? "text-background/70" : "text-muted-foreground",
                 )}
               >
                 EU
@@ -156,7 +156,7 @@ export function SizePicker({
                 className={cn(
                   "absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs border border-background",
                   isSelected
-                    ? "bg-destructive text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "bg-primary text-primary-foreground",
                 )}
               >

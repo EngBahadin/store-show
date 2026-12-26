@@ -10,7 +10,7 @@ interface ProductGridProps {
 export function ProductGrid({ products, className = "" }: ProductGridProps) {
   return (
     <div
-      className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 lg:gap-5 ${className}`}
+      className={`grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-10 ${className}`}
     >
       {products.map((product, index) => (
         <ProductCard

@@ -13,7 +13,9 @@
     "close": "Close",
     "search": "Search",
     "searchPlaceholder": "Search Hoka, Jordan, Nike…",
-    "skipToContent": "Skip to content"
+    "skipToContent": "Skip to content",
+    "back": "Back",
+    "mobile": "Mobile navigation"
   },
   "announce": {
     "a": "Free delivery on orders over 150,000 IQD",
@@ -40,7 +42,7 @@
     "categoriesTitle": "Shop by category",
     "brandsTitle": "The brands we carry",
     "brandsLead": "Every pair sourced through authorised channels and checked before it hits the shelf.",
-    "whyTitle": "Why buy from RAVEN",
+    "whyTitle": "Why buy from Lodestar",
     "why1Title": "Genuine or your money back",
     "why1Body": "Every pair is inspected in store. If it isn't authentic, you get a full refund.",
     "why2Title": "Try before you pay",
@@ -52,7 +54,35 @@
     "visitTitle": "Come and see them in person",
     "visitLead": "The full wall is in the store. Message us and we'll hold your size for 24 hours.",
     "visitCta": "Contact us",
-    "visitDirections": "Get directions"
+    "visitDirections": "Get directions",
+    "trustAuthentic": "100% authentic",
+    "trustTry": "Try before you pay",
+    "trustDelivery": "Same-day delivery",
+    "trustSizes": "Sizes 36–48",
+    "bestTitle": "Best sellers",
+    "bestLead": "The pairs people keep coming back for.",
+    "genderTitle": "Shop for",
+    "findTitle": "Find your pair",
+    "findSize": "By size (EU)",
+    "findPrice": "By price",
+    "shopFloorTitle": "On our shelves",
+    "shopFloorLead": "Real pairs, photographed in the store.",
+    "shopFloorCta": "Follow @{handle}",
+    "faqTitle": "Questions",
+    "faq1Q": "Are your sneakers original?",
+    "faq1A": "Yes. Every pair comes through authorised channels and is checked in store. If a pair isn't authentic, you get a full refund.",
+    "faq2Q": "How fast is delivery?",
+    "faq2A": "Order before 18:00 and we deliver in Sulaymaniyah the same evening. Delivery is free on orders over {free}, otherwise {fee}.",
+    "faq3Q": "Can I try them on first?",
+    "faq3A": "Yes. Come to either store, try your size and pay only for what you take. We're open every day, 10:00–23:00.",
+    "faq4Q": "Can you hold a pair for me?",
+    "faq4A": "Message us and we'll hold your size for 24 hours.",
+    "faq5Q": "What sizes do you carry?",
+    "faq5A": "EU 36 to 48. We'll tell you honestly if a model runs small.",
+    "alertsTitle": "New drops, first",
+    "alertsLead": "Follow us on Instagram or message us on WhatsApp to hear when your size lands.",
+    "alertsInstagram": "Follow on Instagram",
+    "alertsWhatsapp": "Message on WhatsApp"
   },
   "shop": {
     "title": "All sneakers",
@@ -77,9 +107,15 @@
     "emptyLead": "Try widening the price range or clearing a filter.",
     "onlySale": "On sale only",
     "onlyStock": "In stock only",
-    "active": "Active filters"
+    "active": "Active filters",
+    "priceUnder100k": "Under {low}",
+    "price100kTo150k": "{low} – {high}",
+    "priceOver150k": "Over {high}",
+    "removeFilter": "Remove filter"
   },
   "product": {
+    "otherColorways": "Other colourways",
+    "colorwayPreview": "Colourway preview · {code}",
     "selectSize": "Select a size",
     "selectSizeFirst": "Pick a size first",
     "size": "Size",
@@ -139,7 +175,10 @@
     "maxStockToast": "No more pairs of EU {size} available",
     "color": "Color",
     "colorCount": "{count} colors",
-    "colorSoldOut": "Sold out in this color"
+    "colorSoldOut": "Sold out in this color",
+    "askPrice": "Ask price",
+    "footLength": "Foot length (cm)",
+    "onlySize": "Only {size}"
   },
   "cart": {
     "title": "Your cart",
@@ -166,7 +205,9 @@
     "decrease": "Decrease quantity",
     "orderNote": "Order from the website",
     "note": "Note for the store",
-    "notePlaceholder": "Anything we should know? (optional)"
+    "notePlaceholder": "Anything we should know? (optional)",
+    "signInLead": "Sign in with your Gmail account to see your cart.",
+    "close": "Close cart"
   },
   "wishlist": {
     "title": "Wishlist",
@@ -180,10 +221,10 @@
     "clear": "Clear wishlist"
   },
   "about": {
-    "title": "About RAVEN",
+    "title": "About Lodestar",
     "lead": "A sneaker shop in Sulaymaniyah, run by people who actually wear the shoes.",
     "storyTitle": "How it started",
-    "storyBody": "RAVEN started in 2019 as a single wall of sneakers and a promise: nothing fake, ever. We grew because people kept sending their friends. That's still the whole business model.",
+    "storyBody": "Lodestar started in 2019 as a single wall of sneakers and a promise: nothing fake, ever. We grew because people kept sending their friends. That's still the whole business model.",
     "storyBody2": "Today we carry Hoka, Nike, Jordan, adidas and Skechers across sizes 36 to 48, for running, walking, ball and everyday wear. If we don't have your size on the wall, we'll tell you straight instead of selling you the wrong fit.",
     "valuesTitle": "What we hold to",
     "v1Title": "Authentic only",
@@ -235,7 +276,11 @@
     "newsletterPlaceholder": "0750 000 0000",
     "newsletterCta": "Notify me",
     "newsletterOk": "Saved — we'll message you.",
-    "newsletterErr": "Enter a valid phone number"
+    "newsletterErr": "Enter a valid phone number",
+    "categories": "Categories",
+    "contactVisit": "Contact & visit",
+    "city": "Sulaymaniyah",
+    "seller": "Seller portal"
   },
   "common": {
     "currency": "IQD",
@@ -250,7 +295,8 @@
     "women": "Women",
     "unisex": "Unisex",
     "loading": "Loading",
-    "or": "or"
+    "or": "or",
+    "kids": "Kids"
   },
   "category": {
     "running": "Running",
@@ -272,12 +318,103 @@
   },
   "lang": {
     "label": "Language",
-    "change": "Change language"
+    "change": "Change language",
+    "en": "English",
+    "ku": "کوردی",
+    "ar": "عربي"
   },
   "notFound": {
     "title": "This page walked off",
     "lead": "The link is broken or the pair has sold out and been taken down.",
     "cta": "Back to the shop",
     "home": "Go home"
+  },
+  "storeEmpty": {
+    "noResults": "No results found",
+    "noProducts": "No products available",
+    "noProductsLead": "New drops arriving soon.",
+    "searchLead": "No sneakers found for “{query}”. Try another search."
+  },
+  "account": {
+    "signIn": "Sign in",
+    "title": "My account",
+    "signInLead": "Sign in to see your favorites and orders.",
+    "favorites": "Favorites",
+    "orders": "Order history",
+    "signedOut": "Signed out",
+    "signOut": "Sign out",
+    "favoritesLead": "No favorites yet. Tap the heart on any pair to save it.",
+    "ordersLead": "You haven't placed any orders yet.",
+    "viewDetails": "View details",
+    "pairCount": "{count} pair",
+    "pairCountPlural": "{count} pairs",
+    "ordersEmpty": "No orders yet",
+    "profile": "My profile",
+    "loginLead": "Sign in with your Gmail account to add pairs to your cart.",
+    "welcome": "Welcome!",
+    "googleUnavailable": "Google sign-in is currently unavailable.",
+    "googleLoadError": "Could not reach Google. Check your connection and reload."
+  },
+  "checkout": {
+    "title": "Checkout",
+    "summary": "Order summary",
+    "signInLead": "Sign in to complete your order.",
+    "invalidDelivery": "Please fill in your name, phone number and address.",
+    "placed": "Order #{number} placed",
+    "soldOut": "{pair} is sold out",
+    "fewLeft": "{pair}: only {count} left",
+    "error": "Something went wrong",
+    "fullName": "Full name",
+    "phone": "Phone number",
+    "invalidPhone": "Enter a valid mobile number, e.g. 07501234567",
+    "missingAddress": "Please write your address.",
+    "note": "Note (optional)",
+    "paymentLead": "Cash on delivery. We'll call you to confirm the order.",
+    "place": "Place order",
+    "backToCart": "Back to cart",
+    "payment": "Payment"
+  },
+  "order": {
+    "title": "My order",
+    "signInLead": "Sign in to see your order details.",
+    "notFound": "Order not found",
+    "notFoundLead": "This order isn't in your account.",
+    "number": "Order",
+    "placedOn": "Placed on",
+    "items": "Items",
+    "saleSavings": "Sale savings",
+    "discount": "Discount",
+    "cash": "Cash on delivery",
+    "viewMap": "View on map",
+    "note": "Note",
+    "returns": "Returns & exchanges",
+    "refund": "Refund",
+    "exchangedFor": "Exchanged for",
+    "toPay": "To pay",
+    "cancelledLead": "This order was cancelled. Contact us if you have any questions.",
+    "cancelled": "Order #{number} cancelled",
+    "cancelError": "This order can't be cancelled any more: it has already been confirmed.",
+    "cancel": "Cancel",
+    "cancelTitle": "Cancel order #{number}?",
+    "cancelLead": "This can't be undone. If you still want these pairs later, you'll need to place a new order.",
+    "keep": "Keep order",
+    "confirmCancel": "Yes, cancel"
+  },
+  "orderStatus": {
+    "pending": "Pending",
+    "confirmed": "Confirmed",
+    "shipped": "Shipped",
+    "delivered": "Delivered",
+    "cancelled": "Cancelled"
+  },
+  "returnKind": {
+    "return": "Return",
+    "exchange": "Exchange"
+  },
+  "returnStatus": {
+    "requested": "Requested",
+    "approved": "Approved",
+    "completed": "Completed",
+    "rejected": "Rejected"
   }
 }

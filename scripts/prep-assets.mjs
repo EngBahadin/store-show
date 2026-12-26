@@ -1,6 +1,7 @@
 /**
  * Asset pipeline. Run with `npm run prep:assets` after dropping new photos
- * into public/products (any jpg/png/webp/avif).
+ * into public/products (jpg/png/avif). Archived source photos are processed
+ * in public/products/legacy so their URLs and original files stay in place.
  *
  *  - products : re-encoded to .webp, long edge capped at 1600px.
  *               A source narrower than MIN_LONG_EDGE is upscaled with a
@@ -20,6 +21,7 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PRODUCTS = path.join(ROOT, "public/products");
+const LEGACY_PRODUCTS = path.join(PRODUCTS, "legacy");
 const BRAND = path.join(ROOT, "public/brand");
 const SOURCE = /\.(jpe?g|png|avif)$/i;
 
@@ -104,10 +106,13 @@ async function main() {
 
   // --- product photos ----------------------------------------------------
   const blur = {};
-  for (const file of await readdir(PRODUCTS)) {
-    if (!SOURCE.test(file)) continue;
-    const slug = file.replace(SOURCE, "");
-    const src = path.join(PRODUCTS, file);
+  const sources = (await Promise.all([LEGACY_PRODUCTS, PRODUCTS].map(async (directory) =>
+    (await readdir(directory, { withFileTypes: true }))
+      .filter((file) => file.isFile() && SOURCE.test(file.name))
+      .map((file) => path.join(directory, file.name)),
+  ))).flat();
+  for (const src of sources) {
+    const slug = path.basename(src).replace(SOURCE, "");
 
     const meta = await sharp(src).metadata();
     const longEdge = Math.max(meta.width ?? 0, meta.height ?? 0);
@@ -127,7 +132,7 @@ async function main() {
 
     await pipeline
       .webp({ quality: isLowRes ? 85 : 82 })
-      .toFile(path.join(PRODUCTS, `${slug}.webp`));
+      .toFile(path.join(path.dirname(src), `${slug}.webp`));
 
     const lqip = await sharp(src).resize(16).webp({ quality: 30 }).toBuffer();
     blur[slug] = `data:image/webp;base64,${lqip.toString("base64")}`;

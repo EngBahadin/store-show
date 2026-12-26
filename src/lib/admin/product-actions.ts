@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 
-import type { BrandId, CategoryId, Gender, Product, ProductColor } from "@/data/products";
+import { productCondition, type BrandId, type CategoryId, type ColorPickerMode, type Gender, type Product, type ProductColor } from "@/data/products";
 import { colorName, colorsOf } from "@/lib/colors";
 import type { Locale } from "@/lib/i18n/config";
 import { useSeller } from "@/lib/store/seller-store";
@@ -75,7 +75,7 @@ export type ProductInput = {
   category: CategoryId;
   gender: Gender;
   /** Colorway and description in the panel's current language. */
-  colorway: string;
+  colorway?: string;
   description: string;
   videoUrl?: string;
   featured: boolean;
@@ -84,6 +84,8 @@ export type ProductInput = {
   images?: string[];
   /** Colors the product is stocked in; empty or missing counts pairs per size only. */
   colors?: ProductColor[];
+  colorPicker?: ColorPickerMode;
+  condition?: Product["condition"];
 };
 
 /**
@@ -97,6 +99,7 @@ function productChanges(
   sizes: number[],
   extras: string[],
   colors: ProductColor[] | undefined,
+  colorway: Product["colorway"],
   locale: Locale,
 ): ActivityChange[] {
   const out: ActivityChange[] = [];
@@ -110,10 +113,11 @@ function productChanges(
   add("brand", original.brand, input.brand);
   add("category", original.category, input.category);
   add("gender", original.gender, input.gender);
-  add("colorway", original.colorway[locale] ?? "", input.colorway.trim() || original.colorway[locale] || "");
+  add("colorway", original.colorway[locale] ?? "", colorway[locale] ?? "");
   add("description", original.description[locale] ?? "", input.description.trim() || original.description[locale] || "");
   add("videoUrl", original.videoUrl ?? "", input.videoUrl?.trim() ?? "");
   add("featured", String(Boolean(original.featured)), String(input.featured));
+  if (input.condition) add("condition", productCondition(original), input.condition);
   const nextMain = input.image === original.slug ? undefined : input.image;
   if ((original.image ?? "") !== (nextMain ?? "")) out.push({ field: "image", from: "", to: "" });
   add("images", String(original.images?.length ?? 0), String(extras.length));
@@ -145,9 +149,9 @@ export function nextProductCode(existing: Product[]) {
 const fallbackCopy = {
   colorway: { en: "Custom Colorway", ku: "ڕەنگی تایبەت", ar: "لون مخصص" },
   description: {
-    en: "Fresh addition to the RAVEN collection.",
-    ku: "بەرهەمێکی نوێ بۆ کۆلێکشنەکە.",
-    ar: "إضافة جديدة لمجموعة ريفن.",
+    en: "",
+    ku: "",
+    ar: "",
   },
 } as const;
 
@@ -211,13 +215,15 @@ export function useProductActions() {
       code: input.code.trim() || nextProductCode(products),
       price: input.price,
       compareAt: input.compareAt,
-      colorway: input.colorway.trim()
+      colorway: input.colorway?.trim()
         ? localized(input.colorway, fallbackCopy.colorway)
         : { ...(colors?.[0]?.name ?? fallbackCopy.colorway) },
       description: localized(input.description, fallbackCopy.description),
       sizes,
       soldOutSizes,
       colors,
+      colorPicker: input.colorPicker,
+      condition: input.condition,
       stock: sizes.length - soldOutSizes.length,
       rating: 5,
       reviews: 0,
@@ -283,6 +289,12 @@ export function useProductActions() {
     // A product whose color changed takes the new color's name as its colorway.
     const newColor = colors?.[0];
     const colorChanged = Boolean(newColor) && colorsOf(original)[0]?.id !== newColor?.id;
+    const typedColorway = input.colorway?.trim();
+    const colorway = colorChanged && newColor && !typedColorway
+      ? { ...newColor.name }
+      : typedColorway === undefined
+        ? original.colorway
+        : { ...original.colorway, [locale]: typedColorway || newColor?.name[locale] || "" };
     updateProduct(original.slug, {
       name: input.name.trim(),
       code: input.code.trim() || original.code,
@@ -291,13 +303,7 @@ export function useProductActions() {
       brand: input.brand,
       category: input.category,
       gender: input.gender,
-      colorway:
-        colorChanged && newColor && !input.colorway.trim()
-          ? { ...newColor.name }
-          : {
-              ...original.colorway,
-              [locale]: input.colorway.trim() || original.colorway[locale],
-            },
+      colorway,
       description: {
         ...original.description,
         [locale]: input.description.trim() || original.description[locale],
@@ -309,6 +315,8 @@ export function useProductActions() {
       sizes,
       soldOutSizes,
       colors,
+      colorPicker: input.colorPicker ?? original.colorPicker,
+      condition: input.condition ?? original.condition,
       stock: sizes.length - soldOutSizes.length,
       updatedAt: new Date().toISOString(),
     });
@@ -317,7 +325,7 @@ export function useProductActions() {
       action: "update",
       target: input.name.trim() || original.name,
       targetId: original.slug,
-      changes: productChanges(original, input, sizes, extras, colors, locale),
+      changes: productChanges(original, input, sizes, extras, colors, colorway, locale),
     });
   };
 

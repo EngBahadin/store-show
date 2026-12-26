@@ -213,7 +213,7 @@ export function DiscountDetailView({ discount }: { discount: Discount }) {
                           className="flex min-w-[180px] items-center gap-3 hover:underline"
                         >
                           <span className="relative size-10 shrink-0 overflow-hidden rounded-md border bg-white dark:bg-card">
-                            <Image src={productImage(row.product)} alt="" fill sizes="40px" className="object-contain p-0.5" />
+                            <Image src={productImage(row.product)} alt="" fill sizes="40px" className="object-cover" />
                           </span>
                           <span className="min-w-0">
                             <span className="block truncate text-xs font-semibold">{row.product.name}</span>

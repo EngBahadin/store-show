@@ -28,12 +28,12 @@ import {
   ConfirmDialog,
   Field,
   FormDialog,
-  NumberInput,
   QuantityStepper,
   PageHeader,
   StatusBadge,
   TextArea,
 } from "@/components/admin/ui";
+import { MoneyInput } from "@/components/admin/money-input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -89,17 +89,11 @@ export function useSaleHistoryHref() {
   return `${href("/admin/sale/")}?tab=history`;
 }
 
-/** Voids a completed sale and puts every pair it sold back on the shelf. */
-export function useVoidSale() {
-  const { a } = useAdminI18n();
-  const sales = useSales();
+/** Puts every pair a sale sold back on the shelf (voiding or deleting it). */
+export function useRestockSale() {
   const { products } = useSeller();
   const { applyStock } = useStock();
-
-  return (sale: Sale) => {
-    if (sale.status === "voided") return;
-    sales.update(sale.id, { status: "voided" });
-    logActivity({ module: "sale", action: "void", target: `#S-${sale.number}`, targetId: sale.id });
+  return (sale: Sale, note: string) =>
     applyStock(
       sale.items.flatMap((item) => {
         const product = products.find((p) => p.slug === item.slug);
@@ -111,12 +105,25 @@ export function useVoidSale() {
                 color: item.color?.id,
                 delta: item.qty,
                 reason: "return" as const,
-                note: `Void #S-${sale.number}`,
+                note,
               },
             ]
           : [];
       }),
     );
+}
+
+/** Voids a completed sale and puts every pair it sold back on the shelf. */
+export function useVoidSale() {
+  const { a } = useAdminI18n();
+  const sales = useSales();
+  const restock = useRestockSale();
+
+  return (sale: Sale) => {
+    if (sale.status === "voided") return;
+    sales.update(sale.id, { status: "voided" });
+    logActivity({ module: "sale", action: "void", target: `#S-${sale.number}`, targetId: sale.id });
+    restock(sale, `Void #S-${sale.number}`);
     toast.success(a.sale.voidedDone);
   };
 }
@@ -161,7 +168,6 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
   const { dirty } = useDirty({ customer, payment, bankProvider, items, discount, note, pending });
 
   const isCompleted = sale.status === "completed";
-  const currency = locale === "en" ? "IQD" : "د.ع";
   const productBySlug = useMemo(() => new Map(products.map((p) => [p.slug, p])), [products]);
   const before = useMemo(() => qtyByVariant(sale.items), [sale.items]);
 
@@ -374,7 +380,7 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
                               alt=""
                               fill
                               sizes="56px"
-                              className="object-contain p-1"
+                              className="object-cover"
                             />
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
@@ -604,7 +610,7 @@ export function SaleEditForm({ sale }: { sale: Sale }) {
                   </Popover>
                 </Field>
 
-                <NumberInput label={a.sale.discount} value={discount} onChange={setDiscount} suffix={currency} />
+                <MoneyInput label={a.sale.discount} value={discount} onChange={setDiscount} />
                 <TextArea label={a.common.notes} value={note} onChange={setNote} />
               </CardContent>
             </Card>

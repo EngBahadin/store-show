@@ -153,7 +153,17 @@ export default function CustomersPage() {
 
   const canEdit = can("customers", "edit");
   const canDelete = can("customers", "delete");
-  const pendingHasHistory = confirm?.some((id) => history.has(id));
+  // Orders only point at the customer, so a customer with orders is kept:
+  // deleting them would leave those orders with no name or phone.
+  const hasOrders = (id: string) => orders.some((o) => o.customerId === id);
+  const askDelete = (ids: string[]) => {
+    if (ids.every(hasOrders)) {
+      toast.error(a.customers.cannotDeleteWithOrders);
+      return;
+    }
+    setConfirm(ids);
+  };
+  const pendingHasHistory = confirm?.some(hasOrders);
   const viewHref = (c: Customer) =>
     `${href("/admin/customers/view/")}?id=${encodeURIComponent(c.id)}`;
 
@@ -235,7 +245,7 @@ export default function CustomersPage() {
       cell: (c) => (
         <RowActions
           onEdit={canEdit ? () => setEditing(c) : undefined}
-          onDelete={canDelete ? () => setConfirm([c.id]) : undefined}
+          onDelete={canDelete ? () => askDelete([c.id]) : undefined}
         >
           <IconAction
             label={a.common.view}
@@ -327,7 +337,7 @@ export default function CustomersPage() {
             <Button
               size="sm"
               variant="destructive"
-              onClick={() => setConfirm(selected)}
+              onClick={() => askDelete(selected)}
             >
               {a.common.deleteSelected}
             </Button>
@@ -350,7 +360,7 @@ export default function CustomersPage() {
           onDelete={
             editing !== "new" && canDelete
               ? () => {
-                  setConfirm([editing.id]);
+                  askDelete([editing.id]);
                   setEditing(null);
                 }
               : undefined
@@ -364,8 +374,9 @@ export default function CustomersPage() {
         body={pendingHasHistory ? a.customers.hasOrders : undefined}
         onConfirm={() => {
           if (!confirm) return;
+          const ids = confirm.filter((id) => !hasOrders(id));
           for (const c of customers.items.filter((x) =>
-            confirm.includes(x.id),
+            ids.includes(x.id),
           )) {
             logActivity({
               module: "customers",
@@ -374,8 +385,8 @@ export default function CustomersPage() {
               targetId: c.id,
             });
           }
-          customers.removeMany(confirm);
-          setSelected((prev) => prev.filter((id) => !confirm.includes(id)));
+          customers.removeMany(ids);
+          setSelected((prev) => prev.filter((id) => !ids.includes(id)));
           toast.success(a.common.deleted);
         }}
       />

@@ -12,7 +12,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAdminI18n } from "@/lib/admin/i18n";
-import { logActivity, useOrders } from "@/lib/admin/stores";
+import { getProduct } from "@/data/products";
+import { actingStaffName, applyStockChanges, logActivity, useOrders } from "@/lib/admin/stores";
+import { getCatalogue } from "@/lib/store/seller-store";
 import type { Order, OrderStatus } from "@/lib/admin/types";
 
 export const ORDER_STATUSES: OrderStatus[] = [
@@ -23,10 +25,36 @@ export const ORDER_STATUSES: OrderStatus[] = [
   "cancelled",
 ];
 
-/** Moves an order to a new status and records who did it. */
+/**
+ * Moves an order to a new status and records who did it. Cancelling puts the
+ * order's pairs back on the shelf, and un-cancelling takes them again, the
+ * same way a customer's own cancel on the website does.
+ */
 export function setOrderStatus(order: Order, status: OrderStatus) {
   if (order.status === status) return;
   useOrders.update(order.id, { status });
+  const cancelling = status === "cancelled";
+  if (cancelling !== (order.status === "cancelled")) {
+    const catalogue = getCatalogue();
+    applyStockChanges(
+      order.items.flatMap((item) => {
+        const product = catalogue.find((p) => p.slug === item.slug) ?? getProduct(item.slug);
+        if (!product || !product.sizes.includes(item.size)) return [];
+        return [
+          {
+            product,
+            size: item.size,
+            color: item.color?.id,
+            delta: cancelling ? item.qty : -item.qty,
+            reason: cancelling ? ("restock" as const) : ("sale" as const),
+            note: `#${order.number}`,
+          },
+        ];
+      }),
+      undefined,
+      actingStaffName(),
+    );
+  }
   logActivity({
     module: "orders",
     action: "status",

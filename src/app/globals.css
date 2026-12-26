@@ -22,6 +22,20 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Home page brand strip: slides one run of logos to the left, forever. */
+@theme {
+  --animate-marquee: marquee 45s linear infinite;
+
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -70,14 +84,14 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: var(--radius); /* capped: max radius is 8px */
-  --radius-2xl: var(--radius); /* capped: max radius is 8px */
-  --radius-3xl: var(--radius); /* capped: max radius is 8px */
-  --radius-4xl: var(--radius); /* capped: max radius is 8px */
+  --radius-xl: var(--radius); /* capped: never more than --radius (8px, 6px in the admin) */
+  --radius-2xl: var(--radius); /* capped: never more than --radius */
+  --radius-3xl: var(--radius); /* capped: never more than --radius */
+  --radius-4xl: var(--radius); /* capped: never more than --radius */
 }
 
 :root {
-  /* RAVEN is a black-and-white brand with one red accent, picked off the red
+  /* Lodestar is a black-and-white brand with one red accent, picked off the red
      neon in the storefront photos. Radius stays tight — streetwear, not SaaS. */
   --raven-ink: #050505;
   --raven-paper: #FAFAF9;
@@ -168,6 +182,7 @@
    Matched on :root / .dark via :has([data-admin-shell]) so portalled dialogs, sheets,
    popovers, selects, and toasts inherit the exact same tokens. */
 :root:has([data-admin-shell]) {
+  --radius: 0.375rem;
   --background: #FFFFFF;
   --card: #FFFFFF;
   --popover: #FFFFFF;
@@ -185,6 +200,17 @@
   --sidebar-accent: #1E1E1E;
   --raven-red: #FAFAFA;
   --chart-1: #FAFAFA;
+}
+
+/* The admin is flat: no drop shadows anywhere, portalled layers included.
+   Every shadow-* utility paints through --tw-shadow, so emptying it removes
+   them all while focus and selection rings (--tw-ring-shadow) still show. */
+:where(html:has([data-admin-shell])) * {
+  --tw-shadow: 0 0 #0000 !important;
+}
+
+:where(html:has([data-admin-shell])) [data-sonner-toast] {
+  box-shadow: none !important;
 }
 
 /* Specific curated typography per language. Kurdish uses one single font —
@@ -311,7 +337,7 @@
   }
 
   ::selection {
-    @apply bg-raven-red text-white;
+    @apply bg-foreground text-background;
   }
 
   :where(html:has([data-admin-shell])) ::selection {
@@ -424,7 +450,7 @@
 .raven-leaflet-host .leaflet-container .leaflet-bar {
   border: 1px solid var(--border) !important;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.14) !important;
-  border-radius: 0.5rem !important;
+  border-radius: var(--radius) !important;
   overflow: hidden;
 }
 
@@ -465,7 +491,7 @@
 .raven-leaflet-host .leaflet-container .leaflet-tooltip {
   background-color: var(--popover);
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius);
   color: var(--popover-foreground);
   padding: 5px 9px;
   font-size: 11px;
@@ -505,6 +531,110 @@
   mix-blend-mode: normal;
 }
 
+/* Checkout reuses the seller's location picker. Keep its storefront styling local. */
+.store-checkout-location > div {
+  @apply space-y-4 rounded-none border-0 bg-background p-0;
+}
+
+.store-checkout-location label,
+.store-checkout-location > div > div:first-child > div {
+  @apply text-[11px] font-bold uppercase tracking-[0.2em] text-foreground;
+}
+
+.store-checkout-location :is(input, [data-slot="select-trigger"]) {
+  @apply h-12 rounded-none border-border bg-background text-sm shadow-none ring-0 focus-visible:border-foreground;
+}
+
+.store-checkout-location .raven-leaflet-host {
+  @apply rounded-none;
+}
+
+.store-checkout-location :is(.leaflet-tile-pane, .leaflet-attribution-flag) {
+  filter: grayscale(1);
+}
+
+.store-checkout-location .raven-leaflet-osm-dark .leaflet-tile-pane {
+  filter: grayscale(1) invert(1) brightness(0.94) contrast(0.9);
+}
+
+.store-checkout-location .raven-leaflet-host :is(.leaflet-bar, .leaflet-bar a) {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.store-checkout-location .leaflet-marker-icon > div {
+  filter: none !important;
+}
+
+[dir="rtl"] .store-checkout-location .leaflet-top.leaflet-left {
+  direction: rtl;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+}
+
+[dir="rtl"] .store-checkout-location .leaflet-left .leaflet-control {
+  direction: rtl;
+  margin-inline-start: 10px;
+  margin-inline-end: 0;
+}
+
+.store-checkout-location .raven-leaflet-host > .absolute {
+  inset-inline-start: auto;
+  inset-inline-end: 0.5rem;
+  @apply rounded-none bg-background shadow-none;
+}
+
+.store-checkout-location .raven-leaflet-host > .absolute.inset-0 {
+  inset: 0;
+}
+
+.store-checkout-location .raven-leaflet-host > .absolute.bottom-2 {
+  inset-inline-start: 0.5rem;
+  @apply flex-wrap text-destructive;
+}
+
+.store-checkout-location .raven-leaflet-host > .absolute.bottom-2 > svg {
+  color: inherit;
+}
+
+.store-checkout-location [data-slot="button"] {
+  @apply rounded-none border-foreground bg-background text-foreground shadow-none hover:bg-foreground hover:text-background;
+}
+
+html:has(.store-checkout-location) [data-slot="select-content"] {
+  @apply rounded-none border border-border bg-background shadow-none;
+}
+
+html:has(.store-checkout-location) [data-slot="select-item"] {
+  @apply rounded-none;
+}
+
+html:has(.store-checkout-location) [data-slot="select-item"]:is(:focus, [data-selected]) {
+  @apply bg-foreground text-background;
+}
+
+html:has(.store-checkout-location) [data-slot="select-item"]:focus * {
+  color: inherit;
+}
+
+/* The clipped Base UI focus guards can extend the RTL scroll area by one pixel. */
+html[dir="rtl"]:not(:has([data-admin-shell])) [data-base-ui-focus-guard] {
+  margin: 0 !important;
+}
+
+/* Shopper feedback follows the storefront palette, including portalled toasts. */
+html:not(:has([data-admin-shell])) [data-sonner-toast][data-styled="true"] {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: none;
+}
+
+html:not(:has([data-admin-shell])) [data-sonner-toast][data-type="error"] {
+  color: var(--destructive);
+}
+
 /* Dedicated POS sale receipt print isolation */
 [data-sale-print-portal] {
   display: none;
@@ -537,4 +667,17 @@
     background: #ffffff !important;
     color: #0a0a0a !important;
   }
+}
+
+/* The admin's maps are flat too (after the Leaflet rules above, so it wins). */
+:where(html:has([data-admin-shell]))
+  .raven-leaflet-host
+  .leaflet-container
+  :is(.leaflet-bar, .leaflet-tooltip, .leaflet-popup-content-wrapper, .leaflet-popup-tip) {
+  box-shadow: none !important;
+}
+
+/* The draggable location pin keeps its shadow on the storefront checkout only. */
+:where(html:has([data-admin-shell])) .raven-leaflet-host [data-pin-shadow] {
+  filter: none !important;
 }

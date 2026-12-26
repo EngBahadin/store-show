@@ -123,7 +123,7 @@ function changeText(now: number | null, before: number) {
 }
 
 export default function AnalyticsPage() {
-  const { a, locale, href, price, size } = useAdminI18n();
+  const { a, locale, href, price, size, currencyCode } = useAdminI18n();
   const { can } = useSession();
   const orders = useOrders();
   const sales = useSales();
@@ -398,6 +398,7 @@ export default function AnalyticsPage() {
           currentLabel={a.analytics.thisPeriod}
           previousLabel={a.analytics.prevPeriod}
           format={formatMetric}
+          formatTick={metric === "revenue" && currencyCode === "USD" ? (value) => price(value, false) : undefined}
           integer={metric !== "revenue"}
         />
       </ChartCard>

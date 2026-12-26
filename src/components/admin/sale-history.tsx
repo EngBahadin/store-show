@@ -18,7 +18,7 @@ import { toast } from "sonner";
 
 import { ColorDot, ColorTag } from "@/components/admin/color-picker";
 import { DataTable, type Column } from "@/components/admin/data-table";
-import { AdjustmentList, useVoidSale } from "@/components/admin/sale-edit-form";
+import { AdjustmentList, useRestockSale, useVoidSale } from "@/components/admin/sale-edit-form";
 import {
   ConfirmDialog,
   EmptyRows,
@@ -80,6 +80,7 @@ export function SaleHistory() {
   const { can } = useSession();
   const sales = useSales();
   const voidSale = useVoidSale();
+  const restockSale = useRestockSale();
   const { printing: printingSale, print: printSale } = usePrintJob<Sale>();
 
   const [viewing, setViewing] = useState<Sale | null>(null);
@@ -421,9 +422,16 @@ export function SaleHistory() {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
+        body={
+          sales.items.find((x) => x.id === deleting)?.status === "voided"
+            ? undefined
+            : a.sale.deleteRestockBody
+        }
         onConfirm={() => {
           if (!deleting) return;
           const gone = sales.items.find((x) => x.id === deleting);
+          // A sale still standing held pairs; deleting it must put them back (a voided one already did).
+          if (gone && gone.status !== "voided") restockSale(gone, `Deleted #S-${gone.number}`);
           sales.remove(deleting);
           if (gone)
             logActivity({
@@ -509,17 +517,17 @@ export function SaleReceiptSheet({
                 ) : (
                   <>
                     <Image
-                      src="/brand/raven-wordmark-black.png"
+                      src="/brand/lodestar-wordmark-black.svg"
                       alt={settings.name}
-                      width={870}
-                      height={331}
+                      width={297}
+                      height={48}
                       className="block h-6 w-auto object-contain dark:hidden"
                     />
                     <Image
-                      src="/brand/raven-wordmark-white.png"
+                      src="/brand/lodestar-wordmark-white.svg"
                       alt={settings.name}
-                      width={870}
-                      height={331}
+                      width={297}
+                      height={48}
                       className="hidden h-6 w-auto object-contain dark:block"
                     />
                   </>
@@ -614,7 +622,7 @@ export function SaleReceiptSheet({
                           alt=""
                           fill
                           sizes="48px"
-                          className="object-contain p-1"
+                          className="object-cover"
                         />
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
@@ -805,7 +813,7 @@ function SalePrintPortal({ sale }: { sale: Sale }) {
         <div className="flex flex-col items-center border-b-2 border-[#0a0a0a] pb-4 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element -- native img ensures immediate render in print dialog */}
           <img
-            src={settings.logo || "/brand/raven-wordmark-black.png"}
+            src={settings.logo || "/brand/lodestar-wordmark-black.svg"}
             alt={settings.name}
             className="h-8 w-auto max-w-[180px] object-contain"
           />

@@ -1,17 +1,7 @@
 "use client";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { HEADING, LABEL } from "@/components/commerce/storefront-styles";
 import { formatSize } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -21,7 +11,7 @@ interface SizeGuideDialogProps {
 }
 
 export function SizeGuideDialog({ open, onOpenChange }: SizeGuideDialogProps) {
-  const { locale } = useI18n();
+  const { t } = useI18n();
 
   const chart = [
     { eu: 36, cm: "22.5 cm" },
@@ -39,102 +29,29 @@ export function SizeGuideDialog({ open, onOpenChange }: SizeGuideDialogProps) {
     { eu: 48, cm: "31.2 cm" },
   ];
 
-  const content = (
-    <>
-      <div className="flex justify-between px-5 py-2.5 border-t border-border text-xs text-muted-foreground font-semibold bg-secondary/50">
-        <span>
-          {locale === "ku"
-            ? "قەبارەی ئەوروپی"
-            : locale === "ar"
-              ? "المقاس الأوروبي"
-              : "EU Size"}
-        </span>
-        <span>
-          {locale === "ku"
-            ? "درێژی پێ"
-            : locale === "ar"
-              ? "طول القدم"
-              : "Foot Length"}
-        </span>
-      </div>
-
-      <div className="divide-y divide-border overflow-y-auto max-h-[60vh]">
-        {chart.map((row) => (
-          <div
-            key={row.eu}
-            className="flex justify-between items-center px-5 py-3 text-sm"
-          >
-            <span className="font-bold text-foreground">
-              {formatSize(row.eu)}
-            </span>
-            <span className="text-muted-foreground font-mono text-xs">
-              {row.cm}
-            </span>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-
   return (
-    <>
-      {/* 1. Mobile Drawer */}
-      <div className="sm:hidden">
-        <Sheet open={open} onOpenChange={onOpenChange}>
-          <SheetContent
-            side="bottom"
-            className="rounded-t-lg border-t border-border bg-card p-0 text-card-foreground max-w-md mx-auto max-h-[85vh] overflow-hidden flex flex-col"
-          >
-            <div className="w-10 h-1 bg-border rounded-full mx-auto mt-3.5 mb-2" />
-            <SheetHeader className="px-5 pb-3 text-start">
-              <div className="flex items-baseline justify-between pe-6">
-                <SheetTitle className="text-base font-bold text-foreground">
-                  {locale === "ku"
-                    ? "ڕێنمایی قەبارە"
-                    : locale === "ar"
-                      ? "دليل المقاسات"
-                      : "Size Guide"}
-                </SheetTitle>
-                <span className="text-xs text-muted-foreground">
-                  {locale === "ku"
-                    ? "درێژی پێ بە سانتیمەتر"
-                    : locale === "ar"
-                      ? "طول القدم بالسنتيمتر"
-                      : "Foot length in cm"}
-                </span>
-              </div>
-            </SheetHeader>
-            {content}
-          </SheetContent>
-        </Sheet>
-      </div>
-
-      {/* 2. Desktop Centered Dialog */}
-      <div className="hidden sm:block">
-        <Dialog open={open} onOpenChange={onOpenChange}>
-          <DialogContent className="sm:max-w-md bg-card border border-border text-card-foreground p-0 rounded-lg overflow-hidden shadow-2xl">
-            <DialogHeader className="p-5 border-b border-border text-start">
-              <div className="flex items-baseline justify-between pe-6">
-                <DialogTitle className="text-base font-bold text-foreground">
-                  {locale === "ku"
-                    ? "ڕێنمایی قەبارە"
-                    : locale === "ar"
-                      ? "دليل المقاسات"
-                      : "Size Guide"}
-                </DialogTitle>
-                <span className="text-xs text-muted-foreground">
-                  {locale === "ku"
-                    ? "درێژی پێ بە سانتیمەتر"
-                    : locale === "ar"
-                      ? "طول القدم بالسنتيمتر"
-                      : "Foot length in cm"}
-                </span>
-              </div>
-            </DialogHeader>
-            {content}
-          </DialogContent>
-        </Dialog>
-      </div>
-    </>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="inset-x-0 top-auto bottom-0 mx-auto flex max-h-[85dvh] w-full max-w-md translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border border-border bg-background p-0 text-foreground shadow-2xl [&_[data-slot=dialog-close]]:rounded-none sm:mx-0 sm:inset-x-auto sm:start-1/2 sm:top-1/2 sm:bottom-auto sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rtl:translate-x-1/2">
+        <DialogHeader className="p-5 pe-12 text-start">
+          <DialogTitle className={HEADING}>{t("product.sizeGuide")}</DialogTitle>
+        </DialogHeader>
+        <table className="block overflow-y-auto">
+          <thead className="block border-t border-border">
+            <tr className={`${LABEL} flex justify-between gap-3 px-5 py-3 text-muted-foreground`}>
+              <th scope="col">{t("product.sizeEu")}</th>
+              <th scope="col">{t("product.footLength")}</th>
+            </tr>
+          </thead>
+          <tbody className="block divide-y divide-border border-t border-border">
+            {chart.map((row) => (
+              <tr key={row.eu} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                <th scope="row" className="font-bold tabular-nums">{formatSize(row.eu)}</th>
+                <td className="text-muted-foreground tabular-nums"><bdi>{row.cm}</bdi></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </DialogContent>
+    </Dialog>
   );
 }

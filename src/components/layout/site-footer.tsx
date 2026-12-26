@@ -3,6 +3,7 @@
 import { Phone, MapPin, Clock, Mail } from "lucide-react";
 import Link from "next/link";
 
+import { LABEL } from "@/components/commerce/storefront-styles";
 import { Logo } from "@/components/brand/logo";
 import { InstagramIcon } from "@/components/common/instagram-icon";
 import { useI18n } from "@/lib/i18n/provider";
@@ -10,50 +11,50 @@ import { site } from "@/lib/site";
 import { useStoreSettings } from "@/lib/store/store-settings";
 
 export function SiteFooter() {
-  const { href, locale } = useI18n();
+  const { href, locale, t } = useI18n();
   const { settings, instagramUrl } = useStoreSettings();
 
   return (
-    <footer className="relative z-10 w-full bg-card border-t border-border text-foreground pt-10 pb-24 sm:pb-10">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-border">
+    <footer className="relative z-10 w-full border-t border-border bg-background pb-24 pt-12 text-foreground sm:py-16">
+      <div className="container-raven">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-10 pb-10 border-b border-border">
           {/* Col 1: Brand Statement */}
           <div className="space-y-3">
             <Logo variant="wordmark" className="h-7 sm:h-8" />
-            <p className="text-xs text-muted-foreground leading-relaxed max-w-sm">
-              {site.tagline[locale]}
+            <p className="text-sm text-muted-foreground leading-relaxed max-w-sm">
+              {t("footer.tagline")}
             </p>
           </div>
 
           {/* Col 2: Navigation Links */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-              {locale === "ku" ? "بەشەکان" : locale === "ar" ? "الأقسام" : "Categories"}
+            <h3 className={LABEL}>
+              {t("footer.categories")}
             </h3>
-            <ul className="space-y-2 text-xs text-muted-foreground">
+            <ul className={`${LABEL} space-y-2.5`}>
               <li>
-                <Link href={href("/shop?gender=men")} className="hover:text-foreground transition-colors">
-                  {locale === "ku" ? "پیاوان" : locale === "ar" ? "رجالي" : "Men"}
+                <Link href={href("/shop?gender=men")} className="hover:underline underline-offset-4">
+                  {t("common.men")}
                 </Link>
               </li>
               <li>
-                <Link href={href("/shop?gender=women")} className="hover:text-foreground transition-colors">
-                  {locale === "ku" ? "ژنان" : locale === "ar" ? "نسائي" : "Women"}
+                <Link href={href("/shop?gender=women")} className="hover:underline underline-offset-4">
+                  {t("common.women")}
                 </Link>
               </li>
               <li>
-                <Link href={href("/shop?category=running")} className="hover:text-foreground transition-colors">
-                  {locale === "ku" ? "پێڵاوی ڕاکردن" : locale === "ar" ? "أحذية جري" : "Running"}
+                <Link href={href("/shop?category=running")} className="hover:underline underline-offset-4">
+                  {t("category.running")}
                 </Link>
               </li>
               <li>
-                <Link href={href("/shop?sort=newest")} className="hover:text-foreground transition-colors">
-                  {locale === "ku" ? "نوێهاتووەکان" : locale === "ar" ? "وصل حديثاً" : "New Arrivals"}
+                <Link href={href("/shop?sort=newest")} className="hover:underline underline-offset-4">
+                  {t("nav.new")}
                 </Link>
               </li>
               <li>
-                <Link href={href("/shop?sale=true")} className="hover:text-foreground transition-colors text-[#E01B24] font-semibold">
-                  {locale === "ku" ? "داشکاندنەکان" : locale === "ar" ? "التخفيضات" : "Sale Offers"}
+                <Link href={href("/shop?sale=true")} className="hover:underline underline-offset-4">
+                  {t("nav.sale")}
                 </Link>
               </li>
             </ul>
@@ -61,22 +62,22 @@ export function SiteFooter() {
 
           {/* Col 3: Contact & Visit */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-              {locale === "ku" ? "پەیوەندی و سەردان" : locale === "ar" ? "التواصل والزيارة" : "Contact & Visit"}
+            <h3 className={LABEL}>
+              {t("footer.contactVisit")}
             </h3>
-            <div className="space-y-2.5 text-xs text-muted-foreground">
+            <div className="space-y-2.5 text-sm text-muted-foreground">
               {site.branches.map((branch) => (
                 <a
                   key={branch.maps}
                   href={branch.maps}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-start gap-2 hover:text-foreground transition-colors"
+                  className="flex items-start gap-2 hover:underline underline-offset-4"
                 >
                   <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0 text-foreground" />
                   <span>
                     {branch.name[locale]} ·{" "}
-                    {locale === "ku" ? "سلێمانی" : locale === "ar" ? "السليمانية" : "Sulaymaniyah"}
+                    {t("footer.city")}
                   </span>
                 </a>
               ))}
@@ -92,14 +93,14 @@ export function SiteFooter() {
                 href={instagramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-2 hover:text-foreground transition-colors"
+                className="flex items-center gap-2 hover:underline underline-offset-4"
               >
                 <InstagramIcon className="w-3.5 h-3.5 shrink-0 text-foreground" />
                 <span dir="ltr">@{settings.instagram}</span>
               </a>
               <a
                 href={`mailto:${settings.email}`}
-                className="flex items-center gap-2 hover:text-foreground transition-colors"
+                className="flex items-center gap-2 hover:underline underline-offset-4"
               >
                 <Mail className="w-3.5 h-3.5 shrink-0 text-foreground" />
                 <span dir="ltr">{settings.email}</span>
@@ -109,19 +110,19 @@ export function SiteFooter() {
         </div>
 
         {/* Bottom copyright & seller link */}
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
-          <p>© {new Date().getFullYear()} RAVEN Sneakers. All rights reserved.</p>
-          <div className="flex items-center gap-4">
-            <Link href={href("/about")} className="hover:text-foreground transition-colors">
-              {locale === "ku" ? "دەربارە" : locale === "ar" ? "من نحن" : "About"}
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-muted-foreground">
+          <p>© {new Date().getFullYear()} {site.name}. {t("footer.legal")}</p>
+          <div className={`${LABEL} flex flex-wrap justify-center gap-x-4 gap-y-2`}>
+            <Link href={href("/about")} className="hover:underline underline-offset-4">
+              {t("nav.about")}
             </Link>
             <span>•</span>
-            <Link href={href("/contact")} className="hover:text-foreground transition-colors">
-              {locale === "ku" ? "پەیوەندی" : locale === "ar" ? "اتصل بنا" : "Contact"}
+            <Link href={href("/contact")} className="hover:underline underline-offset-4">
+              {t("nav.contact")}
             </Link>
             <span>•</span>
-            <Link href={href("/admin")} className="hover:text-foreground transition-colors">
-              {locale === "ku" ? "داشبۆردی بەڕێوەبردن" : locale === "ar" ? "لوحة الإدارة" : "Seller Portal"}
+            <Link href={href("/admin")} className="hover:underline underline-offset-4">
+              {t("footer.seller")}
             </Link>
           </div>
         </div>

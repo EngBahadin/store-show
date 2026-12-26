@@ -5,6 +5,8 @@ import { useMemo } from "react";
 import type { Locale } from "@/lib/i18n/config";
 import { site } from "@/lib/site";
 import { createPersistedStore, usePersistedStore } from "@/lib/store/persisted";
+import type { ColorPickerMode } from "@/data/products";
+import type { CurrencySettings } from "@/lib/store/money";
 
 export type LocalizedText = Record<Locale, string>;
 
@@ -14,9 +16,9 @@ export type LocalizedText = Record<Locale, string>;
  * localStorage, and the storefront (footer, contact, about, cart, checkout)
  * reads them from here. Build-time metadata keeps using site.ts.
  */
-export type StoreSettings = {
+export type StoreSettings = CurrencySettings & {
   name: string;
-  /** Uploaded logo as a data URL; empty uses the built-in RAVEN logo. */
+  /** Uploaded logo as a data URL; empty uses the built-in Lodestar logo. */
   logo: string;
   /** Human-readable phone, also used for WhatsApp links. */
   phone: string;
@@ -29,6 +31,11 @@ export type StoreSettings = {
   freeDeliveryFrom: number;
   /** Flat delivery fee (IQD) below that threshold. */
   deliveryFee: number;
+  /** Storefront color controls. Products retain their own stock and photos in every mode. */
+  colorDisplay: ColorPickerMode | "product" | "off";
+  showColorways: boolean;
+  sellUsed: boolean;
+  sellOutlet: boolean;
 };
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
@@ -41,6 +48,12 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   hours: { ...site.hours },
   freeDeliveryFrom: site.freeDeliveryFrom,
   deliveryFee: site.deliveryFee,
+  currency: "IQD",
+  iqdPerUsd: 0,
+  colorDisplay: "product",
+  showColorways: true,
+  sellUsed: true,
+  sellOutlet: true,
 };
 
 const isText = (v: unknown): v is string => typeof v === "string";
@@ -63,6 +76,14 @@ const store = createPersistedStore<StoreSettings>({
     hours: isLocalized(p.hours) ? p.hours : DEFAULT_STORE_SETTINGS.hours,
     freeDeliveryFrom: isAmount(p.freeDeliveryFrom) ? p.freeDeliveryFrom : DEFAULT_STORE_SETTINGS.freeDeliveryFrom,
     deliveryFee: isAmount(p.deliveryFee) ? p.deliveryFee : DEFAULT_STORE_SETTINGS.deliveryFee,
+    currency: p.currency === "USD" && isAmount(p.iqdPerUsd) && p.iqdPerUsd > 0 ? "USD" : "IQD",
+    iqdPerUsd: isAmount(p.iqdPerUsd) ? p.iqdPerUsd : DEFAULT_STORE_SETTINGS.iqdPerUsd,
+    colorDisplay: p.colorDisplay === "photos" || p.colorDisplay === "swatches" || p.colorDisplay === "off"
+      ? p.colorDisplay
+      : "product",
+    showColorways: typeof p.showColorways === "boolean" ? p.showColorways : DEFAULT_STORE_SETTINGS.showColorways,
+    sellUsed: typeof p.sellUsed === "boolean" ? p.sellUsed : DEFAULT_STORE_SETTINGS.sellUsed,
+    sellOutlet: typeof p.sellOutlet === "boolean" ? p.sellOutlet : DEFAULT_STORE_SETTINGS.sellOutlet,
   }),
 });
 

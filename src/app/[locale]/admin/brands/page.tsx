@@ -20,7 +20,6 @@ import {
   Panel,
   RowActions,
   SearchInput,
-  StatusBadge,
 } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import type { BrandItem } from "@/data/products";
@@ -44,11 +43,13 @@ export default function BrandsPage() {
   const router = useRouter();
   const { a, href } = useAdminI18n();
   const { can } = useSession();
-  const { brands, hydrated, isBuiltin, removeBrand } = useBrands();
-  const { products, bulkDelete, hydrated: productsHydrated } = useSeller();
+  const { brands, hydrated, removeBrand } = useBrands();
+  const { products, updateProduct, hydrated: productsHydrated } = useSeller();
 
   const [editing, setEditing] = useState<BrandItem | "new" | null>(null);
   const [confirm, setConfirm] = useState<BrandItem | null>(null);
+  /** Where a deleted brand's products move: "Other" unless the owner picks another. */
+  const [moveTo, setMoveTo] = useState<string>(FALLBACK_BRAND);
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -84,10 +85,10 @@ export default function BrandsPage() {
   const canDelete = can("brands", "delete");
   const productsHref = (b: BrandItem) => `${href("/admin/products/")}?brand=${encodeURIComponent(b.id)}`;
 
-  // Always ask first. A brand that still has products takes them with it,
-  // so the dialog says how many will go.
+  // Always ask first. A brand that still has products hands them to another brand.
   const requestDelete = (b: BrandItem) => {
     if (b.id === FALLBACK_BRAND) return toast.error(a.brands.fallbackLocked);
+    setMoveTo(FALLBACK_BRAND);
     setConfirm(b);
   };
   const confirmCount = confirm ? countOf(confirm.id) : 0;
@@ -112,24 +113,10 @@ export default function BrandsPage() {
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 truncate font-bold">{b.name}</div>
-              <div className="font-mono text-[10px] text-muted-foreground" dir="ltr">
-                {b.id}
-              </div>
             </div>
           </div>
         );
       },
-    },
-    {
-      key: "origin",
-      header: a.common.status,
-      label: a.common.status,
-      hideBelow: "sm",
-      cell: (b) => (
-        <StatusBadge tone={isBuiltin(b.id) ? "neutral" : "info"}>
-          {isBuiltin(b.id) ? a.brands.builtin : a.brands.custom}
-        </StatusBadge>
-      ),
     },
     {
       key: "products",
@@ -240,19 +227,35 @@ export default function BrandsPage() {
         onOpenChange={(open) => !open && setConfirm(null)}
         title={a.brands.deleteTitle.replace("{name}", confirm?.name ?? "")}
         body={
-          confirmCount > 0
-            ? a.brands.deleteWithProducts.replace("{count}", String(confirmCount))
-            : a.brands.deleteBody
+          confirmCount > 0 ? (
+            <>
+              {a.brands.deleteWithProducts.replace("{count}", String(confirmCount))}
+              <select
+                value={moveTo}
+                onChange={(e) => setMoveTo(e.target.value)}
+                aria-label={a.brands.moveProductsTo}
+                className="mt-2 block h-9 w-full border bg-background px-2 text-sm text-foreground"
+              >
+                {brands
+                  .filter((b) => b.id !== confirm?.id)
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+              </select>
+            </>
+          ) : (
+            a.brands.deleteBody
+          )
         }
         icon={confirmCount > 0 ? <PackageX /> : undefined}
         onConfirm={() => {
           if (!confirm) return;
-          const doomed = products.filter((p) => p.brand === confirm.id);
-          if (doomed.length > 0) {
-            for (const p of doomed) {
-              logActivity({ module: "products", action: "delete", target: p.name, targetId: p.slug });
-            }
-            bulkDelete(doomed.map((p) => p.slug));
+          // Products are kept: they move to the chosen brand instead of being deleted.
+          const target = moveTo !== confirm.id ? moveTo : FALLBACK_BRAND;
+          for (const p of products.filter((x) => x.brand === confirm.id)) {
+            updateProduct(p.slug, { brand: target });
           }
           removeBrand(confirm.id);
           logActivity({ module: "brands", action: "delete", target: confirm.name, targetId: confirm.id });

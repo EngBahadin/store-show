@@ -23,7 +23,6 @@ import { Input } from "@/components/ui/input";
 import {
   InputGroup,
   InputGroupAddon,
-  InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group";
 import {
@@ -39,9 +38,11 @@ import {
   type CategoryId,
   type Gender,
   products as catalogue,
+  resolveProductImageSrc,
   type Product,
 } from "@/data/products";
-import { formatSize, toLatinDigits } from "@/lib/format";
+import { formatSize } from "@/lib/format";
+import { MoneyControl } from "@/components/admin/money-input";
 import { useI18n } from "@/lib/i18n/provider";
 import { useBrands } from "@/lib/store/brands";
 import { useCategories } from "@/lib/store/categories";
@@ -49,14 +50,11 @@ import { useSeller } from "@/lib/store/seller-store";
 
 const DEFAULT_SIZES = [38, 39, 40, 41, 42, 43, 44];
 const DEFAULT_IMAGE = "adidas-x9000-l4-black-red";
-/** Every photo that ships with the site, for the picker. */
-const PHOTOS = catalogue.map((p) => p.slug);
+const PHOTOS = catalogue.map((product) => ({
+  slug: product.slug,
+  ref: product.image ?? product.slug,
+}));
 const AVAILABLE_SIZES = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48];
-
-/** Keeps a money field to bare Latin digits, whatever script it was typed in. */
-function onlyDigits(input: string) {
-  return toLatinDigits(input).replace(/\D/g, "");
-}
 
 interface ProductEditorProps {
   open: boolean;
@@ -94,7 +92,7 @@ function ProductEditorForm({
   onOpenChange,
   productToEdit,
 }: Omit<ProductEditorProps, "open">) {
-  const { locale } = useI18n();
+  const { locale, currency } = useI18n();
   const { products, addProduct, updateProduct, deleteProduct } = useSeller();
   const { brands } = useBrands();
   const { categories } = useCategories();
@@ -104,12 +102,8 @@ function ProductEditorForm({
   const isEditing = !!productToEdit;
 
   const [name, setName] = useState(productToEdit?.name ?? "");
-  const [price, setPrice] = useState(
-    productToEdit && productToEdit.price > 0 ? String(productToEdit.price) : "",
-  );
-  const [compareAt, setCompareAt] = useState(
-    productToEdit?.compareAt ? String(productToEdit.compareAt) : "",
-  );
+  const [price, setPrice] = useState(productToEdit?.price ?? 0);
+  const [compareAt, setCompareAt] = useState(productToEdit?.compareAt ?? 0);
   const [selectedSizes, setSelectedSizes] = useState<number[]>(
     productToEdit?.sizes ?? DEFAULT_SIZES,
   );
@@ -136,8 +130,8 @@ function ProductEditorForm({
       return;
     }
 
-    const numericPrice = parseInt(price, 10) || 0;
-    const numericCompareAt = compareAt ? parseInt(compareAt, 10) : undefined;
+    const numericPrice = price;
+    const numericCompareAt = compareAt > price && price > 0 ? compareAt : undefined;
 
     if (isEditing && productToEdit) {
       updateProduct(productToEdit.slug, {
@@ -157,7 +151,8 @@ function ProductEditorForm({
     } else {
       // The slug is the product's id, so it must be unique even when two
       // listings share a catalogue photo; the photo goes in `image`.
-      let slug = `${selectedImage}-${Date.now().toString(36)}`;
+      const photoSlug = PHOTOS.find((photo) => photo.ref === selectedImage)?.slug ?? DEFAULT_IMAGE;
+      let slug = `${photoSlug}-${Date.now().toString(36)}`;
       while (products.some((p) => p.slug === slug)) slug += "x";
       const newProduct: Product = {
         slug,
@@ -175,9 +170,9 @@ function ProductEditorForm({
           ar: "لون مخصص",
         },
         description: {
-          en: "Fresh addition to the RAVEN collection.",
+          en: "Fresh addition to the Lodestar collection.",
           ku: "بەرهەمێکی نوێ بۆ کۆلێکشنەکە.",
-          ar: "إضافة جديدة لمجموعة ريفن.",
+          ar: "إضافة جديدة لمجموعة لودستار.",
         },
         sizes: selectedSizes,
         soldOutSizes: [],
@@ -229,7 +224,7 @@ function ProductEditorForm({
           <div className="space-y-2">
             <div className="relative h-40 w-full overflow-hidden rounded-lg border bg-muted">
               <Image
-                src={`/products/${selectedImage}.webp`}
+                src={resolveProductImageSrc(selectedImage)}
                 alt={name || "Product"}
                 fill
                 sizes="(max-width: 640px) 100vw, 512px"
@@ -256,12 +251,12 @@ function ProductEditorForm({
               >
                 {PHOTOS.map((photo) => (
                   <ToggleGroupItem
-                    key={photo}
-                    value={photo}
-                    aria-label={photo}
+                    key={photo.slug}
+                    value={photo.ref}
+                    aria-label={photo.slug}
                     className="relative aspect-square h-auto min-w-0 overflow-hidden border-2 border-transparent bg-muted p-0 aria-pressed:border-foreground/25 aria-pressed:bg-muted"
                   >
-                    <Image src={`/products/${photo}.webp`} alt="" fill sizes="64px" className="object-contain p-0.5" />
+                    <Image src={resolveProductImageSrc(photo.ref)} alt="" fill sizes="64px" className="object-contain p-0.5" />
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
@@ -282,17 +277,15 @@ function ProductEditorForm({
           <Field className="gap-1.5">
             <FieldLabel htmlFor={`${id}-price`}>{t("نرخ", "Price", "السعر")}</FieldLabel>
             <InputGroup className="h-9">
-              <InputGroupInput
+              <MoneyControl
                 id={`${id}-price`}
-                inputMode="numeric"
-                dir="ltr"
                 value={price}
-                onChange={(e) => setPrice(onlyDigits(e.target.value))}
-                placeholder="65000"
+                onChange={setPrice}
+                emptyZero
                 className="text-start tabular-nums"
               />
               <InputGroupAddon align="inline-end">
-                <InputGroupText>{locale === "en" ? "IQD" : "د.ع"}</InputGroupText>
+                <InputGroupText>{currency}</InputGroupText>
               </InputGroupAddon>
             </InputGroup>
           </Field>
@@ -390,15 +383,10 @@ function ProductEditorForm({
                 <FieldLabel htmlFor={`${id}-compare`}>
                   {t("نرخی سەرەکی پێش داشکاندن (ئارەزوومەندانە)", "Original price before discount", "السعر قبل التخفيض")}
                 </FieldLabel>
-                <Input
-                  id={`${id}-compare`}
-                  inputMode="numeric"
-                  dir="ltr"
-                  value={compareAt}
-                  onChange={(e) => setCompareAt(onlyDigits(e.target.value))}
-                  placeholder="85000"
-                  className="h-9 text-start tabular-nums"
-                />
+                <InputGroup className="h-9">
+                  <MoneyControl id={`${id}-compare`} value={compareAt} onChange={setCompareAt} emptyZero />
+                  <InputGroupAddon align="inline-end"><InputGroupText>{currency}</InputGroupText></InputGroupAddon>
+                </InputGroup>
               </Field>
 
               <Field className="gap-1.5">

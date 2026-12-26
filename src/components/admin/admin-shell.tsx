@@ -5,6 +5,7 @@ import {
   BadgePercent,
   BarChart3,
   Boxes,
+  ExternalLink,
   History,
   LayoutDashboard,
   Package,
@@ -46,7 +47,7 @@ import {
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAdminI18n, type AdminDict } from "@/lib/admin/i18n";
-import { useSession } from "@/lib/admin/stores";
+import { setActingStaff, useSession } from "@/lib/admin/stores";
 import type { Module } from "@/lib/admin/types";
 
 type NavItem = {
@@ -118,6 +119,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <AdminSidebar side={dir === "rtl" ? "right" : "left"} dir={dir} />
         <SidebarInset className="min-w-0" data-admin-shell="">
           <AdminTopBar />
+          <ViewingAsBar />
           <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-4 pb-6 lg:pt-5 lg:pb-8 space-y-5">
             {/* Pages read their table state from the URL (useSearchParams). */}
             <Suspense fallback={<LoadingRows />}>{children}</Suspense>
@@ -125,6 +127,34 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>
+  );
+}
+
+/**
+ * While the panel is shown as another staff member ("View as" on the Staff
+ * page), says so on every page, with one tap back to the owner, so nobody is
+ * left stuck in a role that can't reach the Staff page.
+ */
+function ViewingAsBar() {
+  const { a } = useAdminI18n();
+  const { me, role, staff, roles } = useSession();
+  if (!me || !role || role.locked) return null;
+  const ownerRole = roles.find((r) => r.locked);
+  const owner = staff.find((s) => s.active && s.roleId === ownerRole?.id);
+  if (!owner) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+      <span>
+        {a.common.viewingAs} <span className="font-semibold">{me.name}</span> · {role.name}
+      </span>
+      <button
+        type="button"
+        onClick={() => setActingStaff(owner.id)}
+        className="inline-flex h-8 items-center rounded-md border border-current/30 px-3 font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer"
+      >
+        {a.common.backToOwner}
+      </button>
+    </div>
   );
 }
 
@@ -195,6 +225,26 @@ function AdminTopBar() {
         </>
       )}
       <div className="ms-auto flex items-center gap-2">
+        {/* Back to the shop, in a new tab, to see changes the way shoppers do. */}
+        <a
+          href={href("/")}
+          target="_blank"
+          rel="noopener"
+          className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+        >
+          <ExternalLink className="size-3.5" aria-hidden />
+          {a.common.viewStorefront}
+        </a>
+        <a
+          href={href("/")}
+          target="_blank"
+          rel="noopener"
+          aria-label={a.common.viewStorefront}
+          title={a.common.viewStorefront}
+          className="sm:hidden inline-flex size-8 items-center justify-center rounded-lg border text-foreground hover:bg-muted transition-colors"
+        >
+          <ExternalLink className="size-4" aria-hidden />
+        </a>
         <LanguageSwitcher className="h-8" />
         <ThemeToggle />
       </div>

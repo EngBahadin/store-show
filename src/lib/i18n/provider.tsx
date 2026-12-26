@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useMemo } from "react";
 
-import { formatPrice, formatSize } from "@/lib/format";
+import { formatSize } from "@/lib/format";
+import { currencyTools } from "@/lib/store/money";
+import { useStoreSettings } from "@/lib/store/store-settings";
 
 import { dirOf, localePath, type Locale } from "./config";
 import {
@@ -11,14 +13,12 @@ import {
   type Translator,
 } from "./dictionaries";
 
-type I18nValue = {
+type I18nValue = ReturnType<typeof currencyTools> & {
   locale: Locale;
   dir: "ltr" | "rtl";
   t: Translator;
   /** Prefixes a path with the active locale: href("/shop") -> "/ku/shop". */
   href: (path: string) => string;
-  /** 150000 -> "150,000 IQD" / "150,000 د.ع" */
-  price: (value: number) => string;
   size: (value: number) => string;
 };
 
@@ -31,6 +31,7 @@ export function I18nProvider({
   locale: Locale;
   children: React.ReactNode;
 }) {
+  const { settings: { currency, iqdPerUsd } } = useStoreSettings();
   const value = useMemo<I18nValue>(() => {
     const t = createTranslator(getDictionary(locale));
     return {
@@ -38,10 +39,10 @@ export function I18nProvider({
       dir: dirOf(locale),
       t,
       href: (path) => localePath(path, locale),
-      price: (amount) => formatPrice(amount, t("common.currency")),
+      ...currencyTools({ currency, iqdPerUsd }, locale),
       size: (value) => formatSize(value),
     };
-  }, [locale]);
+  }, [currency, iqdPerUsd, locale]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

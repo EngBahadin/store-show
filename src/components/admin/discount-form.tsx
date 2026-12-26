@@ -7,6 +7,7 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { BackLink } from "@/components/admin/back-link";
+import { MoneyInput } from "@/components/admin/money-input";
 import { ProductPicker } from "@/components/admin/discount-parts";
 import {
   ChoicePills,
@@ -67,7 +68,7 @@ function fromLocalInput(value: string): string | null {
  */
 export function DiscountForm({ discount }: { discount?: Discount | null }) {
   const router = useRouter();
-  const { a, href, t } = useAdminI18n();
+  const { a, href, currencyCode, fromCurrency } = useAdminI18n();
   const { can } = useSession();
   const { items: discounts, create, update, remove } = useDiscounts();
   const { products } = useSeller();
@@ -104,7 +105,9 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const isEditing = Boolean(discount);
-  const currency = t("common.currency");
+  const priceStep = discount?.kind === kind && discount.value === value
+    ? discount.priceStep
+    : currencyCode === "USD" ? 1 : undefined;
 
   /** The form as a discount, as it will be saved. */
   const draft = useMemo<Discount>(
@@ -114,6 +117,7 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
       note: note.trim(),
       kind,
       value,
+      priceStep,
       scope: "products",
       brands: [],
       categories: [],
@@ -136,6 +140,7 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
       note,
       kind,
       value,
+      priceStep,
       picked,
       code,
       channels,
@@ -296,7 +301,7 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                     setKind(next);
                     // A percentage of 50000 makes no sense, nor an amount of 15: start over.
                     if ((next === "percent") !== (kind === "percent"))
-                      setValue(next === "percent" ? 10 : 5000);
+                      setValue(next === "percent" ? 10 : currencyCode === "USD" ? fromCurrency(5) : 5000);
                   }}
                   options={(["percent", "amount", "fixed"] as const).map(
                     (k) => ({
@@ -306,14 +311,11 @@ export function DiscountForm({ discount }: { discount?: Discount | null }) {
                   )}
                 />
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <NumberInput
-                    label={valueLabel}
-                    value={value}
-                    onChange={setValue}
-                    required
-                    suffix={kind === "percent" ? "%" : currency}
-                    hint={kind === "percent" ? undefined : a.discounts.rounding}
-                  />
+                  {kind === "percent" ? (
+                    <NumberInput label={valueLabel} value={value} onChange={setValue} required suffix="%" />
+                  ) : (
+                    <MoneyInput label={valueLabel} value={value} onChange={setValue} required />
+                  )}
                   <TextInput
                     label={`${a.discounts.couponCode} (${a.common.optional})`}
                     value={code}

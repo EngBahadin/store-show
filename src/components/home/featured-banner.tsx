@@ -11,10 +11,11 @@ import {
   productImage,
   type Product,
 } from "@/data/products";
-import { discountPercent, formatPrice } from "@/lib/format";
+import { discountPercent } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { useCategories } from "@/lib/store/categories";
 import { useDiscountPricing } from "@/lib/store/discounts";
+import { productPath } from "@/lib/store/variants";
 
 /** How long each slide holds before the banner advances itself. */
 const AUTOPLAY_MS = 5000;
@@ -24,7 +25,7 @@ const AUTOPLAY_MS = 5000;
  * linking straight to that product.
  */
 export function FeaturedBanner({ products }: { products: Product[] }) {
-  const { t, locale, href, dir } = useI18n();
+  const { t, locale, href, dir, price } = useI18n();
   const { priced } = useDiscountPricing();
   const { categories } = useCategories();
   const trackRef = useRef<HTMLDivElement>(null);
@@ -33,7 +34,6 @@ export function FeaturedBanner({ products }: { products: Product[] }) {
   const [hovering, setHovering] = useState(false);
   const [stopped, setStopped] = useState(false);
 
-  const currency = locale === "en" ? "IQD" : "د.ع";
 
   const scrollTo = useCallback(
     (index: number) => {
@@ -81,14 +81,14 @@ export function FeaturedBanner({ products }: { products: Product[] }) {
       <div
         ref={trackRef}
         onScroll={handleScroll}
-        className="flex overflow-x-auto snap-x snap-mandatory scrollbar-none rounded-lg"
+        className="flex overflow-x-auto snap-x snap-mandatory scrollbar-none"
       >
         {products.map((listed, i) => {
           const product = priced(listed);
           const lifestyle = isLifestylePhoto(product);
           const blur = getBlur(product.image ?? product.slug);
           const discount =
-            product.compareAt && product.compareAt > product.price
+            product.compareAt && product.price > 0 && product.compareAt > product.price
               ? discountPercent(product.price, product.compareAt)
               : null;
           const category =
@@ -98,10 +98,10 @@ export function FeaturedBanner({ products }: { products: Product[] }) {
           return (
             <Link
               key={product.slug}
-              href={href(`/product/${product.slug}`)}
+              href={href(productPath(product, products))}
               aria-hidden={i !== active}
               tabIndex={i === active ? undefined : -1}
-              className="group relative flex-none w-full snap-center overflow-hidden rounded-lg border border-border bg-white dark:bg-card"
+              className="group relative flex-none w-full snap-center overflow-hidden border border-border bg-white dark:bg-card"
             >
               <div className="grid sm:grid-cols-2 items-center min-h-[340px] sm:min-h-[380px] lg:min-h-[420px]">
                 <div className="relative order-1 sm:order-2 h-56 sm:h-full w-full">
@@ -127,7 +127,7 @@ export function FeaturedBanner({ products }: { products: Product[] }) {
                       {t("home.featuredTitle")}
                     </span>
                     {category && (
-                      <span className="rounded-lg bg-secondary px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-foreground/80">
+                      <span className="bg-secondary px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-foreground/80">
                         {category}
                       </span>
                     )}
@@ -139,21 +139,21 @@ export function FeaturedBanner({ products }: { products: Product[] }) {
 
                   <div className="flex items-baseline gap-2.5">
                     <span className="text-xl sm:text-2xl font-extrabold">
-                      {formatPrice(product.price, currency)}
+                      {price(product.price)}
                     </span>
                     {discount && product.compareAt && (
                       <>
                         <span className="text-sm text-muted-foreground line-through">
-                          {formatPrice(product.compareAt, "").trim()}
+                          {price(product.compareAt, false)}
                         </span>
-                        <span className="rounded-lg bg-[#E01B24] px-2 py-0.5 text-[11px] font-bold text-white">
+                        <span className="bg-[#E01B24] px-2 py-0.5 text-[11px] font-bold text-white">
                           -{discount}%
                         </span>
                       </>
                     )}
                   </div>
 
-                  <span className="mt-2 h-11 px-5 rounded-lg bg-[#E01B24] text-white font-bold text-sm inline-flex items-center gap-2 group-hover:opacity-90 transition-opacity">
+                  <span className="mt-2 h-11 px-5 bg-primary text-primary-foreground font-bold text-sm inline-flex items-center gap-2 group-hover:opacity-90 transition-opacity">
                     {t("home.heroCta")}
                     <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                   </span>

@@ -252,26 +252,48 @@ export type KpiTileProps = {
   hint?: string;
   /** Makes the whole tile a link. */
   href?: string;
+  /** Uses a muted surface and a text-only comparison. */
+  compact?: boolean;
 };
 
 /** A headline number: its label, the value, the signed change from last period, and a sparkline. */
-export function KpiTile({ label, value, delta, unit = "percent", goodWhen = "up", spark, hint, href }: KpiTileProps) {
-  const { a } = useAdminI18n();
+export function KpiTile({
+  label,
+  value,
+  delta,
+  unit = "percent",
+  goodWhen = "up",
+  spark,
+  hint,
+  href,
+  compact = false,
+}: KpiTileProps) {
+  const { a, locale } = useAdminI18n();
 
   const known = delta != null && Number.isFinite(delta);
   const rounded = known ? (unit === "points" ? Math.round(delta * 10) / 10 : Math.round(delta)) : 0;
-  const way = rounded > 0 ? "up" : rounded < 0 ? "down" : "flat";
+  const change = compact && known ? delta : rounded;
+  const way = change > 0 ? "up" : change < 0 ? "down" : "flat";
   const tone =
     !known || way === "flat" || goodWhen === "neutral" ? "neutral" : way === goodWhen ? "good" : "bad";
   const Icon = way === "up" ? TrendingUp : way === "down" ? TrendingDown : Minus;
-  const sign = rounded > 0 ? "+" : rounded < 0 ? "−" : "";
+  const sign = way === "up" ? "+" : way === "down" ? "−" : "";
+  const magnitude = compact
+    ? new Intl.NumberFormat(locale, {
+        maximumFractionDigits: unit === "points" ? 1 : 0,
+        maximumSignificantDigits: 1,
+        roundingPriority: "morePrecision",
+      }).format(Math.abs(change))
+    : Math.abs(change);
+  const comparison = hint ?? a.analytics.vsPrev;
 
   const tile = (
     <Card
       size="sm"
       className={cn(
         "h-full gap-2",
-        href && "transition-colors hover:bg-muted/50",
+        compact && "bg-muted",
+        href && (compact ? "transition-colors hover:bg-foreground/10" : "transition-colors hover:bg-muted/50"),
       )}
     >
       <CardHeader>
@@ -282,19 +304,20 @@ export function KpiTile({ label, value, delta, unit = "percent", goodWhen = "up"
       <CardContent className="flex items-end justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
           <p
+            title={compact && known ? comparison : undefined}
             className={cn(
               "inline-flex items-center gap-1 text-xs font-semibold",
-              tone === "good" && "text-success",
-              tone === "bad" && "text-muted-foreground",
+              tone === "good" && (compact ? "text-green-700 dark:text-green-400" : "text-success"),
+              tone === "bad" && (compact ? "text-red-700 dark:text-red-400" : "text-muted-foreground"),
               tone === "neutral" && "text-muted-foreground",
             )}
           >
             {known ? (
               <>
-                <Icon className="size-3.5 shrink-0" aria-hidden />
+                {!compact && <Icon className="size-3.5 shrink-0" aria-hidden />}
                 <bdi dir="ltr">
                   {sign}
-                  {Math.abs(rounded)}
+                  {magnitude}
                   {unit === "percent" && "%"}
                 </bdi>
                 {unit === "points" && <span>{a.analytics.pts}</span>}
@@ -303,9 +326,11 @@ export function KpiTile({ label, value, delta, unit = "percent", goodWhen = "up"
               "—"
             )}
           </p>
-          <p className="text-[11px] leading-snug text-muted-foreground">{hint ?? a.analytics.vsPrev}</p>
+          {(!compact || known) && (
+            <p className={compact ? "sr-only" : "text-[11px] leading-snug text-muted-foreground"}>{comparison}</p>
+          )}
         </div>
-        {spark && spark.length > 1 && (
+        {!compact && spark && spark.length > 1 && (
           <div className="h-9 w-16 shrink-0 sm:w-24" aria-hidden>
             <LazySparkline data={spark} height={36} />
           </div>
@@ -316,7 +341,10 @@ export function KpiTile({ label, value, delta, unit = "percent", goodWhen = "up"
 
   if (!href) return tile;
   return (
-    <Link href={href} className="group/kpi block rounded-lg outline-none">
+    <Link
+      href={href}
+      className={cn("group/kpi block rounded-lg outline-none", compact && "focus-visible:ring-2 focus-visible:ring-ring")}
+    >
       {tile}
     </Link>
   );
